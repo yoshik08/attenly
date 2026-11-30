@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Attenly</string>
+    <string name="title_activity_main">Attenly</string>
+    <string name="package_name">xyz.yoshik.attenly</string>
+    <string name="custom_url_scheme">xyz.yoshik.attenly</string>
+    <string name="widget_description">Your attendance at a glance</string>
+    <string name="sync_now">Sync now</string>
+</resources>

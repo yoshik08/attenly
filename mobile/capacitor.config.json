@@ -1,0 +1,13 @@
+{
+  "appId": "xyz.yoshik.attenly",
+  "appName": "Attenly",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "overrideUserAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  "server": {
+    "url": "https://yoshik.xyz/attenly",
+    "androidScheme": "https",
+    "allowNavigation": ["yoshik.xyz", "*.yoshik.xyz", "accounts.google.com", "*.google.com", "*.vercel.app"]
+  },
+  "android": { "allowMixedContent": false }
+}

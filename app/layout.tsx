@@ -3,6 +3,7 @@ import { Archivo, Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/components/auth-provider';
 import { StoreProvider } from '@/components/store';
+import { NativeBridge } from '@/components/native-bridge';
 import { AppShell } from '@/components/shell';
 import { BASE_PATH } from '@/lib/api';
 import { LOCAL_KEY } from '@/components/local';
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthProvider>
           <StoreProvider>
             <AppShell>{children}</AppShell>
+            <NativeBridge />
           </StoreProvider>
         </AuthProvider>
       </body>
