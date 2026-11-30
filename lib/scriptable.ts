@@ -7,10 +7,10 @@ const TONE: Record<string, string> = { safe: '#34d47a', condonation: '#ffb23e', 
  * A Scriptable (iOS) widget script: a 4×2 grid of the courses' attendance, in Attenly's look.
  * The figures are baked in at copy time, so copy it again after a sync to refresh them.
  */
-export type WidgetCourse = { t: string; p: number | null; c: string };
+export type WidgetCourse = { t: string; p: number | null; c: string; g?: number };
 
 export function widgetCourses(summaries: CourseSummary[]): WidgetCourse[] {
-  return summaries.slice(0, 8).map((s) => ({ t: shortName(s.title, s.code), p: s.pct, c: s.status ? TONE[s.status] : '#8b8b92' }));
+  return summaries.slice(0, 8).map((s) => ({ t: shortName(s.title, s.code), p: s.pct, c: s.status ? TONE[s.status] : '#8b8b92', g: s.target }));
 }
 
 /**
@@ -91,7 +91,7 @@ function grid(W, H) {
     const by = y + fs + 6, bh = 5;
     bar(ctx, new Rect(x, by, cw, bh), new Color('#ffffff', 0.08));
     if (c.p) bar(ctx, new Rect(x, by, Math.max(bh, cw * Math.min(c.p, 100) / 100), bh), col);
-    const tx = x + cw * DATA.target / 100;
+    const tx = x + cw * (c.g || DATA.target) / 100;
     ctx.setFillColor(new Color('#ffffff', 0.55));
     ctx.fillRect(new Rect(tx - 0.75, by - 2, 1.5, bh + 4));
   });

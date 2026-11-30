@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
-import { ArrowRight, CheckCircle, MapPin, XCircle } from '@phosphor-icons/react';
+import { ArrowRight, ChalkboardTeacher, CheckCircle, MapPin, XCircle } from '@phosphor-icons/react';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
-import { COMPONENT_LABELS, countOf, statusOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
+import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
 import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type SkipCall } from '@/lib/insights';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
+import type { FacultyMap } from '@/lib/faculty';
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 /** After a weekday's own name ("Monday"), the date alone: "30 Nov", not "Mon, 30 Nov". */
@@ -91,12 +92,15 @@ export function UpNext({
   summaries,
   settings,
   now,
+  faculty,
 }: {
   timetable: TimetableDay[];
   subjects: SubjectAttendance[];
   summaries: Map<string, CourseSummary>;
   settings: Settings;
   now: number;
+  /** Who teaches each course and class type, when known. */
+  faculty?: FacultyMap;
 }) {
   const date = new Date(now);
   const agenda = agendaOf(timetable, date);
@@ -104,8 +108,10 @@ export function UpNext({
   const rows = agenda.periods.map((p) => {
     const k: ComponentKey = p.type ?? 'L';
     const subj = subjects.find((s) => s.code === p.subjectCode);
-    const call = callFor(subj ? skipCall(subj, settings, k) : null, k, settings.target);
-    return { p, k, call, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
+    const skip = subj ? skipCall(subj, settings, k) : null;
+    const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode));
+    const who = faculty?.[p.subjectCode]?.[k] ?? '';
+    return { p, k, call, who, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
   });
   const [first, ...rest] = rows;
   const dayWord = agenda.inDays === 0 ? 'Today' : agenda.inDays === 1 ? 'Tomorrow' : FULL_DAY[agenda.day];
@@ -145,6 +151,13 @@ export function UpNext({
               </span>
             )}
             {endOf(first.p) && <span className="tnum">until {clockOf(endOf(first.p))}</span>}
+            {first.who && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <ChalkboardTeacher size={14} aria-hidden className="shrink-0" />
+                <span className="sr-only">with </span>
+                {first.who}
+              </span>
+            )}
           </p>
           <div className="mt-5 rounded-[18px] bg-tone/10 p-4 ring-1 ring-inset ring-tone/25">
             <p className="flex items-center gap-2 text-[18px] font-semibold text-tone">
@@ -171,6 +184,7 @@ export function UpNext({
                   <span className="block truncate text-[12px] text-fg-3">
                     {COMPONENT_LABELS[r.k]}
                     {r.p.room ? ` · ${r.p.room}` : ''}
+                    {r.who ? ` · ${r.who}` : ''}
                   </span>
                 </span>
                 <span className="chip shrink-0">

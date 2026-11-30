@@ -48,8 +48,15 @@ function writeLocal(key: string, value: Stored<unknown>) {
  *
  * Signed in without Google the server keeps no cache, so this device's copy stands in
  * for it: the ERP is only asked again once the copy is older than the set's max age.
+ * `cacheFirst` does the same with Google too, for a screen that only borrows a set
+ * (the Attendance tab's faculty names) and shouldn't ask the server on every visit.
  */
-export function useRecord<S extends RecordSet>(set: S, params: { ay?: string; sem?: string } = {}, enabled = true) {
+export function useRecord<S extends RecordSet>(
+  set: S,
+  params: { ay?: string; sem?: string } = {},
+  enabled = true,
+  { cacheFirst = false }: { cacheFirst?: boolean } = {},
+) {
   type T = RecordData[S];
   const { active, local, activeAccount } = useStore();
   // Signed in without Google the server can't tell a rejected password from a good one,
@@ -63,7 +70,7 @@ export function useRecord<S extends RecordSet>(set: S, params: { ay?: string; se
   const load = useCallback(
     async (fresh: boolean) => {
       if (!active || !enabled) return;
-      if (local && !fresh) {
+      if ((local || cacheFirst) && !fresh) {
         const copy = readLocal<T>(key);
         if (copy && Date.now() - Date.parse(copy.fetchedAt) < RECORD_MAX_AGE[set]) return;
       }
@@ -104,7 +111,7 @@ export function useRecord<S extends RecordSet>(set: S, params: { ay?: string; se
         setState((s) => ({ ...s, loading: false, error: 'You look offline. Showing what this device last saw.', code: 'offline' }));
       }
     },
-    [active, local, enabled, set, ay, sem, key, paused],
+    [active, local, cacheFirst, enabled, set, ay, sem, key, paused],
   );
 
   useEffect(() => {

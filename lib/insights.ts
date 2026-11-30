@@ -20,6 +20,8 @@ import {
   type ComponentKey,
   type Status,
   type SubjectAttendance,
+  targetOf,
+  type CourseTargets,
   type Target,
   type TcbrSettings,
   type Weights,
@@ -33,7 +35,7 @@ export interface ComponentSummary {
   attended: number;
   /** Conducted minus pre-registration classes (what the % uses). */
   effective: number;
-  /** Against the global target. */
+  /** Against the course's target. */
   budget: Budget | null;
 }
 
@@ -41,6 +43,8 @@ export interface CourseSummary {
   code: string;
   title: string;
   pct: number | null;
+  /** The target this course aims at: its own, else the app-wide one. */
+  target: Target;
   /** The college's band for this figure (fixed cut-offs). */
   status: Status | null;
   components: ComponentSummary[];
@@ -52,6 +56,8 @@ export interface CourseSummary {
 
 export interface SummarySettings {
   target: Target;
+  /** Courses with a target of their own (course code → percent). */
+  courseTargets?: CourseTargets;
   weights: Weights;
   tcbr: TcbrSettings;
 }
@@ -148,7 +154,8 @@ function catchUpTo(subj: SubjectAttendance, weights: Weights, line: number, comp
 }
 
 export function summarize(subj: SubjectAttendance, settings: SummarySettings, timetable: TimetableDay[] = []): CourseSummary {
-  const { target, weights } = settings;
+  const { weights } = settings;
+  const target = targetOf(settings, subj.code);
   const tcbr = courseTcbr(subj.code, settings.tcbr);
   const pct = weightedPct(subj, weights, tcbr);
   const status = statusOf(pct);
@@ -213,6 +220,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
   return {
     code: subj.code,
     title: cleanTitle(subj.title, subj.code),
+    target,
     pct,
     status,
     components,
@@ -359,6 +367,8 @@ export interface SkipCall {
   skippable: boolean;
   /** Under the target already: classes of this type to attend in a row to reach it (Infinity: out of reach). */
   needed: number | null;
+  /** The target the call is made against (the course's own, else the app-wide one). */
+  target: Target;
 }
 
 export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: ComponentKey): SkipCall {
@@ -367,12 +377,13 @@ export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: 
   const plan = emptyPlan();
   plan[k].skip = 1;
   const after = sandboxPct(subj, settings.weights, plan, tcbr);
-  const skippable = after != null && after >= settings.target;
+  const target = targetOf(settings, subj.code);
+  const skippable = after != null && after >= target;
   let needed: number | null = null;
-  if (now != null && now < settings.target) {
-    needed = componentBudget(subj, settings.weights, settings.target, k, tcbr)?.needed ?? null;
+  if (now != null && now < target) {
+    needed = componentBudget(subj, settings.weights, target, k, tcbr)?.needed ?? null;
   }
-  return { now, after, skippable, needed };
+  return { now, after, skippable, needed, target };
 }
 
 /* ------------------------------------------------------------------ */

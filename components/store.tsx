@@ -7,6 +7,8 @@ import {
   DEFAULT_TCBR,
   DEFAULT_TARGET,
   DEFAULT_WEIGHTS,
+  cleanTarget,
+  type CourseTargets,
   type Target,
   type TcbrSettings,
   type Weights,
@@ -30,8 +32,10 @@ export interface Linked {
 }
 
 export interface Settings {
-  /** The one global target attendance (75 or 85). */
+  /** The app-wide target attendance (a whole percent, TARGET_MIN–TARGET_MAX). */
   target: Target;
+  /** Courses with a target of their own (course code → percent); everything else aims at `target`. */
+  courseTargets: CourseTargets;
   weights: Weights;
   tcbr: TcbrSettings;
 }
@@ -101,7 +105,7 @@ export const LOCAL_AUTO_MS = 3 * 60 * 1000;
 /** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
-const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR };
+const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR };
 
 function read<T>(key: string): T | null {
   try {
@@ -160,8 +164,16 @@ function loadSettings(): Settings {
   if (!s) return DEFAULT_SETTINGS;
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   const stored = s.target ?? (typeof s.thresholds?.safeAt === 'number' && s.thresholds.safeAt < 80 ? 75 : undefined);
+  const courseTargets: CourseTargets = {};
+  if (s.courseTargets && typeof s.courseTargets === 'object') {
+    for (const [code, v] of Object.entries(s.courseTargets)) {
+      const t = cleanTarget(v);
+      if (t != null) courseTargets[code] = t;
+    }
+  }
   return {
-    target: stored === 75 ? 75 : stored === 85 ? 85 : DEFAULT_TARGET,
+    target: cleanTarget(stored) ?? DEFAULT_TARGET,
+    courseTargets,
     weights: {
       L: num(s.weights?.L, DEFAULT_WEIGHTS.L),
       T: num(s.weights?.T, DEFAULT_WEIGHTS.T),

@@ -7,6 +7,7 @@ import { useStore, type Linked } from '@/components/store';
 import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';
 import { UpNext } from '@/components/up-next';
+import { useFaculty } from '@/components/faculty';
 import { claimIntro } from '@/components/motion';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
@@ -42,7 +43,9 @@ function Attendance() {
   const timetable = snapshot?.timetable;
   const summaries = useMemo(() => subjects.map((s) => summarize(s, settings, timetable)), [subjects, settings, timetable]);
   const byCode = useMemo(() => new Map<string, CourseSummary>(summaries.map((s) => [s.code, s])), [summaries]);
+  const ownTargets = summaries.filter((s) => s.target !== settings.target || settings.courseTargets[s.code] != null).length;
   const onSeen = useCallback((code: string) => markSeen(code), [markSeen]);
+  const faculty = useFaculty();
 
   // Arriving from the timetable or Up next: bring the course into view and mark it.
   useEffect(() => {
@@ -117,7 +120,7 @@ function Attendance() {
       )}
 
       {summaries.length > 0 && (
-        <UpNext timetable={snapshot.timetable} subjects={subjects} summaries={byCode} settings={settings} now={now} />
+        <UpNext timetable={snapshot.timetable} subjects={subjects} summaries={byCode} settings={settings} now={now} faculty={faculty} />
       )}
 
       <section aria-label="Courses" className="mt-10 lg:mt-12">
@@ -142,8 +145,9 @@ function Attendance() {
                 Courses <span className="font-sans text-[15px] font-medium tracking-normal text-fg-3 tnum">{summaries.length}</span>
               </h2>
               <p className="text-[13px] text-fg-2">
-                Budgets aim at <span className="font-semibold text-fg tnum">{settings.target}%</span>{' '}
-                <Link href="/settings#target" className="link ml-1">
+                Budgets aim at <span className="font-semibold text-fg tnum">{settings.target}%</span>
+                {ownTargets > 0 && <span className="tnum">, {ownTargets} with their own</span>}{' '}
+                <Link href={ownTargets > 0 ? "/settings#course-targets" : "/settings#target"} className="link ml-1">
                   Change
                 </Link>
               </p>
@@ -160,13 +164,14 @@ function Attendance() {
                   onSeen={onSeen}
                   countUp={intro}
                   index={i}
+                  faculty={faculty[s.code]}
                 />
               ))}
             </div>
             <Footnote>
               Figures follow the ERP’s weighted formula (lecture and tutorial 100, practical 50, skilling 25), rounded up. Each
-              class type is counted on its own: skipping one type assumes you attend the rest. Double-check the ERP before
-              making the call.
+              class type is counted on its own: skipping one type assumes you attend the rest. Faculty names come from the
+              Courses tab of your ERP profile. Double-check the ERP before making the call.
             </Footnote>
           </>
         )}

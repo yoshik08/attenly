@@ -9,7 +9,7 @@ import { DayStrip, defaultDayOf, FULL_DAY, nextDateOf, WEEK_ORDER } from '@/comp
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
 import { Ring } from '@/components/ring';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { clockOf, courseTitle, localDayKey, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import type { TimetablePeriod } from '@/lib/erp/parsers';
 import { termText } from '@/lib/terms';
@@ -168,7 +168,7 @@ function PlanTheDay() {
                   changed && 'shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--tone)_45%,transparent)]',
                 )}
               >
-                <Ring value={after} tone={status} target={settings.target} size={46} stroke={4.5} />
+                <Ring value={after} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
                 <span className="min-w-0">
                   <span className="mono block text-[11.5px] text-fg-3">{s.code}</span>
                   <span className="block max-w-[150px] truncate text-[13px] font-semibold">{summary?.title ?? s.code}</span>

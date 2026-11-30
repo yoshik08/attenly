@@ -7,6 +7,7 @@ import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { defaultDayOf, FULL_DAY, WEEK_ORDER } from '@/components/day-strip';
 import { Empty, PageHeader, TermLine } from '@/components/page';
+import { CalendarButton } from '@/components/calendar-export';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey, type Status } from '@/lib/math';
 import { clockOf, courseTitle, endOf, minutesOf, periodOrder, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
@@ -60,9 +61,9 @@ const typeLabel = (t: ComponentKey | null) => (t ? COMPONENT_LABELS[t] : 'Class'
 const range = (b: { from: number; to: number }) => (b.to > b.from ? `${b.from}–${b.to}` : `${b.from}`);
 
 /** The most you can skip, or the fewest you must attend, for one course. */
-function budgetShort(s: CourseSummary | undefined, target: number): string | null {
+function budgetShort(s: CourseSummary | undefined): string | null {
   if (!s || s.pct == null) return null;
-  if (s.pct >= target) {
+  if (s.pct >= s.target) {
     let spare: number | null = null;
     for (const c of s.components) {
       const v = c.budget?.spare;
@@ -131,12 +132,12 @@ function Timetable() {
         hue: hues.get(p.subjectCode) ?? 260,
         pct: s?.pct ?? null,
         status: s?.status ?? null,
-        budget: budgetShort(s, settings.target),
+        budget: budgetShort(s),
         perWeek: 1,
       });
     }
     return [...seen.values()].sort((a, b) => b.perWeek - a.perWeek || a.title.localeCompare(b.title));
-  }, [all, summaries, hues, settings.target]);
+  }, [all, summaries, hues]);
   const byCode = useMemo(() => new Map(courses.map((c) => [c.code, c])), [courses]);
 
   /** Every period number the week uses, with a gap row wherever numbers skip (a break). */
@@ -215,7 +216,7 @@ function Timetable() {
 
   return (
     <div className="page-in" data-focus={lit ?? undefined}>
-      <PageHeader title="Timetable" sub={<TermLine term={term} />} />
+      <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} />
 
       <Legend
         courses={courses}

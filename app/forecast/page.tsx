@@ -1,17 +1,17 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Target } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
-import { Segmented } from '@/components/segmented';
+import Link from 'next/link';
 import { Ring } from '@/components/ring';
 import { Sheet } from '@/components/overlay';
 import { Band } from '@/components/course';
 import { Footnote, PageHeader } from '@/components/page';
 import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
-import { courseTcbr, emptyPlan, sandboxPct, statusOf, TARGETS, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { localDayKey, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { useNow } from '@/lib/time';
 
@@ -26,7 +26,7 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, updateSettings, lastInstructionDay, setLastInstructionDay } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
@@ -141,6 +141,8 @@ function Forecast() {
   const fmtDay = (key: string) =>
     new Date(`${key}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   const target = settings.target;
+  // Courses of this term that aim at a target of their own.
+  const ownTargets = subjects.filter((s) => settings.courseTargets[s.code] != null).length;
   const counted = days.filter((d) => d.state !== 'holiday' && periodsOn(d.date).length > 0);
   const absent = counted.filter((d) => d.state === 'absent').length;
   const endLabel = lastInstructionDay ? fmtDay(lastInstructionDay) : `the end of ${MONTHS[windowEnd.getMonth()]}`;
@@ -165,13 +167,16 @@ function Forecast() {
               <span>Last instruction day</span>
               <span className="font-semibold text-fg tnum">{lastInstructionDay ? fmtDay(lastInstructionDay) : 'Month end'}</span>
             </button>
-            <Segmented
-              label="Target attendance"
-              size="sm"
-              value={String(target)}
-              onChange={(v) => updateSettings({ target: v === '75' ? 75 : 85 })}
-              options={TARGETS.map((t) => ({ value: String(t), label: `${t}%` }))}
-            />
+            <Link
+              href="/settings#target"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-raised px-3.5 text-[13px] text-fg-2 hair hover:bg-raised-2"
+            >
+              <Target size={16} aria-hidden />
+              <span>Target</span>
+              <span className="font-semibold text-fg tnum">
+                {target}%{ownTargets > 0 ? ` · ${ownTargets} own` : ''}
+              </span>
+            </Link>
           </>
         }
       />
@@ -264,7 +269,7 @@ function Forecast() {
             </p>
           </div>
           <p className="mt-1.5 text-[14px] text-fg-2 pretty">
-            Where each course lands through {endLabel}, if the rest goes as marked, against the {target}% target.
+            Where each course lands through {endLabel}, if the rest goes as marked, against {ownTargets > 0 ? 'each course’s target' : `the ${target}% target`}.
           </p>
           <ul className="mt-4 flex flex-col gap-2">
             {subjects.map((s, i) => {
@@ -283,12 +288,12 @@ function Forecast() {
                     </p>
                   </div>
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={before} tone={null} target={target} size={52} stroke={5} />
+                    <Ring value={before} tone={null} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Now</span>
                   </span>
                   <ArrowRight size={13} className="mb-4 shrink-0 text-fg-3" aria-hidden />
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={after} tone={status} target={target} size={52} stroke={5} />
+                    <Ring value={after} tone={status} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Projected</span>
                   </span>
                   <span

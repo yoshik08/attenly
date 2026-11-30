@@ -149,9 +149,13 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   const sheet = page.getByRole('dialog', { name: 'Sign in without Google' });
   await sheet.getByText('Attenly’s database keeps nothing').waitFor();
   await linkVia(page, '9900000001', 'kl-test-pass');
+  // The Attendance tab borrows the ERP's Courses tab for faculty names, read once through the sealed login.
+  const facultyRead = page.waitForResponse((r) => r.url().endsWith('/api/local/records'));
   await sheet.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'Attendance' }).waitFor();
   await page.getByRole('article', { name: 'Database Management Systems' }).waitFor();
+  assert.equal((await facultyRead).status(), 200);
+  await page.getByRole('article', { name: 'Design and Analysis of Algorithms' }).getByText('Sita Lakshmi').waitFor();
   assert.deepEqual(await countAll(), before, 'nothing written to the database');
   const stored = await page.evaluate(() => localStorage.getItem('attenly:local:v1'));
   assert.ok(stored?.includes('"universityId":"9900000001"'), 'the account is kept in this browser');
@@ -188,6 +192,22 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   await page.goto(`${st.app}/payments`);
   await page.getByRole('button', { name: 'Receipt' }).first().click();
   await page.getByRole('dialog', { name: 'Online payment receipt' }).getByText('TEST STUDENT').waitFor();
+  await page.keyboard.press('Escape');
+
+  // The timetable as a calendar file: made by the server from what this browser posts, kept nowhere.
+  await page.goto(`${st.app}/timetable`);
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  const cal = page.getByRole('dialog', { name: 'Add your timetable to a calendar' });
+  const until = cal.getByLabel('Repeat every week until');
+  await until.fill('2027-01-31');
+  const download = page.waitForEvent('download');
+  await cal.getByRole('button', { name: 'Download .ics' }).click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), 'attenly-timetable.ics');
+  const ics = readFileSync(await file.path(), 'utf8').replace(/\r\n /g, '');
+  assert.equal(ics.match(/BEGIN:VEVENT/g)?.length, 22);
+  assert.equal(ics.match(/RRULE:FREQ=WEEKLY;UNTIL=20270131T182959Z/g)?.length, 22);
+  assert.match(ics, /Faculty: Sita Lakshmi/);
   await page.keyboard.press('Escape');
 
   // Settings speak for this mode, and pass the accessibility check.
@@ -295,6 +315,27 @@ test('attendance: course cards, band badges, rings, planner and keyboard', async
   await os.locator('.figure').filter({ hasText: '85%' }).last().waitFor();
   await os.getByRole('button', { name: 'Reset' }).click();
   await os.getByText('Add classes to see where you’d land').waitFor();
+  await ctx.close();
+});
+
+test('attendance: each class type names its faculty, from the ERP’s Courses tab', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(st.app);
+  const daa = page.getByRole('article', { name: 'Design and Analysis of Algorithms' });
+  const lecture = daa.getByRole('listitem').filter({ hasText: 'Lecture' });
+  await lecture.getByText('Ravi Kumar').waitFor();
+  await daa.getByRole('listitem').filter({ hasText: 'Tutorial' }).getByText('Ravi Kumar').waitFor();
+  await daa.getByRole('listitem').filter({ hasText: 'Practical' }).getByText('Sita Lakshmi').waitFor();
+  await page.getByRole('article', { name: 'Technical Skills for Engineers' }).getByText('Kiran Babu').waitFor();
+  // A course the Courses tab doesn't list just has no name.
+  assert.equal(await page.getByRole('article', { name: 'Computer Networks' }).getByText(/Kumar|Lakshmi|Varma|Rao|Babu/).count(), 0);
+  // A second visit reads this device's copy, not the network.
+  const reads = [];
+  page.on('request', (r) => r.url().includes('/api/erp/records') && reads.push(r.url()));
+  await page.reload();
+  await lecture.getByText('Ravi Kumar').waitFor();
+  await page.waitForTimeout(800);
+  assert.deepEqual(reads, [], 'faculty come from the cached Courses tab');
   await ctx.close();
 });
 
@@ -409,6 +450,44 @@ test('timetable: a course’s next class opens its day; slots link back', async 
   await ctx.close();
 });
 
+test('timetable: Add to calendar subscribes Apple and Google Calendar to a live feed of the week', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/timetable`);
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add your timetable to a calendar' });
+  await sheet.getByText(/\d+ classes a week/).waitFor();
+  const apple = sheet.getByRole('link', { name: 'Apple Calendar' });
+  await page.waitForFunction(() => document.querySelector('a[href^="webcal:"]'));
+  const webcal = await apple.getAttribute('href');
+  assert.match(webcal, /^webcal:\/\/localhost:3200\/attenly\/api\/calendar\?t=[\w-]+\.[\w-]+$/);
+  const google = new URL(await sheet.getByRole('link', { name: 'Google Calendar' }).getAttribute('href'));
+  assert.equal(google.origin + google.pathname, 'https://calendar.google.com/calendar/render');
+  assert.equal(google.searchParams.get('cid'), webcal, 'Google gets the same feed');
+
+  // The feed itself: what both calendar apps fetch, without any cookie.
+  const feed = webcal.replace(/^webcal:/, 'http:');
+  const res = await fetch(feed);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'text/calendar; charset=utf-8');
+  const ics = await res.text();
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+  // Back-to-back periods of a class are one event: the mock week has 27 periods in 22 blocks.
+  assert.equal(unfolded.match(/BEGIN:VEVENT/g)?.length, 22);
+  assert.match(unfolded, /SUMMARY:Design and Analysis of Algorithms · Practical\r\n/);
+  assert.match(unfolded, /Faculty: Ravi Kumar/);
+  // The mock ERP prints period times (P1 09:00); afternoons are on its 12-hour clock (P5–P6 1:40–3:20 pm).
+  assert.match(unfolded, /DTSTART;TZID=Asia\/Kolkata:\d{8}T090000\r\n/);
+  assert.match(unfolded, /DTSTART;TZID=Asia\/Kolkata:\d{8}T134000\r\nDTEND;TZID=Asia\/Kolkata:\d{8}T152000\r\n/);
+  assert.match(unfolded, /RRULE:FREQ=WEEKLY;UNTIL=\d{8}T182959Z/);
+  const dl = await fetch(`${feed}&dl=1`);
+  assert.match(dl.headers.get('content-disposition'), /^attachment; filename="attenly-timetable\.ics"/);
+  // A tampered or missing token gets nothing.
+  assert.equal((await fetch(feed.replace(/\.([\w-]+)$/, '.AAAA$1'))).status, 401);
+  assert.equal((await fetch(`${st.app}/api/calendar`)).status, 401);
+  await ctx.close();
+});
+
 test('plan the day: the strip answers each period as it is planned', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(st.app);
@@ -483,8 +562,8 @@ test('calculator: rounding, both lines, validation, saved results', async () => 
   await page.getByText('You’re on the 85% line. Missing the next class drops you below it.').waitFor();
   // The calculator follows the one global target; it has no 75/85 switch of its own.
   await page.getByRole('link', { name: 'Change the target' }).click();
-  await page.getByRole('heading', { name: 'Forecast' }).waitFor();
-  await page.getByRole('tab', { name: '75%' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.getByRole('tablist', { name: 'Target attendance' }).getByRole('tab', { name: /^75%/ }).click();
   await page.goto(`${st.app}/calculator`);
   await page.getByLabel('Classes held').fill('39');
   await page.getByLabel('Classes attended').fill('33');
@@ -826,27 +905,64 @@ test('forecast: the last instruction day is picked on the calendar and saved to 
   await ctx.close();
 });
 
-test('settings: one global target drives the calculator and the forecast', async () => {
+test('settings: the target (a preset, any figure, or a course’s own) drives every screen', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(`${st.app}/settings`);
   assert.equal(await page.getByLabel('Floor (%)').count(), 0, 'no separate floor');
   assert.equal(await page.getByLabel('Cruise line (%)').count(), 0, 'no separate cruise line');
-  await page.getByRole('tab', { name: '75%' }).click();
+  const presets = page.getByRole('tablist', { name: 'Target attendance' });
+  await presets.getByRole('tab', { name: /^75%/ }).click();
   // At 75 the copy must name the condonation floor, not detention.
-  await page.getByText(/the condonation floor, with detention below it/).waitFor();
+  await page.getByText(/Budgets aim at 75%: the condonation floor/).waitFor();
   await page.goto(`${st.app}/calculator`);
   await page.getByText('Aim for 75%').waitFor();
   await page.goto(`${st.app}/forecast`);
   await page.getByRole('heading', { name: 'Forecast' }).waitFor();
-  assert.equal(await page.getByRole('tab', { name: '75%' }).getAttribute('aria-selected'), 'true');
+  await page.getByRole('link', { name: /^Target\s*75%$/ }).waitFor();
   // The college's band on a card does not move with the target.
   await page.goto(st.app);
   const os = page.getByRole('article', { name: 'Operating Systems' });
   await os.waitFor();
   await os.getByText('CONDONATION', { exact: true }).waitFor();
+  await page.getByText(/Budgets aim at\s*75%/).waitFor();
+
+  // Any whole figure: typed, then stepped.
   await page.goto(`${st.app}/settings`);
+  await presets.getByRole('tab', { name: /^Custom/ }).click();
+  const yours = page.getByRole('group', { name: 'Your target' });
+  await yours.getByRole('textbox').fill('80');
+  await yours.getByRole('textbox').press('Enter');
+  await page.getByText(/Budgets aim at 80%: inside the condonation band/).waitFor();
+  await yours.getByRole('button', { name: 'One percent higher' }).click();
+  await page.getByText(/Budgets aim at 81%/).waitFor();
+  // Operating Systems is at 78%: under 81, so its card counts classes to 81.
+  await page.goto(st.app);
+  await os.getByText(/to reach 81%\.$/).waitFor();
+  await page.goto(`${st.app}/forecast`);
+  await page.getByRole('link', { name: /^Target\s*81%$/ }).waitFor();
+
+  // A course of its own: Operating Systems aims at 75 while the rest keep 81.
+  await page.goto(`${st.app}/settings#course-targets`);
+  const row = page.locator('#course-targets .grouped > div').filter({ hasText: 'Operating Systems' });
+  await row.getByRole('button', { name: 'Set own' }).click();
+  await row.getByRole('textbox').fill('75');
+  await row.getByRole('textbox').press('Enter');
+  await row.getByText('own target').waitFor();
+  await page.goto(st.app);
+  await os.getByText(/to spare\.$/).waitFor();
+  await page.getByText(/Budgets aim at\s*81%,\s*1 with their own/).waitFor();
+  // Up next, Plan and the timetable read the same per-course target as the card.
+  await page.goto(`${st.app}/timetable`);
+  const legend = page.getByRole('region', { name: 'Courses this week' });
+  await legend.getByRole('button', { name: /Operating Systems/ }).getByText(/to spare/).waitFor();
+  await legend.getByRole('button', { name: /Probability and Statistics/ }).waitFor();
+
+  // Back to one target for every course.
+  await page.goto(`${st.app}/settings#course-targets`);
+  await row.getByRole('button', { name: /^Use 81% for 24CS2203 again$/ }).click();
+  await row.getByText('uses 81%').waitFor();
   await page.getByRole('button', { name: 'Back to 85%' }).click();
-  assert.equal(await page.getByRole('tab', { name: '85%' }).getAttribute('aria-selected'), 'true');
+  assert.equal(await presets.getByRole('tab', { name: /^85%/ }).getAttribute('aria-selected'), 'true');
   await page.getByText(/can still be condoned down to 75%/).waitFor();
   await ctx.close();
 });

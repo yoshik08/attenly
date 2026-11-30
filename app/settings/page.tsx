@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowsClockwise, CaretDown, IdentificationCard, Minus, Plus, SignOut, Trash } from '@phosphor-icons/react';
+import { ArrowsClockwise, CaretDown, IdentificationCard, Minus, Plus, SignOut, Trash, X } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
@@ -10,7 +10,7 @@ import { BootScreen } from '@/components/states';
 import { SignIn } from '@/components/gate';
 import { PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, type ComponentKey } from '@/lib/math';
+import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, TARGET_MAX, TARGET_MIN, cleanTarget, type ComponentKey } from '@/lib/math';
 import { ago, useNow } from '@/lib/time';
 import { Segmented } from '@/components/segmented';
 import { termText, yearsNewestFirst } from '@/lib/terms';
@@ -177,6 +177,59 @@ function SemesterSection() {
   );
 }
 
+/** What a target means against the college's fixed bands. */
+function targetNote(t: number): string {
+  if (t >= 85) return `Budgets aim at ${t}%${t > 85 ? ', above the 85% safe line' : ''}: a course under it can still be condoned down to 75%.`;
+  if (t >= 75) return `Budgets aim at ${t}%: ${t === 75 ? 'the condonation floor' : 'inside the condonation band'}, with detention below 65%.`;
+  return `Budgets aim at ${t}%: below the 75% condonation line, so a course on target still needs a medical certificate${t < 65 ? ' and is detained under 65%' : ''}.`;
+}
+
+/** A whole-percent target, TARGET_MIN–TARGET_MAX, one step at a time or typed. */
+function TargetStepper({ value, onChange, labelledBy }: { value: number; onChange: (v: number) => void; labelledBy: string }) {
+  const [text, setText] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (value !== prev) {
+    setPrev(value);
+    setText(String(value));
+  }
+  const commit = (raw: string) => {
+    const t = cleanTarget(raw);
+    if (t != null) onChange(t);
+    setText(String(t ?? value));
+  };
+  return (
+    <div className="flex items-center gap-1" role="group" aria-labelledby={labelledBy}>
+      <button type="button" className="icon-btn press !h-10 !w-10" disabled={value <= TARGET_MIN} onClick={() => onChange(value - 1)} aria-label="One percent lower">
+        <Minus size={15} weight="bold" aria-hidden />
+      </button>
+      <span className="relative inline-flex items-center">
+        <input
+          className="figure h-10 w-[64px] rounded-[10px] bg-transparent pr-4 text-center text-[20px] outline-none"
+          inputMode="numeric"
+          aria-labelledby={labelledBy}
+          value={text}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+            setText(raw);
+            const n = Number(raw);
+            if (raw && n >= TARGET_MIN && n <= TARGET_MAX) onChange(n);
+          }}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
+          }}
+        />
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[14px] text-fg-3" aria-hidden>
+          %
+        </span>
+      </span>
+      <button type="button" className="icon-btn press !h-10 !w-10" disabled={value >= TARGET_MAX} onClick={() => onChange(value + 1)} aria-label="One percent higher">
+        <Plus size={15} weight="bold" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 function NumberField({
   id,
   label,
@@ -280,8 +333,16 @@ function WidgetSection() {
 function Settings() {
   const store = useStore();
   const { settings, updateSettings, accounts, active, user, snapshot, local } = store;
-  const { target, weights, tcbr } = settings;
+  const { target, weights, tcbr, courseTargets } = settings;
   const now = useNow(30_000);
+  const [customOpen, setCustomOpen] = useState(false);
+  const customTarget = customOpen || !TARGETS.includes(target);
+  const setCourseTarget = (code: string, v: number | null) => {
+    const next = { ...courseTargets };
+    if (v == null) delete next[code];
+    else next[code] = v;
+    updateSettings({ courseTargets: next });
+  };
   const [repair, setRepair] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -401,30 +462,101 @@ function Settings() {
       <Section
         id="target"
         title="Target attendance"
-        note="One figure for the whole app: the bands on every course, the rings, the verdicts, the calculator, Plan the day and Forecast. The college's bands themselves (85 safe, 75 condonation, 65 medical, below that detained) do not move."
+        note="One figure for the whole app: the budgets on every course, the rings, the verdicts, Up next, the calculator, Plan the day, Forecast and the timetable. Pick 75%, 85% or any figure from 50 to 100. The college's bands themselves (85 safe, 75 condonation, 65 medical, below that detained) do not move."
       >
         <div className="card p-4 sm:p-5">
         <Segmented
           label="Target attendance"
-          value={String(target)}
-          onChange={(v) => updateSettings({ target: v === '75' ? 75 : 85 })}
-          options={TARGETS.map((t) => ({
-            value: String(t),
-            label: `${t}%`,
-            hint: t === 75 ? 'Hold the condonation line' : 'Hold the safe line',
-          }))}
+          value={customTarget ? 'custom' : String(target)}
+          onChange={(v) => {
+            if (v === 'custom') setCustomOpen(true);
+            else {
+              setCustomOpen(false);
+              updateSettings({ target: Number(v) });
+            }
+          }}
+          options={[
+            ...TARGETS.map((t) => ({
+              value: String(t),
+              label: `${t}%`,
+              hint: t === 75 ? 'Hold the condonation line' : 'Hold the safe line',
+            })),
+            { value: 'custom', label: 'Custom', hint: customTarget ? `${target}%` : 'Any figure' },
+          ]}
         />
-        <p className="mt-3 text-[13.5px] text-fg-2 pretty">
-          {target === 85
-            ? 'Budgets aim at 85%: a course under it can still be condoned down to 75%.'
-            : 'Budgets aim at 75%: the condonation floor, with detention below it at 65%.'}
-        </p>
+        {customTarget && (
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span id="target-custom-label" className="text-[15px] font-medium">
+              Your target
+            </span>
+            <TargetStepper labelledBy="target-custom-label" value={target} onChange={(v) => updateSettings({ target: v })} />
+          </div>
+        )}
+        <p className="mt-3 text-[13.5px] text-fg-2 pretty">{targetNote(target)}</p>
         {target !== DEFAULT_TARGET && (
-          <button type="button" className="btn btn-secondary btn-sm press mt-4" onClick={() => updateSettings({ target: DEFAULT_TARGET })}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm press mt-4"
+            onClick={() => {
+              setCustomOpen(false);
+              updateSettings({ target: DEFAULT_TARGET });
+            }}
+          >
             Back to {DEFAULT_TARGET}%
           </button>
         )}
         </div>
+      </Section>
+
+      <Section
+        id="course-targets"
+        title="Targets per course"
+        note="Give a course its own target, say a tougher one for a subject you can’t afford to slip in. Its card, ring, verdicts, Up next, Plan the day, Forecast and the timetable all use it; every other course keeps the target above."
+      >
+        <div className="grouped">
+          {(snapshot?.attendance ?? []).length === 0 && (
+            <p className="px-4 py-3.5 text-[14px] text-fg-2 sm:px-5">Courses appear here after your first sync.</p>
+          )}
+          {(snapshot?.attendance ?? []).map((s) => {
+            const own = courseTargets[s.code];
+            const labelId = `ct-${s.code}`;
+            return (
+              <div key={s.code} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+                <div className="min-w-[10rem] flex-1">
+                  <p id={labelId} className="truncate text-[14px] font-medium">
+                    {courseTitle(s.title, s.code)}
+                  </p>
+                  <p className="text-[12px] text-fg-3">
+                    <span className="mono">{s.code}</span>
+                    {own == null ? ` · uses ${target}%` : ' · own target'}
+                  </p>
+                </div>
+                {own == null ? (
+                  <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setCourseTarget(s.code, target)}>
+                    Set own
+                  </button>
+                ) : (
+                  <div className="ml-auto flex items-center gap-2">
+                    <TargetStepper labelledBy={labelId} value={own} onChange={(v) => setCourseTarget(s.code, v)} />
+                    <button
+                      type="button"
+                      className="icon-btn press !h-10 !w-10"
+                      onClick={() => setCourseTarget(s.code, null)}
+                      aria-label={`Use ${target}% for ${s.code} again`}
+                    >
+                      <X size={15} weight="bold" aria-hidden />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {Object.keys(courseTargets).length > 0 && (
+          <button type="button" className="btn btn-secondary btn-sm press mt-3" onClick={() => updateSettings({ courseTargets: {} })}>
+            Every course back to {target}%
+          </button>
+        )}
       </Section>
 
       <Section title="Class weights" note="How much each class type counts. The ERP uses lecture 100, tutorial 100, practical 50, skilling 25.">
