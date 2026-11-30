@@ -43,66 +43,79 @@ if (LIVE) {
   }
 }
 
+const sw = Device.screenSize().width;
+const big = config.widgetFamily === 'large';
+const WW = sw >= 428 ? 364 : sw >= 414 ? 360 : sw >= 390 ? 338 : sw >= 375 ? 329 : 321;
+const WH = big ? (sw >= 428 ? 382 : sw >= 390 ? 354 : 345) : (sw >= 428 ? 170 : sw >= 390 ? 158 : 155);
+const PAD = 16;
+
 const w = new ListWidget();
 w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
-w.backgroundColor = new Color('#000000');
-w.setPadding(12, 12, 12, 12);
+w.backgroundGradient = (() => { const g = new LinearGradient(); g.colors = [new Color('#111114'), new Color('#050506')]; g.locations = [0, 1]; return g; })();
+w.setPadding(PAD - 2, PAD, PAD - 2, PAD);
 w.url = ${JSON.stringify(url)};
 
 const head = w.addStack();
 head.centerAlignContent();
 const title = head.addText('Attenly');
-title.font = Font.boldSystemFont(13);
+title.font = Font.semiboldRoundedSystemFont(14);
 title.textColor = new Color('#f5f5f7');
 head.addSpacer();
-const sub = head.addText(DATA.syncedAt ? 'synced ' + ago(DATA.syncedAt) : 'target ' + DATA.target + '%');
-sub.font = Font.systemFont(10);
-sub.textColor = new Color('#8b8b92');
-w.addSpacer(8);
+const sub = head.addText(DATA.syncedAt ? ago(DATA.syncedAt) : '');
+sub.font = Font.mediumSystemFont(11);
+sub.textColor = new Color('#6e6e75');
+w.addSpacer(10);
+w.addImage(grid(WW - PAD * 2, WH - PAD * 2 - 22));
+w.addSpacer();
 
-const big = config.widgetFamily === 'large';
-const items = DATA.courses.slice();
-while (items.length < 8) items.push(null);
-for (let r = 0; r < 2; r++) {
-  if (r) w.addSpacer(6);
-  const row = w.addStack();
-  for (let i = 0; i < 4; i++) {
-    if (i) row.addSpacer(6);
-    box(row, items[r * 4 + i]);
-  }
+function grid(W, H) {
+  const list = DATA.courses.slice(0, 8);
+  const rows = Math.max(1, Math.ceil(list.length / 2));
+  const ctx = new DrawContext();
+  ctx.size = new Size(W, H);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const gap = 18, cw = (W - gap) / 2, rh = H / rows;
+  const fs = Math.min(15, rh * 0.42);
+  list.forEach((c, i) => {
+    const x = (i % 2) * (cw + gap), y = Math.floor(i / 2) * rh + (rh - fs - 12) / 2;
+    const col = new Color(c.c);
+    ctx.setFont(Font.mediumSystemFont(fs * 0.82));
+    ctx.setTextColor(new Color('#a3a3a9'));
+    ctx.setTextAlignedLeft();
+    ctx.drawTextInRect(c.t, new Rect(x, y + fs * 0.12, cw - 50, fs + 4));
+    ctx.setFont(Font.boldRoundedSystemFont(fs));
+    ctx.setTextColor(col);
+    ctx.setTextAlignedRight();
+    ctx.drawTextInRect(c.p == null ? '–' : c.p + '%', new Rect(x + cw - 60, y, 60, fs + 4));
+    const by = y + fs + 6, bh = 5;
+    bar(ctx, new Rect(x, by, cw, bh), new Color('#ffffff', 0.08));
+    if (c.p) bar(ctx, new Rect(x, by, Math.max(bh, cw * Math.min(c.p, 100) / 100), bh), col);
+    const tx = x + cw * DATA.target / 100;
+    ctx.setFillColor(new Color('#ffffff', 0.55));
+    ctx.fillRect(new Rect(tx - 0.75, by - 2, 1.5, bh + 4));
+  });
+  return ctx.getImage();
 }
 
-function box(row, c) {
-  const b = row.addStack();
-  b.layoutVertically();
-  b.size = new Size(big ? 74 : 72, big ? 120 : 52);
-  b.cornerRadius = 12;
-  b.setPadding(6, 8, 6, 8);
-  b.backgroundColor = new Color('#161619');
-  if (!c) return;
-  b.borderColor = new Color(c.c, 0.35);
-  b.borderWidth = 1;
-  const pct = b.addText(c.p == null ? '–' : c.p + '%');
-  pct.font = Font.boldRoundedSystemFont(big ? 22 : 17);
-  pct.textColor = new Color(c.c);
-  pct.minimumScaleFactor = 0.6;
-  pct.lineLimit = 1;
-  b.addSpacer();
-  const name = b.addText(c.t);
-  name.font = Font.mediumSystemFont(9);
-  name.textColor = new Color('#a3a3a9');
-  name.lineLimit = 1;
-  name.minimumScaleFactor = 0.7;
+function bar(ctx, r, color) {
+  const p = new Path();
+  p.addRoundedRect(r, r.height / 2, r.height / 2);
+  ctx.addPath(p);
+  ctx.setFillColor(color);
+  ctx.fillPath();
 }
 
 function ago(t) {
   const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now';
   if (m < 60) return m + 'm ago';
   const h = Math.round(m / 60);
   return h < 48 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
 }
 
 if (config.runsInWidget) Script.setWidget(w);
+else if (big) await w.presentLarge();
 else await w.presentMedium();
 Script.complete();
 `;
