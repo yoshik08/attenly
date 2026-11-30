@@ -14,7 +14,9 @@ import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TAR
 import { ago, useNow } from '@/lib/time';
 import { Segmented } from '@/components/segmented';
 import { termText, yearsNewestFirst } from '@/lib/terms';
-import { courseTitle } from '@/lib/insights';
+import { courseTitle, summarize } from '@/lib/insights';
+import { scriptableWidget } from '@/lib/scriptable';
+import { BASE_PATH } from '@/lib/api';
 
 export default function SettingsPage() {
   const { phase } = useStore();
@@ -225,6 +227,36 @@ function NumberField({
   );
 }
 
+function WidgetSection() {
+  const { snapshot, settings } = useStore();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const subjects = snapshot?.attendance ?? [];
+    const code = scriptableWidget(
+      subjects.map((x) => summarize(x, settings)),
+      settings.target,
+      snapshot ? new Date(snapshot.syncedAt).getTime() : null,
+      window.location.origin + BASE_PATH,
+    );
+    await navigator.clipboard.writeText(code);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <Section
+      title="iPhone widget"
+      note="Copies a script for the Scriptable app: a 4×2 grid of your courses. In Scriptable, tap +, paste, then add a Medium Scriptable widget and pick the script. It shows your last sync, so copy again to update it."
+    >
+      <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <p className="text-[15px] font-semibold">Scriptable widget</p>
+        <button type="button" className="btn btn-sm press" disabled={!snapshot} onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy script'}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
 function Settings() {
   const store = useStore();
   const { settings, updateSettings, accounts, active, user, snapshot, local } = store;
@@ -427,6 +459,8 @@ function Settings() {
             })}
         </div>
       </Section>
+
+      <WidgetSection />
 
       {local ? (
         <Section title="Signed in without Google" note="Your login and everything Attenly read from the ERP live in this browser only. Signing out forgets both.">
