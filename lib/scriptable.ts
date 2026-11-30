@@ -7,17 +7,44 @@ const TONE: Record<string, string> = { safe: '#34d47a', condonation: '#ffb23e', 
  * A Scriptable (iOS) widget script: a 4×2 grid of the courses' attendance, in Attenly's look.
  * The figures are baked in at copy time, so copy it again after a sync to refresh them.
  */
-export function scriptableWidget(summaries: CourseSummary[], target: number, syncedAt: number | null, url: string): string {
-  const courses = summaries.slice(0, 8).map((s) => ({
-    t: shortName(s.title, s.code),
-    p: s.pct,
-    c: s.status ? TONE[s.status] : '#8b8b92',
-  }));
+export type WidgetCourse = { t: string; p: number | null; c: string };
+
+export function widgetCourses(summaries: CourseSummary[]): WidgetCourse[] {
+  return summaries.slice(0, 8).map((s) => ({ t: shortName(s.title, s.code), p: s.pct, c: s.status ? TONE[s.status] : '#8b8b92' }));
+}
+
+/**
+ * With `live`, the script fetches fresh figures from that link each time iOS refreshes the
+ * widget (after every website sync) and falls back to the last copy it saw.
+ */
+export function scriptableWidget(
+  summaries: CourseSummary[],
+  target: number,
+  syncedAt: number | null,
+  url: string,
+  live: string | null,
+): string {
+  const courses = widgetCourses(summaries);
   return `// Attenly widget for Scriptable. Add a Medium or Large Scriptable widget and pick this script.
-// Figures are from your last sync; copy the script again from Attenly Settings to update.
-const DATA = ${JSON.stringify({ courses, target, syncedAt })};
+${live ? '// Updates itself from Attenly after each sync. Keep this link private.' : '// Figures are from your last sync; copy the script again from Attenly Settings to update.'}
+const LIVE = ${JSON.stringify(live)};
+let DATA = ${JSON.stringify({ courses, target, syncedAt })};
+const fm = FileManager.local();
+const cache = fm.joinPath(fm.documentsDirectory(), 'attenly-widget.json');
+if (LIVE) {
+  try {
+    const r = new Request(LIVE);
+    r.timeoutInterval = 10;
+    const d = await r.loadJSON();
+    if (d && d.courses) { DATA = d; fm.writeString(cache, JSON.stringify(d)); }
+    else throw new Error('bad');
+  } catch (e) {
+    if (fm.fileExists(cache)) DATA = JSON.parse(fm.readString(cache));
+  }
+}
 
 const w = new ListWidget();
+w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
 w.backgroundColor = new Color('#000000');
 w.setPadding(12, 12, 12, 12);
 w.url = ${JSON.stringify(url)};

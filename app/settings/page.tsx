@@ -228,15 +228,34 @@ function NumberField({
 }
 
 function WidgetSection() {
-  const { snapshot, settings } = useStore();
+  const { snapshot, settings, active, local } = useStore();
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     const subjects = snapshot?.attendance ?? [];
+    const origin = window.location.origin + BASE_PATH;
+    setError(null);
+    let live: string | null = null;
+    if (!local && active) {
+      try {
+        const r = await fetch(`${BASE_PATH}/api/widget`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ account: active, settings }),
+        });
+        const d = (await r.json()) as { token?: string; error?: string };
+        if (d.token) live = `${origin}/api/widget?t=${d.token}`;
+        else setError(d.error ?? 'Couldn’t make a live link; the copied script won’t update itself.');
+      } catch {
+        setError('Couldn’t make a live link; the copied script won’t update itself.');
+      }
+    }
     const code = scriptableWidget(
       subjects.map((x) => summarize(x, settings)),
       settings.target,
       snapshot ? new Date(snapshot.syncedAt).getTime() : null,
-      window.location.origin + BASE_PATH,
+      origin,
+      live,
     );
     await navigator.clipboard.writeText(code);
     setCopied(true);
@@ -245,7 +264,7 @@ function WidgetSection() {
   return (
     <Section
       title="iPhone widget"
-      note="Copies a script for the Scriptable app: a 4×2 grid of your courses. In Scriptable, tap +, paste, then add a Medium Scriptable widget and pick the script. It shows your last sync, so copy again to update it."
+      note="Copies a script for the Scriptable app: a 4×2 grid of your courses. In Scriptable, tap +, paste, then add a Medium Scriptable widget and pick the script. It updates itself after every sync on the website (Google sign-in only). Copy again if you change your target or class weights."
     >
       <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
         <p className="text-[15px] font-semibold">Scriptable widget</p>
@@ -253,6 +272,7 @@ function WidgetSection() {
           {copied ? 'Copied' : 'Copy script'}
         </button>
       </div>
+      {error && <p className="mt-2 text-[13px] text-fg-3">{error}</p>}
     </Section>
   );
 }
