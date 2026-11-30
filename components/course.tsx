@@ -98,6 +98,7 @@ export function CourseRow({
   onSeen,
   countUp,
   index = 0,
+  faculty,
 }: {
   subject: SubjectAttendance;
   summary: CourseSummary;
@@ -107,6 +108,8 @@ export function CourseRow({
   onSeen: (code: string) => void;
   countUp: boolean;
   index?: number;
+  /** Who teaches each class type (from the ERP's Courses tab), when known. */
+  faculty?: Partial<Record<ComponentKey, string>>;
 }) {
   const [open, setOpen] = useState(false);
   // The plan (bubble sheets, steppers) is most of a card's DOM and stays closed on most visits:
@@ -120,7 +123,7 @@ export function CourseRow({
   const projected = planning ? sandboxPct(subject, settings.weights, plan, tcbr) : summary.pct;
   const projectedStatus = statusOf(projected);
   const status = summary.status;
-  const { target } = settings;
+  const { target } = summary;
   const hasDelta = delta.length > 0;
   const detailId = `detail-${subject.code}`;
 
@@ -195,6 +198,7 @@ export function CourseRow({
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="mono text-[12px] text-fg-3">{subject.code}</span>
             <Band status={status} />
+            {target !== settings.target && <span className="text-[12px] text-fg-3 tnum">aims at {target}%</span>}
           </p>
           <h3 className="mt-2 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] pretty">{summary.title}</h3>
           <p className="mt-1.5 text-[14px] leading-snug text-fg-2 pretty">{summary.verdict}</p>
@@ -206,8 +210,16 @@ export function CourseRow({
         <ul className="mt-4 flex flex-col gap-1" aria-label={`${summary.title}: classes by type`}>
           {summary.components.map((c) => (
             <li key={c.k} className="flex items-center justify-between gap-3 rounded-[12px] bg-white/[0.035] px-3 py-[7px] text-[13px]">
-              <span className="text-fg-2">{c.label}</span>
-              <span className="flex items-center gap-3">
+              <span className="min-w-0">
+                <span className="block text-fg-2">{c.label}</span>
+                {faculty?.[c.k] && (
+                  <span className="block truncate text-[12px] leading-snug text-fg-3" title={faculty[c.k]}>
+                    <span className="sr-only">with </span>
+                    {faculty[c.k]}
+                  </span>
+                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-3">
                 <span className="tnum font-semibold">
                   {c.attended}
                   <span className="font-normal text-fg-3">/{Math.max(0, c.effective)}</span>

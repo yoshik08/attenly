@@ -12,8 +12,8 @@ export async function POST(req: Request) {
   if (!me || !process.env.NEXTAUTH_SECRET) return Response.json({ error: 'Sign in with Google first.' }, { status: 401 });
   const { account, settings } = (await req.json()) as { account?: string; settings?: SummarySettings };
   if (!account || !settings) return Response.json({ error: 'Missing account.' }, { status: 400 });
-  const { target, weights, tcbr } = settings;
-  return Response.json({ token: signWidget({ g: me.googleId, u: account, s: { target, weights, tcbr } }) });
+  const { target, courseTargets, weights, tcbr } = settings;
+  return Response.json({ token: signWidget({ g: me.googleId, u: account, s: { target, courseTargets, weights, tcbr } }) });
 }
 
 /** GET ?t=<token>: the latest cloud snapshot of that account, summarised for the Scriptable widget. */

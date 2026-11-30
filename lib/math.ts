@@ -5,8 +5,8 @@
  *   course % = ceil( Σ(attended_k × w_k) / Σ(conducted_k × w_k) × 100 )
  *
  * Weights L 100, T 100, P 50, S 25. The college's bands (85 safe, 75
- * condonation, 65 medical, below that detained) are fixed; one global target
- * (75 or 85) picks the line every budget is measured against. Every budget
+ * condonation, 65 medical, below that detained) are fixed; the target (one for
+ * the app, or a course's own) picks the line every budget is measured against. Every budget
  * below is derived by stepping the same rounded figure the app displays, so
  * "2 to spare" always agrees with the percentage.
  */
@@ -62,14 +62,33 @@ export const COMPONENT_SINGULAR: Record<ComponentKey, string> = {
 
 export const DEFAULT_WEIGHTS: Weights = { L: 100, T: 100, P: 50, S: 25 };
 /**
- * The one global target attendance. Everything that says how many classes you
- * can miss, must attend, or would land on aims at this figure: badges, rings,
- * verdicts, the calculator, Plan the day and Forecast. The bands themselves are
- * the college's (STATUS_AT) and do not move.
+ * The target attendance. Everything that says how many classes you can miss,
+ * must attend, or would land on aims at this figure: badges, rings, verdicts,
+ * the calculator, Plan the day and Forecast. One figure for the whole app (any
+ * whole percent from TARGET_MIN to TARGET_MAX; 75 and 85 are presets), and any
+ * course can carry its own. The bands themselves are the college's (STATUS_AT)
+ * and do not move.
  */
-export type Target = 75 | 85;
+export type Target = number;
 export const TARGETS: Target[] = [75, 85];
 export const DEFAULT_TARGET: Target = 85;
+export const TARGET_MIN = 50;
+export const TARGET_MAX = 100;
+
+/** Any input as a usable target: a whole percent clamped to range, or null when it isn't a number. */
+export function cleanTarget(v: unknown): Target | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  return Math.min(TARGET_MAX, Math.max(TARGET_MIN, Math.round(n)));
+}
+
+/** Per-course targets: course code → whole percent. */
+export type CourseTargets = Record<string, number>;
+
+/** The target a course aims at: its own when set, else the app-wide one. */
+export function targetOf(settings: { target: Target; courseTargets?: CourseTargets }, code: string): Target {
+  return cleanTarget(settings.courseTargets?.[code]) ?? settings.target;
+}
 export const DEFAULT_TCBR: TcbrSettings = { enabled: false, perCourse: {} };
 
 /** Budgets stop counting here; anything beyond reads as "plenty". */
@@ -252,8 +271,8 @@ export type Status = 'safe' | 'condonation' | 'medical' | 'detained';
 
 /**
  * The college's examination-eligibility bands. They are policy, not
- * preference, so they are fixed: the single global target in Settings only
- * decides which line the budgets, plans and forecasts aim at.
+ * preference, so they are fixed: the targets in Settings only decide which
+ * line the budgets, plans and forecasts aim at.
  */
 export const STATUS_AT = { safe: 85, condonation: 75, medical: 65 } as const;
 

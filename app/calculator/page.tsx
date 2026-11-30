@@ -254,7 +254,7 @@ function Simple({ target, onSave }: { target: number; onSave: (s: Omit<Saved, 'a
         </div>
         <p className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
           <span>Aim for {tgt}%</span>
-          <Link href="/forecast" className="link">
+          <Link href="/settings#target" className="link">
             Change the target
           </Link>
         </p>

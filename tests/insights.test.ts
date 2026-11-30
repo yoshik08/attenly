@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agendaOf, clockOf, countsOf, courseTitle, deltaOf, endOf, localDayKey, minutesOf, nextClassOf, PERIOD_TIMES, recordedOn, skipCall, slotKeyOf, startOf, summarize, whenLabel } from '../lib/insights';
-import { DEFAULT_TARGET, DEFAULT_TCBR, DEFAULT_WEIGHTS, emptyPlan, sandboxPct, type ComponentKey, type SubjectAttendance } from '../lib/math';
+import { cleanTarget, DEFAULT_TARGET, DEFAULT_TCBR, DEFAULT_WEIGHTS, emptyPlan, sandboxPct, targetOf, type ComponentKey, type SubjectAttendance } from '../lib/math';
 import type { TimetableDay } from '../lib/erp/parsers';
 import { compareTerms, termCandidates, termFromIds, termText, yearStart, yearsNewestFirst } from '../lib/terms';
 
@@ -109,6 +109,26 @@ test('switching the one target changes the verdict, never the band', () => {
   assert.equal(at75.status, 'condonation', '78% sits in the same college band either way');
   assert.match(at85.verdict, /to reach 85%\.$/);
   assert.match(at75.verdict, /to spare\.$/);
+});
+
+test('a custom target and a course of its own: verdicts, budgets and skip calls all follow them', () => {
+  const subject = course('C', 'Compilers', { L: [29, 38], T: [9, 11] }); // 78%
+  const at80 = summarize(subject, { ...settings, target: 80 });
+  assert.equal(at80.target, 80);
+  assert.match(at80.verdict, /to reach 80%\.$/);
+  // Its own 75% wins over the app-wide 80%; other courses keep 80%.
+  const own = { ...settings, target: 80, courseTargets: { C: 75 } };
+  assert.equal(summarize(subject, own).target, 75);
+  assert.match(summarize(subject, own).verdict, /to spare\.$/);
+  assert.equal(summarize(course('D', 'Other', { L: [29, 38], T: [9, 11] }), own).target, 80);
+  assert.equal(skipCall(subject, own, 'L').target, 75);
+  assert.equal(skipCall(subject, { ...settings, target: 80 }, 'L').skippable, false);
+  // Out-of-range stored values are clamped, junk falls back to the app-wide figure.
+  assert.equal(targetOf({ target: 80, courseTargets: { C: 140 } }, 'C'), 100);
+  assert.equal(targetOf({ target: 80, courseTargets: { C: Number.NaN } }, 'C'), 80);
+  assert.equal(cleanTarget('62'), 62);
+  assert.equal(cleanTarget(10), 50);
+  assert.equal(cleanTarget(''), null);
 });
 
 test('titles: pipe-separated ERP titles are trimmed, empty ones fall back to the code', () => {
