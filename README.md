@@ -11,6 +11,8 @@ app, built twice from `main` by two Vercel projects that share the database, the
 Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl,
 under `/attenly` for yoshik.xyz. The backend sync (GitHub Actions) calls the yoshik.xyz one only.
 
+Beyond attendance there are screens for marks, CGPA, the timetable (also as a subscribable calendar feed), a forecast to the last instruction day, an attendance calculator, day-by-day history, circulars, exam booklets, fee receipts and feedback. A signed link feeds an iOS Scriptable widget.
+
 ## How it works
 
 - **Sign-in:** Google (NextAuth v4). Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on
@@ -22,10 +24,13 @@ under `/attenly` for yoshik.xyz. The backend sync (GitHub Actions) calls the yos
   retrying; a misread captcha is retried with a fresh one (up to three); a failing ERP page keeps the previous data.
 - **Maths:** weighted LTPS (lecture 100, tutorial 100, practical 50, skilling 25), rounded up like the ERP; 85% cruise
   line, 75% floor. Every "spare" or "attend N" figure is derived from the same rounded number the app shows.
+- **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It
+  calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
 
 ## Env
 
-See `.env.example`.
+Copy `.env.example` to `.env.local`. It documents each variable: Google OAuth, `NEXTAUTH_SECRET` / `NEXTAUTH_URL`,
+`MONGODB_URI`, `SESSION_SECRET`, `CRON_SECRET` and an optional `ERP_BASE`.
 
 ## Scripts
 
@@ -34,5 +39,5 @@ See `.env.example`.
 | `npm run dev` | Next dev server (needs a real `.env.local`) |
 | `npm run stack` | Local stack with no real secrets: in-memory MongoDB, mock ERP (real captcha images), Next dev on :3100 |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
-| `npm test` | Parser, maths, insight and sync-integration tests |
+| `npm test` | Parsers, records, captcha solver, GPA, maths, insights, sync integration, local mode and calendar tests |
 | `npm run test:e2e` | Browser tests of every screen (headless Chromium, its own stack; `E2E_PROD=1` after `next build`) |
