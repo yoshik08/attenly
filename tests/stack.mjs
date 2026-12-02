@@ -29,6 +29,7 @@ const mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), S
 const secrets = {
   NEXTAUTH_SECRET: randomBytes(32).toString('hex'),
   SESSION_SECRET: randomBytes(32).toString('hex'),
+  ERP_PASSWORD_KEY: randomBytes(32).toString('hex'),
 };
 const env = {
   ...process.env,
@@ -59,6 +60,7 @@ const state = {
   mongoUri,
   cronSecret: env.CRON_SECRET,
   sessionSecret: secrets.SESSION_SECRET,
+  erpPasswordKey: secrets.ERP_PASSWORD_KEY,
   cookieName: 'next-auth.session-token',
   users: {
     main: { sub: 'google-test-1', cookie: await session('google-test-1', 'Test Student', 'student@example.com') },

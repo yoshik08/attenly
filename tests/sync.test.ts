@@ -28,6 +28,7 @@ let erp: typeof import('../lib/erp/client');
 let cron: typeof import('../app/api/cron/sync/route');
 let captcha: typeof import('../lib/erp/autocaptcha');
 let fullSync: typeof import('../lib/erp/full-sync');
+let pwCrypto: typeof import('../lib/db/password-crypto');
 let realRead: (image: string) => Promise<string>;
 
 const G = 'google-sync-test';
@@ -57,6 +58,7 @@ before(async () => {
   process.env.MONGODB_URI = mongo.getUri();
   process.env.ERP_BASE = MOCK;
   process.env.SESSION_SECRET = 'b'.repeat(64);
+  process.env.ERP_PASSWORD_KEY = 'd'.repeat(64);
   process.env.CRON_SECRET = 'cron-test-secret';
   mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
   await once(mock.stdout!, 'data');
@@ -67,6 +69,7 @@ before(async () => {
   cron = await import('../app/api/cron/sync/route');
   captcha = await import('../lib/erp/autocaptcha');
   fullSync = await import('../lib/erp/full-sync');
+  pwCrypto = await import('../lib/db/password-crypto');
   realRead = captcha.captchaReader.read;
   client = await MongoClient.connect(mongo.getUri());
   db = client.db('skipwise');
@@ -80,13 +83,42 @@ after(async () => {
   await mongo?.stop();
 });
 
-test('linking stores the password as typed, mirrored as erpUid / erpPass', async () => {
+const opened = (enc: unknown) => pwCrypto.decryptPassword(String(enc))?.password;
+
+test('linking stores the password encrypted, mirrored as erpUid / erpPassEnc', async () => {
   await users.linkAccount({ googleId: G, email: 's@example.com', name: 'S', universityId: A, password: 'kl-test-pass' });
   const u = await userDoc();
   assert.equal(u?.erpUid, A);
-  assert.equal(u?.erpPass, 'kl-test-pass');
-  assert.equal(u?.accounts[0].erpPass, 'kl-test-pass');
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no plaintext anywhere in the document');
+  assert.match(String(u?.erpPassEnc), /^v1\./);
+  assert.equal(opened(u?.erpPassEnc), 'kl-test-pass');
+  assert.equal(opened(u?.accounts[0].erpPassEnc), 'kl-test-pass');
   assert.equal(u?.creds, undefined);
+});
+
+test('password encryption: fresh IV each time, tamper and wrong key fail closed', () => {
+  const a = pwCrypto.encryptPassword('p@ss wörd');
+  const b = pwCrypto.encryptPassword('p@ss wörd');
+  assert.notEqual(a, b);
+  assert.deepEqual(pwCrypto.decryptPassword(a), { password: 'p@ss wörd', stale: false });
+  const parts = a.split('.');
+  const ct = Buffer.from(parts[4], 'base64url');
+  ct[0] ^= 1;
+  parts[4] = ct.toString('base64url');
+  assert.equal(pwCrypto.decryptPassword(parts.join('.')), null);
+  assert.equal(pwCrypto.decryptPassword('kl-test-pass'), null);
+  const saved = process.env.ERP_PASSWORD_KEY;
+  process.env.ERP_PASSWORD_KEY = 'e'.repeat(64);
+  try {
+    assert.equal(pwCrypto.decryptPassword(a), null, 'an unknown key opens nothing');
+    process.env.ERP_PASSWORD_KEY_PREVIOUS = saved;
+    assert.deepEqual(pwCrypto.decryptPassword(a), { password: 'p@ss wörd', stale: true }, 'a previous key still opens it');
+  } finally {
+    process.env.ERP_PASSWORD_KEY = saved;
+    delete process.env.ERP_PASSWORD_KEY_PREVIOUS;
+  }
 });
 
 test('sync pulls everything; a second auto sync inside 5.5 minutes stays off the ERP', async () => {
@@ -168,17 +200,68 @@ test('attendance synced before the register went down stays, dated to when it wa
   assert.equal(back.snapshot?.attendanceSyncedAt, back.snapshot?.syncedAt);
 });
 
-test('a legacy sealed password this server can open is converted to plaintext', async () => {
+test('a legacy plaintext password still syncs and stays until the password is entered again', async () => {
+  await db.collection('users').updateOne(
+    { googleId: G },
+    { $set: { erpPass: 'kl-test-pass', 'accounts.0.erpPass': 'kl-test-pass' }, $unset: { erpPassEnc: '', 'accounts.0.erpPassEnc': '' } },
+  );
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.code, 'synced');
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
+  const u = await userDoc();
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.equal(opened(u?.accounts[0].erpPassEnc), 'kl-test-pass');
+});
+
+test('a password encrypted under a previous key syncs and is re-encrypted under the current one', async () => {
+  const current = process.env.ERP_PASSWORD_KEY!;
+  process.env.ERP_PASSWORD_KEY = 'f'.repeat(64);
+  const old = pwCrypto.encryptPassword('kl-test-pass');
+  process.env.ERP_PASSWORD_KEY = current;
+  process.env.ERP_PASSWORD_KEY_PREVIOUS = 'f'.repeat(64);
+  try {
+    await db.collection('users').updateOne({ googleId: G }, { $set: { erpPassEnc: old, 'accounts.0.erpPassEnc': old } });
+    const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+    assert.equal(r.code, 'synced');
+    const u = await userDoc();
+    assert.notEqual(u?.accounts[0].erpPassEnc, old);
+    assert.deepEqual(pwCrypto.decryptPassword(String(u?.accounts[0].erpPassEnc)), { password: 'kl-test-pass', stale: false });
+  } finally {
+    delete process.env.ERP_PASSWORD_KEY_PREVIOUS;
+  }
+});
+
+test('an encrypted password no known key opens pauses the account without touching the ERP', async () => {
+  const current = process.env.ERP_PASSWORD_KEY!;
+  process.env.ERP_PASSWORD_KEY = 'a'.repeat(64);
+  const foreign = pwCrypto.encryptPassword('kl-test-pass');
+  process.env.ERP_PASSWORD_KEY = current;
+  const keep = (await userDoc())?.accounts[0].erpPassEnc;
+  await db.collection('users').updateOne({ googleId: G }, { $set: { erpPassEnc: foreign, 'accounts.0.erpPassEnc': foreign } });
+  const before = (await counters()).logins;
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.code, 'needs_password');
+  assert.equal((await counters()).logins, before);
+  await db.collection('users').updateOne(
+    { googleId: G },
+    { $set: { erpPassEnc: keep, 'accounts.0.erpPassEnc': keep, 'accounts.0.needsPassword': false } },
+  );
+});
+
+test('a legacy sealed password this server can open is re-saved encrypted', async () => {
   const sealed = erp.sealSession({ pw: 'kl-test-pass' });
   await db.collection('users').updateOne(
     { googleId: G },
-    { $set: { creds: sealed, 'accounts.0.creds': sealed }, $unset: { erpPass: '', 'accounts.0.erpPass': '' } },
+    { $set: { creds: sealed, 'accounts.0.creds': sealed }, $unset: { erpPassEnc: '', 'accounts.0.erpPassEnc': '', erpPass: '', 'accounts.0.erpPass': '' } },
   );
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
   assert.equal(r.code, 'synced');
   const u = await userDoc();
-  assert.equal(u?.erpPass, 'kl-test-pass');
-  assert.equal(u?.accounts[0].erpPass, 'kl-test-pass');
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(opened(u?.erpPassEnc), 'kl-test-pass');
+  assert.equal(opened(u?.accounts[0].erpPassEnc), 'kl-test-pass');
   assert.equal(u?.creds, undefined);
   assert.equal(u?.accounts[0].creds, undefined);
 });
@@ -190,7 +273,7 @@ test('a sealed password from another server pauses the account without touching 
   process.env.SESSION_SECRET = saved;
   await db.collection('users').updateOne(
     { googleId: G },
-    { $set: { 'accounts.0.creds': foreign, creds: foreign }, $unset: { erpPass: '', 'accounts.0.erpPass': '' } },
+    { $set: { 'accounts.0.creds': foreign, creds: foreign }, $unset: { erpPassEnc: '', 'accounts.0.erpPassEnc': '', erpPass: '', 'accounts.0.erpPass': '' } },
   );
   const before = (await counters()).logins;
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
@@ -334,7 +417,7 @@ test('multiple accounts: each syncs; removing one deletes its password and data'
   await snapshots.deleteSnapshots(G, B);
   const u = await userDoc();
   assert.equal(u?.erpUid, A);
-  assert.equal(u?.erpPass, 'kl-test-pass');
+  assert.equal(opened(u?.erpPassEnc), 'kl-test-pass');
   assert.equal(u?.accounts.length, 1);
   assert.equal(await latest(B), null);
 });

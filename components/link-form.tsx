@@ -286,7 +286,7 @@ export function LinkForm({
       ) : (
         <p className="text-[12.5px] leading-relaxed text-fg-3 pretty">
           Attenly keeps your University ID and ERP password with your Google account so it can sign in and sync for you.
-          They are stored as you typed them, not encrypted.
+          The password is stored encrypted.
         </p>
       )}
     </form>

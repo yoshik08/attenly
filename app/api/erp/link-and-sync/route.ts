@@ -26,7 +26,7 @@ function fail(status: number, code: string, error: string) {
  *
  * Logs into the ERP with the captcha the person confirmed, pulls everything
  * for the current term, and only then saves the account (password stored
- * as-is, by the owner's choice) against the signed-in Google user.
+ * encrypted, see lib/db/password-crypto) against the signed-in Google user.
  */
 export async function POST(req: Request) {
   const me = await getGoogleUser();

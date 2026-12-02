@@ -16,8 +16,8 @@ export default function PrivacyPage() {
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
         <li>Your Google name and email, to know whose data is whose.</li>
         <li>
-          Your KL University ID and ERP password, so Attenly can sign into the ERP and sync for you. They are stored as
-          you typed them, not encrypted, in Attenly’s MongoDB database.
+          Your KL University ID and ERP password, so Attenly can sign into the ERP and sync for you. The password is
+          stored encrypted in Attenly’s MongoDB database; Attenly’s server holds the key so it can sign in for you.
         </li>
         <li>What each sync pulls from the ERP: attendance counts, timetable, internal marks, results and grades.</li>
         <li>In your browser: a copy of the last sync, your settings and saved calculator results.</li>

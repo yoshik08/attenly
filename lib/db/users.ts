@@ -1,18 +1,22 @@
 import type { WithId } from 'mongodb';
 import { getDb } from './mongo';
 import { unsealSession } from '../erp/client';
+import { decryptPassword, encryptPassword } from './password-crypto';
 
 /**
  * Attenly user, keyed by Google account id.
  *
- * ERP credentials are stored as-is (plaintext) — the owner's explicit call
- * ("i want normies"): a key rotation must never lock anyone out of their own
- * sync again. The primary account is mirrored at the top level as
- * erpUid / erpPass; every linked account (primary included) lives in
- * `accounts` with its own erpPass.
+ * ERP passwords entered from Dec 2026 on are stored encrypted as `erpPassEnc`
+ * (AES-256-GCM under ERP_PASSWORD_KEY, see ./password-crypto). That key is used
+ * for nothing else and is never rotated casually, so a SESSION_SECRET change can't
+ * lock anyone out of their sync again. The primary account is mirrored at the
+ * top level as erpUid / erpPassEnc; every linked account (primary included)
+ * lives in `accounts` with its own erpPassEnc.
  *
- * `creds` (top level or per account) is the AES-sealed password written by the
- * Oct 2026 build. It is only ever read to convert it to erpPass.
+ * `erpPass` is the plaintext password saved by builds before that. It is still
+ * read so those accounts keep syncing, and is dropped the next time the person
+ * enters their password. `creds` is the AES-sealed password written by the
+ * Oct 2026 build; it is only ever read to convert it to erpPassEnc.
  */
 export interface SyncErrorInfo {
   code: string;
@@ -22,6 +26,9 @@ export interface SyncErrorInfo {
 
 export interface ErpAccount {
   universityId: string;
+  /** Encrypted password (./password-crypto). */
+  erpPassEnc?: string;
+  /** Legacy plaintext password, from before passwords were encrypted. */
   erpPass?: string;
   creds?: string;
   label?: string;
@@ -39,6 +46,7 @@ export interface UserDoc {
   email: string;
   name?: string;
   erpUid?: string;
+  erpPassEnc?: string;
   erpPass?: string;
   universityId?: string;
   creds?: string;
@@ -63,6 +71,7 @@ export function accountsOf(user: UserDoc): ErpAccount[] {
   return [
     {
       universityId,
+      ...(user.erpPassEnc ? { erpPassEnc: user.erpPassEnc } : {}),
       ...(user.erpPass ? { erpPass: user.erpPass } : {}),
       ...(user.creds ? { creds: user.creds } : {}),
       addedAt: user.updatedAt,
@@ -77,11 +86,17 @@ export function findAccount(user: UserDoc, universityId?: string | null): ErpAcc
 }
 
 /**
- * The password to log in with: the stored plaintext, or the legacy sealed copy
- * when this server can still open it (`migrated` tells the caller to persist it
- * as plaintext). Null when neither is usable.
+ * The password to log in with: the encrypted copy, a legacy plaintext one, or
+ * the legacy sealed copy when this server can still open it. `migrated` tells
+ * the caller to save it again (encrypted under the current key) after it works:
+ * set for a sealed copy and for one encrypted under a previous key. Null when
+ * nothing usable is stored.
  */
 export function resolvePassword(account: ErpAccount): { password: string; migrated: boolean } | null {
+  if (account.erpPassEnc) {
+    const opened = decryptPassword(account.erpPassEnc);
+    if (opened) return { password: opened.password, migrated: opened.stale };
+  }
   if (account.erpPass) return { password: account.erpPass, migrated: false };
   if (account.creds) {
     const opened = unsealSession<{ pw?: string }>(account.creds);
@@ -106,7 +121,7 @@ export function viewAccounts(user: UserDoc): AccountView[] {
     universityId: a.universityId,
     label: a.label ?? null,
     primary: i === 0,
-    needsPassword: Boolean(a.needsPassword) || (!a.erpPass && !a.creds),
+    needsPassword: Boolean(a.needsPassword) || (!a.erpPassEnc && !a.erpPass && !a.creds),
     lastError: a.lastError ? { code: a.lastError.code, message: a.lastError.message, at: new Date(a.lastError.at).toISOString() } : null,
     lastSyncAt: a.lastSyncAt ? new Date(a.lastSyncAt).toISOString() : null,
     term: a.term ? { academicyear: a.term.academicyear, semesterid: a.term.semesterid } : null,
@@ -115,23 +130,22 @@ export function viewAccounts(user: UserDoc): AccountView[] {
 
 function cleanAccount(a: ErpAccount): ErpAccount {
   const out: ErpAccount = { ...a };
-  if (out.erpPass) delete out.creds;
+  if (out.erpPassEnc) {
+    delete out.erpPass;
+    delete out.creds;
+  } else if (out.erpPass) delete out.creds;
   return out;
 }
 
 /** Top-level mirror of the primary account, plus the fields that must go. */
 function mirror(accounts: ErpAccount[]): { set: Partial<UserDoc>; unset: Record<string, ''> } {
   const p = accounts[0];
-  if (!p) return { set: {}, unset: { erpUid: '', erpPass: '', universityId: '', creds: '' } };
+  if (!p) return { set: {}, unset: { erpUid: '', erpPassEnc: '', erpPass: '', universityId: '', creds: '' } };
   const set: Partial<UserDoc> = { erpUid: p.universityId, universityId: p.universityId };
   const unset: Record<string, ''> = {};
-  if (p.erpPass) {
-    set.erpPass = p.erpPass;
-    unset.creds = '';
-  } else {
-    unset.erpPass = '';
-    if (p.creds) set.creds = p.creds;
-    else unset.creds = '';
+  for (const k of ['erpPassEnc', 'erpPass', 'creds'] as const) {
+    if (p[k]) set[k] = p[k];
+    else unset[k] = '';
   }
   return { set, unset };
 }
@@ -179,7 +193,7 @@ async function mutateAccounts(
   throw new Error('Could not save the account change. Try again.');
 }
 
-/** Link (or re-link) an ERP account with a password the ERP just accepted. */
+/** Link (or re-link) an ERP account with a password the ERP just accepted. It is saved encrypted. */
 export async function linkAccount(input: {
   googleId: string;
   email: string;
@@ -189,6 +203,7 @@ export async function linkAccount(input: {
   label?: string;
 }): Promise<void> {
   const now = new Date();
+  const erpPassEnc = encryptPassword(input.password);
   await mutateAccounts(
     input.googleId,
     (accounts) => {
@@ -196,7 +211,7 @@ export async function linkAccount(input: {
       const prev = i >= 0 ? accounts[i] : null;
       const account: ErpAccount = {
         universityId: input.universityId,
-        erpPass: input.password,
+        erpPassEnc,
         label: input.label?.trim() || prev?.label,
         addedAt: prev?.addedAt ?? now,
         needsPassword: false,
@@ -260,7 +275,7 @@ export async function recordSync(
   googleId: string,
   universityId: string,
   outcome:
-    | { ok: true; plainPassword?: string }
+    | { ok: true; resavePassword?: string }
     | { ok: false; code: string; message: string; needsPassword?: boolean },
 ): Promise<void> {
   await mutateAccounts(googleId, (accounts) => {
@@ -271,7 +286,7 @@ export async function recordSync(
       a.lastSyncAt = new Date();
       a.lastError = null;
       a.needsPassword = false;
-      if (outcome.plainPassword) a.erpPass = outcome.plainPassword;
+      if (outcome.resavePassword) a.erpPassEnc = encryptPassword(outcome.resavePassword);
     } else {
       a.lastError = { code: outcome.code, message: outcome.message, at: new Date() };
       if (outcome.needsPassword) a.needsPassword = true;

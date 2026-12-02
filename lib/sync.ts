@@ -62,7 +62,7 @@ function termHint(previous: SnapshotDoc | null): Term | undefined {
  * Sync one ERP account of a Google user.
  *  - not forced and the latest snapshot is fresh → returned as-is, no ERP traffic
  *  - the saved password is missing or was rejected → stops until it is re-entered
- *  - a legacy sealed password this server can open is converted to plaintext
+ *  - a legacy sealed password this server can open is re-saved encrypted
  */
 export async function syncAccount(opts: {
   user: UserDoc;
@@ -94,9 +94,11 @@ export async function syncAccount(opts: {
   }
   const creds = resolvePassword(account);
   if (!creds) {
-    const message = account.creds
-      ? 'Your ERP password was saved by an older version of Attenly and can’t be read here. Enter it once.'
-      : MESSAGES.needs_password;
+    const message = account.erpPassEnc
+      ? 'Attenly can’t open your saved ERP password here. Enter it once.'
+      : account.creds
+        ? 'Your ERP password was saved by an older version of Attenly and can’t be read here. Enter it once.'
+        : MESSAGES.needs_password;
     await recordSync(user.googleId, universityId, { ok: false, code: 'needs_password', message, needsPassword: true });
     return { ok: false, code: 'needs_password', message, snapshot: prevView };
   }
@@ -152,7 +154,7 @@ export async function syncAccount(opts: {
       await saveErpSession(universityId, session).catch(() => undefined);
       await recordSync(user.googleId, universityId, {
         ok: true,
-        ...(creds.migrated ? { plainPassword: creds.password } : {}),
+        ...(creds.migrated ? { resavePassword: creds.password } : {}),
       });
       return saved;
     });
