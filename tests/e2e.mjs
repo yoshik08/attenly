@@ -250,7 +250,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
 test('privacy page says how credentials are stored', async () => {
   const { ctx, page } = await ctxFor(null);
   await page.goto(`${st.app}/privacy`);
-  await page.getByText('They are stored as you typed them, not encrypted').waitFor();
+  await page.getByText('The password is stored encrypted').waitFor();
   await ctx.close();
 });
 
@@ -1017,7 +1017,7 @@ test('a password changed on the ERP pauses syncing until it is re-entered', asyn
   await sheet.getByRole('button', { name: 'Save password and sync' }).click();
   await page.getByRole('button', { name: /Synced just now/ }).waitFor({ timeout: 30_000 });
   const doc = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
-  assert.equal(doc.erpPass, undefined, 'no plaintext password is saved');
+  assert.equal(doc.erpPass, undefined, 'no unencrypted password is saved');
   {
     const [, , iv, tag, ct] = doc.erpPassEnc.split('.');
     const d = createDecipheriv('aes-256-gcm', Buffer.from(st.erpPasswordKey, 'hex'), Buffer.from(iv, 'base64url'));

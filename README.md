@@ -65,7 +65,7 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 No. It's an unofficial student project, not affiliated with KL University. It reads the same ERP pages you would.
 
 **How is my ERP password stored?**
-Encrypted (AES-256-GCM) in the app's MongoDB database (`skipwise.users`), so the background sync can sign in for you. The server holds the key, so it can decrypt the password whenever it needs to sign in. Passwords saved before December 2026 were stored as typed and stay that way until you enter the password again.
+Encrypted (AES-256-GCM) in the app's MongoDB database (`skipwise.users`), so the background sync can sign in for you. The server holds the key, so it can decrypt the password whenever it needs to sign in. Passwords saved before December 2026 without encryption are encrypted on their account's next successful sync.
 
 **Who reads the captcha?**
 A CRNN model that runs inside the app (`lib/erp/solve.ts`). A misread captcha is retried with a fresh one, up to three times.
@@ -90,7 +90,7 @@ A failing ERP page keeps your previous data, and the next sync tries again.
 - **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
 - **Two deployments:** attenly-kl.vercel.app and yoshik.xyz/attenly are the same app, built twice from `main` by two Vercel projects that share the database, the Google client and the secrets. Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl, under `/attenly` for yoshik.xyz. The background sync calls the yoshik.xyz one only.
 - **Sign-in hops:** Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
-- **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `erpPassEnc` for the primary account and `accounts[].erpPassEnc` for each extra one (`lib/db/password-crypto.ts`). Older accounts may still have a plaintext `erpPass` until the password is entered again.
+- **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `erpPassEnc` for the primary account and `accounts[].erpPassEnc` for each extra one (`lib/db/password-crypto.ts`). An older unencrypted `erpPass` is converted on the account's next successful sync; `npm run encrypt-passwords` converts any left over, paused accounts included.
 
 ## Run locally
 

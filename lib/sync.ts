@@ -62,7 +62,7 @@ function termHint(previous: SnapshotDoc | null): Term | undefined {
  * Sync one ERP account of a Google user.
  *  - not forced and the latest snapshot is fresh → returned as-is, no ERP traffic
  *  - the saved password is missing or was rejected → stops until it is re-entered
- *  - a legacy sealed password this server can open is re-saved encrypted
+ *  - a legacy unencrypted or sealed password is re-saved encrypted once it works
  */
 export async function syncAccount(opts: {
   user: UserDoc;

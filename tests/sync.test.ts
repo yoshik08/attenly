@@ -91,7 +91,7 @@ test('linking stores the password encrypted, mirrored as erpUid / erpPassEnc', a
   assert.equal(u?.erpUid, A);
   assert.equal(u?.erpPass, undefined);
   assert.equal(u?.accounts[0].erpPass, undefined);
-  assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no plaintext anywhere in the document');
+  assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no unencrypted copy anywhere in the document');
   assert.match(String(u?.erpPassEnc), /^v1\./);
   assert.equal(opened(u?.erpPassEnc), 'kl-test-pass');
   assert.equal(opened(u?.accounts[0].erpPassEnc), 'kl-test-pass');
@@ -200,7 +200,7 @@ test('attendance synced before the register went down stays, dated to when it wa
   assert.equal(back.snapshot?.attendanceSyncedAt, back.snapshot?.syncedAt);
 });
 
-test('a legacy plaintext password still syncs and stays until the password is entered again', async () => {
+test('a legacy unencrypted password still syncs and is encrypted by that sync', async () => {
   await db.collection('users').updateOne(
     { googleId: G },
     { $set: { erpPass: 'kl-test-pass', 'accounts.0.erpPass': 'kl-test-pass' }, $unset: { erpPassEnc: '', 'accounts.0.erpPassEnc': '' } },
@@ -208,8 +208,9 @@ test('a legacy plaintext password still syncs and stays until the password is en
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
   assert.equal(r.code, 'synced');
   assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
-  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
   const u = await userDoc();
+  assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no unencrypted copy left');
+  assert.equal(opened(u?.erpPassEnc), 'kl-test-pass');
   assert.equal(u?.erpPass, undefined);
   assert.equal(u?.accounts[0].erpPass, undefined);
   assert.equal(opened(u?.accounts[0].erpPassEnc), 'kl-test-pass');

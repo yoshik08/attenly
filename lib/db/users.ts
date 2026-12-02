@@ -13,9 +13,9 @@ import { decryptPassword, encryptPassword } from './password-crypto';
  * top level as erpUid / erpPassEnc; every linked account (primary included)
  * lives in `accounts` with its own erpPassEnc.
  *
- * `erpPass` is the plaintext password saved by builds before that. It is still
- * read so those accounts keep syncing, and is dropped the next time the person
- * enters their password. `creds` is the AES-sealed password written by the
+ * `erpPass` is the unencrypted password saved by builds before that. It is still
+ * read so those accounts keep syncing, and is replaced by erpPassEnc on the next
+ * successful sync (or by `npm run encrypt-passwords`). `creds` is the AES-sealed password written by the
  * Oct 2026 build; it is only ever read to convert it to erpPassEnc.
  */
 export interface SyncErrorInfo {
@@ -28,7 +28,7 @@ export interface ErpAccount {
   universityId: string;
   /** Encrypted password (./password-crypto). */
   erpPassEnc?: string;
-  /** Legacy plaintext password, from before passwords were encrypted. */
+  /** Legacy unencrypted password, from before passwords were encrypted; converted on the next sync. */
   erpPass?: string;
   creds?: string;
   label?: string;
@@ -86,18 +86,18 @@ export function findAccount(user: UserDoc, universityId?: string | null): ErpAcc
 }
 
 /**
- * The password to log in with: the encrypted copy, a legacy plaintext one, or
+ * The password to log in with: the encrypted copy, a legacy unencrypted one, or
  * the legacy sealed copy when this server can still open it. `migrated` tells
  * the caller to save it again (encrypted under the current key) after it works:
- * set for a sealed copy and for one encrypted under a previous key. Null when
- * nothing usable is stored.
+ * set for every legacy copy and for one encrypted under a previous key. Null
+ * when nothing usable is stored.
  */
 export function resolvePassword(account: ErpAccount): { password: string; migrated: boolean } | null {
   if (account.erpPassEnc) {
     const opened = decryptPassword(account.erpPassEnc);
     if (opened) return { password: opened.password, migrated: opened.stale };
   }
-  if (account.erpPass) return { password: account.erpPass, migrated: false };
+  if (account.erpPass) return { password: account.erpPass, migrated: true };
   if (account.creds) {
     const opened = unsealSession<{ pw?: string }>(account.creds);
     if (opened?.pw) return { password: opened.pw, migrated: true };
