@@ -1,38 +1,100 @@
-# Attenly
+<p align="center">
+  <img src="public/icon-192.png" width="96" alt="Attenly icon">
+</p>
 
-Your KL University attendance without the ERP. Attenly signs into `newerp.kluniversity.in` for you (the captcha is
-read by a CRNN model that runs inside the app, `lib/erp/solve.ts`, so there is no separate service to host), keeps attendance, timetable and CGPA synced, and shows how many classes of each type you can
-still skip before 85% (or must attend to get back above it).
+<h1 align="center">Attenly</h1>
+
+<p align="center">
+  <img alt="Web and Android" src="https://img.shields.io/badge/platform-web%20%7C%20Android-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
+  <img alt="For KL University" src="https://img.shields.io/badge/for-KL%20University-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
+  <img alt="Free" src="https://img.shields.io/badge/price-free-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
+  <img alt="Syncs every 10 minutes" src="https://img.shields.io/badge/sync-every%2010%20min-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
+</p>
+
+<p align="center">
+  <a href="https://attenly-kl.vercel.app"><b>Open Attenly</b></a>
+  &nbsp;·&nbsp;
+  <a href="#get-started">Get started</a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#faq">FAQ</a>
+  &nbsp;·&nbsp;
+  <a href="#run-locally">Run locally</a>
+</p>
+
+**Attenly is your KL University attendance without the ERP.** It signs into `newerp.kluniversity.in` for you, keeps attendance, timetable and CGPA synced, and shows how many classes of each type you can still skip before 85%, or how many you must attend to get back above it.
+
+The ERP's login captcha is read by a model that runs inside the app, so you never type it.
 
 > Unofficial student project, not affiliated with KL University.
 
-Live at [attenly-kl.vercel.app](https://attenly-kl.vercel.app) and [yoshik.xyz/attenly](https://yoshik.xyz/attenly): the same
-app, built twice from `main` by two Vercel projects that share the database, the Google client and the secrets.
-Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl,
-under `/attenly` for yoshik.xyz. The backend sync (GitHub Actions) calls the yoshik.xyz one only.
+<table>
+  <tr><td><b>Where</b></td><td>On the web at <a href="https://attenly-kl.vercel.app">attenly-kl.vercel.app</a> and <a href="https://yoshik.xyz/attenly">yoshik.xyz/attenly</a> (the same app), plus an Android build, <code>attenly.apk</code>, on the <a href="https://github.com/yoshik08/attenly/releases/tag/android-latest">android-latest release</a></td></tr>
+  <tr><td><b>Price</b></td><td>Free. No ads</td></tr>
+  <tr><td><b>Needs</b></td><td>A Google account to sign in, and your KL ERP University ID and password</td></tr>
+  <tr><td><b>Sync</b></td><td>In the background every 10 minutes, whenever you open the app and the data is older than about 5.5 minutes, or when you press sync</td></tr>
+  <tr><td><b>Accounts</b></td><td>Link several ERP accounts to one Google sign-in</td></tr>
+</table>
 
-Beyond attendance there are screens for marks, CGPA, the timetable (also as a subscribable calendar feed), a forecast to the last instruction day, an attendance calculator, day-by-day history, circulars, exam booklets, fee receipts and feedback. A signed link feeds an iOS Scriptable widget.
+## Features
+
+### Attendance you can plan with
+
+Every course shows its attendance, weighted the way the ERP does it (lecture 100, tutorial 100, practical 50, skilling 25) and rounded up like the ERP. 85% is the cruise line and 75% the floor. Each class type tells you how many you can spare or how many you must attend, and every figure comes from the same rounded number the app shows.
+
+### Everything else from the ERP
+
+- **Marks** and **CGPA**
+- **Timetable**, also as a calendar feed you can subscribe to
+- **Forecast** to the last instruction day, and an attendance **calculator**
+- **History** of your attendance day by day
+- **Circulars**, exam **booklets**, **fee receipts** and **feedback**
+- An **iOS Scriptable widget**, fed by a signed link
+
+## Get started
+
+1. **Open** [attenly-kl.vercel.app](https://attenly-kl.vercel.app), or install `attenly.apk` from the [android-latest release](https://github.com/yoshik08/attenly/releases/tag/android-latest). Later Android builds install over it.
+2. **Sign in with Google.**
+3. **Link your ERP account** with your University ID and password. Add more accounts the same way.
+4. **Done.** Attenly syncs straight away and keeps syncing in the background.
+
+## FAQ
+
+**Is this an official KL University app?**
+No. It's an unofficial student project, not affiliated with KL University. It reads the same ERP pages you would.
+
+**How is my ERP password stored?**
+As typed, in the app's MongoDB database (`skipwise.users`), so the background sync can sign in for you. Only link an account if you're comfortable with that.
+
+**Who reads the captcha?**
+A CRNN model that runs inside the app (`lib/erp/solve.ts`). A misread captcha is retried with a fresh one, up to three times.
+
+**What happens if I change my ERP password?**
+A rejected password pauses that account instead of retrying. Link the account again with your new password to resume syncing.
+
+**What if the ERP is down?**
+A failing ERP page keeps your previous data, and the next sync tries again.
+
+## Privacy and safety
+
+- Sign-in is Google (NextAuth v4). Your linked ERP accounts belong to your Google user.
+- ERP University IDs and passwords are stored as typed, so the background sync can sign in.
+- Unlinking an ERP account deletes its saved password and every synced snapshot of it.
+- Attenly only reads from the ERP, with one exception: the feedback screen's force-submit button answers every pending course feedback form with "Good" and posts it, and only when you press it.
+- The app's own privacy page is at [/privacy](https://attenly-kl.vercel.app/privacy).
 
 ## How it works
 
-- **Sign-in:** Google (NextAuth v4). Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on
-  another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
-- **ERP accounts:** linked once per Google user (several allowed). University ID and password are stored as typed —
-  `erpUid` / `erpPass` for the primary account and `accounts[].erpPass` for each — in MongoDB `skipwise.users`.
-- **Sync:** one routine (`lib/sync.ts`) behind the sync button, the app's own refresh (whenever the cloud copy is older
-  than ~5.5 minutes and the app is open) and the GitHub Actions job. A rejected password pauses that account instead of
-  retrying; a misread captcha is retried with a fresh one (up to three); a failing ERP page keeps the previous data.
-- **Maths:** weighted LTPS (lecture 100, tutorial 100, practical 50, skilling 25), rounded up like the ERP; 85% cruise
-  line, 75% floor. Every "spare" or "attend N" figure is derived from the same rounded number the app shows.
-- **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It
-  calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
+- **Sync:** one routine (`lib/sync.ts`) behind the sync button, the app's own refresh and the background job.
+- **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
+- **Two deployments:** attenly-kl.vercel.app and yoshik.xyz/attenly are the same app, built twice from `main` by two Vercel projects that share the database, the Google client and the secrets. Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl, under `/attenly` for yoshik.xyz. The background sync calls the yoshik.xyz one only.
+- **Sign-in hops:** Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
+- **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `erpPass` for the primary account and `accounts[].erpPass` for each extra one.
 
-## Env
+## Run locally
 
-Copy `.env.example` to `.env.local`. It documents each variable: Google OAuth, `NEXTAUTH_SECRET` / `NEXTAUTH_URL`,
-`MONGODB_URI`, `SESSION_SECRET`, `CRON_SECRET` and an optional `ERP_BASE`.
-
-## Scripts
+Copy `.env.example` to `.env.local`. It documents each variable: Google OAuth, `NEXTAUTH_SECRET` / `NEXTAUTH_URL`, `MONGODB_URI`, `SESSION_SECRET`, `CRON_SECRET` and an optional `ERP_BASE`.
 
 | Command | What it does |
 | --- | --- |
@@ -41,3 +103,7 @@ Copy `.env.example` to `.env.local`. It documents each variable: Google OAuth, `
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm test` | Parsers, records, captcha solver, GPA, maths, insights, sync integration, local mode and calendar tests |
 | `npm run test:e2e` | Browser tests of every screen (headless Chromium, its own stack; `E2E_PROD=1` after `next build`) |
+
+## Legal
+
+Attenly is an unofficial student project. It isn't affiliated with or endorsed by KL University.
