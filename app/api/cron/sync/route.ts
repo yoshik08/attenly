@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { accountsOf, usersWithAccounts } from '@/lib/db/users';
+import { accountsOf, sealPlaintextPasswords, usersWithAccounts } from '@/lib/db/users';
 import { syncAccount, type SyncCode } from '@/lib/sync';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +46,12 @@ export async function POST(req: Request) {
   }
   const started = Date.now();
 
+  // Passwords an earlier build stored in plain text are sealed first, paused accounts included.
+  const sealed = await sealPlaintextPasswords().catch((e: unknown) => {
+    console.error('[api/cron/sync] seal', e instanceof Error ? e.message : e);
+    return 0;
+  });
+
   let users;
   try {
     users = await usersWithAccounts();
@@ -71,6 +77,7 @@ export async function POST(req: Request) {
   const count = (codes: string[]) => results.filter((r) => codes.includes(r.code)).length;
   return Response.json({
     ok: true,
+    ...(sealed > 0 ? { sealedPasswords: sealed } : {}),
     synced: count(['synced']),
     fresh: count(['fresh']),
     waiting: count(['needs_password', 'skipped_budget', 'busy']),

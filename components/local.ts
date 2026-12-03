@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
 import type { AccountView } from '@/lib/db/users';
 import { LOCAL_ERP_HEADER, type TermIds } from '@/lib/local-snapshot';
+import { cleanHolidays, cleanRoomChanges, isDay, type Holiday, type RoomChange } from '@/lib/prefs';
 
 export const LOCAL_KEY = 'attenly:local:v1';
 
@@ -26,6 +27,10 @@ export interface LocalAccount {
   snapshot: ClientSnapshot | null;
   /** Forecast's last instruction day (YYYY-MM-DD), or null for month end. */
   lastInstructionDay: string | null;
+  /** The Holidays tab, kept in this browser only. */
+  holidays: Holiday[];
+  /** Settings → Room changes, kept in this browser only. */
+  roomChanges: RoomChange[];
   needsPassword: boolean;
   lastError: { code: string; message: string; at: string } | null;
 }
@@ -42,7 +47,9 @@ export function readLocalAccount(): LocalAccount | null {
       erp: typeof a.erp === 'string' ? a.erp : null,
       term: a.term ?? null,
       snapshot: a.snapshot ?? null,
-      lastInstructionDay: typeof a.lastInstructionDay === 'string' ? a.lastInstructionDay : null,
+      lastInstructionDay: isDay(a.lastInstructionDay) ? a.lastInstructionDay : null,
+      holidays: cleanHolidays(a.holidays),
+      roomChanges: cleanRoomChanges(a.roomChanges),
       needsPassword: Boolean(a.needsPassword),
       lastError: a.lastError ?? null,
     };

@@ -113,7 +113,7 @@ function Cgpa() {
                   <span
                     className={cn(
                       'w-full rounded-t-[10px] rounded-b-[4px] transition-colors',
-                      t.gpa == null ? 'bg-white/[0.08]' : 'bg-fg/90 shadow-[0_0_24px_rgba(255,255,255,0.18)] group-hover:bg-fg',
+                      t.gpa == null ? 'bg-white/[0.08]' : 'bg-fg/90 shadow-[0_0_24px_rgb(var(--ink)/0.18)] group-hover:bg-fg',
                     )}
                     style={{ height: `${h}%` }}
                   />

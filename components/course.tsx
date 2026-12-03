@@ -248,7 +248,13 @@ export function CourseRow({
             <Clock size={14} aria-hidden className="shrink-0" />
             <span className="truncate">
               Next class {whenLabel(next)}
-              {next.period.room ? ` · ${next.period.room}` : ''}
+              {next.period.room ? (
+                <>
+                  {' · '}
+                  <span className={next.moved ? 'moved' : undefined}>{next.period.room}</span>
+                  {next.moved && <span className="sr-only"> (room changed)</span>}
+                </>
+              ) : null}
             </span>
           </Link>
         ) : (
@@ -278,7 +284,7 @@ export function CourseRow({
                   <span className="h-[9px] w-[9px] rounded-full bg-fg" aria-hidden /> attended
                 </li>
                 <li className="inline-flex items-center gap-1.5">
-                  <span className="h-[9px] w-[9px] rounded-full shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.26)]" aria-hidden /> missed
+                  <span className="h-[9px] w-[9px] rounded-full shadow-[inset_0_0_0_1.5px_rgb(var(--ink)/0.26)]" aria-hidden /> missed
                 </li>
                 <li className="inline-flex items-center gap-1.5">
                   <span className="h-[9px] w-[9px] rounded-full shadow-[inset_0_0_0_1.5px_var(--color-safe)]" aria-hidden /> can skip

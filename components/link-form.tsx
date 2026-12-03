@@ -39,7 +39,7 @@ export function LinkForm({
   const [captchaState, setCaptchaState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ field: 'id' | 'password' | 'captcha' | null; text: string } | null>(null);
+  const [error, setError] = useState<{ field: 'id' | 'password' | 'captcha' | null; text: string; fromCaptcha?: boolean } | null>(null);
   const loadSeq = useRef(0);
   const captchaInput = useRef<HTMLInputElement>(null);
 
@@ -47,6 +47,8 @@ export function LinkForm({
     const seq = ++loadSeq.current;
     setCaptchaState('loading');
     setSlow(false);
+    // A captcha that loads clears the error the last failed load left; other errors stay.
+    const loaded = () => setError((e) => (e?.fromCaptcha ? null : e));
     const slowTimer = window.setTimeout(() => {
       if (seq === loadSeq.current) setSlow(true);
     }, 4000);
@@ -59,6 +61,7 @@ export function LinkForm({
         setCaptcha({ image: d.image, token: d.sessionToken, auto: true });
         setCaptchaText(d.solution ?? '');
         setCaptchaState('ready');
+        loaded();
         return;
       }
       const res = await fetch(api('/api/erp/captcha'), { cache: 'no-store' });
@@ -69,6 +72,7 @@ export function LinkForm({
       setCaptcha({ image: d.captchaImage, token: d.sessionToken, auto: false });
       setCaptchaText('');
       setCaptchaState('ready');
+      loaded();
     } catch (e) {
       if (seq !== loadSeq.current) return;
       setCaptcha(null);
@@ -76,6 +80,7 @@ export function LinkForm({
       const msg = e instanceof Error ? e.message : '';
       setError({
         field: null,
+        fromCaptcha: true,
         text:
           msg === 'signed_out'
             ? 'Your Google session ended. Reload the page to sign in again.'
@@ -210,14 +215,14 @@ export function LinkForm({
           </button>
         </div>
         <div className="flex items-stretch gap-3">
-          <div className="flex h-12 w-[136px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-fg">
+          <div className="flex h-12 w-[136px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-[#f5f5f7]">
             {captchaState === 'ready' && captcha ? (
               // eslint-disable-next-line @next/next/no-img-element -- a data URL from the ERP; next/image can't optimise it
               <img src={captcha.image} alt="ERP captcha" className="h-full w-full object-contain p-1" />
             ) : captchaState === 'loading' ? (
-              <CircleNotch size={20} className="spin text-black/50" aria-label="Loading captcha" />
+              <CircleNotch size={20} className="spin text-neutral-500" aria-label="Loading captcha" />
             ) : (
-              <span className="px-2 text-center text-[11px] font-semibold text-black/60">No captcha</span>
+              <span className="px-2 text-center text-[11px] font-semibold text-neutral-600">No captcha</span>
             )}
           </div>
           <input
@@ -286,7 +291,7 @@ export function LinkForm({
       ) : (
         <p className="text-[12.5px] leading-relaxed text-fg-3 pretty">
           Attenly keeps your University ID and ERP password with your Google account so it can sign in and sync for you.
-          They are stored as you typed them, not encrypted.
+          The password is encrypted before it’s sent to Attenly’s database, and only Attenly’s server can open it.
         </p>
       )}
     </form>

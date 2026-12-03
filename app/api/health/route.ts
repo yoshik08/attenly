@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { getDb, isMongoMisconfigured } from '@/lib/db/mongo';
+import { canSealPasswords, passwordKeyFingerprint } from '@/lib/db/password-seal';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,9 @@ const SOLVER_FILES = [
 /**
  * GET /api/health — is this deployment wired up? Reports whether MongoDB
  * answers (and how many Google users have an ERP account linked) and whether
- * the built-in captcha reader's files shipped. Never returns anyone's data.
+ * the built-in captcha reader's files shipped, and whether ERP passwords are encrypted,
+ * with a fingerprint of that key (an HMAC, never the key) that must match on both
+ * deployments. Never returns anyone's data.
  */
 export async function GET() {
   const started = Date.now();
@@ -30,7 +33,15 @@ export async function GET() {
   }
   return Response.json(
     // The captcha reader is built in (lib/erp/solve.ts): this says its model and WASM runtime shipped.
-    { ok: db === 'ok', db, linkedUsers, solver: SOLVER_FILES.every((f) => existsSync(f)), ms: Date.now() - started },
+    {
+      ok: db === 'ok',
+      db,
+      linkedUsers,
+      solver: SOLVER_FILES.every((f) => existsSync(f)),
+      passwords: canSealPasswords() ? 'encrypted' : 'unencrypted',
+      passwordKey: passwordKeyFingerprint(),
+      ms: Date.now() - started,
+    },
     { status: db === 'ok' ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
   );
 }

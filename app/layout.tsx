@@ -6,6 +6,7 @@ import { StoreProvider } from '@/components/store';
 import { AppShell } from '@/components/shell';
 import { BASE_PATH } from '@/lib/api';
 import { LOCAL_KEY } from '@/components/local';
+import { THEME_SCRIPT } from '@/lib/theme';
 
 /**
  * Starts the app's data request while the HTML is still parsing, so it runs alongside the
@@ -43,8 +44,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: EARLY_DATA }} />
       </head>
       <body>

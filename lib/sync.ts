@@ -1,4 +1,4 @@
-import { findAccount, recordSync, resolvePassword, type UserDoc } from './db/users';
+import { findAccount, OLD_BUILD_UNREADABLE, recordSync, resolvePassword, type UserDoc } from './db/users';
 import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
 import { withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
@@ -62,7 +62,7 @@ function termHint(previous: SnapshotDoc | null): Term | undefined {
  * Sync one ERP account of a Google user.
  *  - not forced and the latest snapshot is fresh → returned as-is, no ERP traffic
  *  - the saved password is missing or was rejected → stops until it is re-entered
- *  - a legacy sealed password this server can open is converted to plaintext
+ *  - a password an earlier build stored in plain text is sealed on the next write
  */
 export async function syncAccount(opts: {
   user: UserDoc;
@@ -89,13 +89,16 @@ export async function syncAccount(opts: {
     return { ok: true, code: 'fresh', snapshot: prevView };
   }
 
-  if (account.needsPassword) {
+  // A pause the previous build left only because it couldn't read the new encryption is
+  // not a reason to stop: a sync that works lifts it (see OLD_BUILD_UNREADABLE).
+  const stalePause = account.lastError?.message === OLD_BUILD_UNREADABLE && resolvePassword(account) != null;
+  if (account.needsPassword && !stalePause) {
     return { ok: false, code: 'needs_password', message: account.lastError?.message ?? MESSAGES.needs_password, snapshot: prevView };
   }
   const creds = resolvePassword(account);
   if (!creds) {
     const message = account.creds
-      ? 'Your ERP password was saved by an older version of Attenly and can’t be read here. Enter it once.'
+      ? 'Attenly can’t decrypt your saved ERP password anymore. Enter it once to resume syncing.'
       : MESSAGES.needs_password;
     await recordSync(user.googleId, universityId, { ok: false, code: 'needs_password', message, needsPassword: true });
     return { ok: false, code: 'needs_password', message, snapshot: prevView };
@@ -150,10 +153,8 @@ export async function syncAccount(opts: {
         termOptions: session.termOptions,
       });
       await saveErpSession(universityId, session).catch(() => undefined);
-      await recordSync(user.googleId, universityId, {
-        ok: true,
-        ...(creds.migrated ? { plainPassword: creds.password } : {}),
-      });
+      // Writing the outcome also seals a password an earlier build left in plain text.
+      await recordSync(user.googleId, universityId, { ok: true });
       return saved;
     });
     if (!run.acquired) return { ok: false, code: 'busy', message: MESSAGES.busy, snapshot: prevView };

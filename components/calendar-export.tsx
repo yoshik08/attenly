@@ -175,7 +175,7 @@ function LiveExport() {
 /* ------------------------------------------------------------------ */
 
 function FileExport() {
-  const { snapshot, active, lastInstructionDay } = useStore();
+  const { snapshot, active, lastInstructionDay, holidays, roomChanges } = useStore();
   const faculty = useFaculty();
   const today = localDayKey(new Date());
   const [until, setUntil] = useState(() => defaultUntil(today, lastInstructionDay));
@@ -186,7 +186,7 @@ function FileExport() {
     if (!valid || !snapshot) return;
     const titles: Record<string, string> = {};
     for (const s of snapshot.attendance) titles[s.code] = courseTitle(s.title, s.code);
-    const data = JSON.stringify({ timetable: snapshot.timetable, titles, faculty, from: today, until, seed: active ?? 'local' });
+    const data = JSON.stringify({ timetable: snapshot.timetable, titles, faculty, from: today, until, seed: active ?? 'local', holidays, roomChanges });
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = api('/api/calendar');

@@ -16,11 +16,13 @@ export default function PrivacyPage() {
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
         <li>Your Google name and email, to know whose data is whose.</li>
         <li>
-          Your KL University ID and ERP password, so Attenly can sign into the ERP and sync for you. They are stored as
-          you typed them, not encrypted, in Attenly’s MongoDB database.
+          Your KL University ID and ERP password, so Attenly can sign into the ERP and sync for you. Attenly encrypts the
+          password (AES-256-GCM) before sending it to its MongoDB database, and only Attenly’s server holds the key to
+          open it.
         </li>
         <li>What each sync pulls from the ERP: attendance counts, timetable, internal marks, results and grades.</li>
-        <li>In your browser: a copy of the last sync, your settings and saved calculator results.</li>
+        <li>Your holidays and room changes, so every device you sign in on sees them.</li>
+        <li>In your browser: a copy of the last sync, your settings, theme and saved calculator results.</li>
       </ul>
 
       <h2 className="h2 mt-12">Signing in without Google</h2>
@@ -31,13 +33,16 @@ export default function PrivacyPage() {
           read them back. The server opens them only to sign into the ERP, every three minutes while Attenly is open in a tab or when you tap
           Sync, and forgets them after.
         </li>
-        <li>Everything Attenly reads from the ERP is kept in your browser too. Nothing syncs once every Attenly tab is closed.</li>
+        <li>
+          Everything Attenly reads from the ERP is kept in your browser too, with your holidays and room changes. Nothing
+          syncs once every Attenly tab is closed.
+        </li>
         <li>Signing out forgets all of it on that device.</li>
       </ul>
 
       <h2 className="h2 mt-12">What Attenly never does</h2>
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
-        <li>It never shows your password back to you or sends it anywhere except the KL ERP login.</li>
+        <li>It never stores your password unencrypted, shows it back to you, or sends it anywhere except the KL ERP login.</li>
         <li>It never shares, sells or rents your data, and never uses it for advertising.</li>
         <li>It only shows your data to your own Google account.</li>
       </ul>
@@ -51,7 +56,7 @@ export default function PrivacyPage() {
         browser copy.
       </p>
 
-      <p className="mt-12 text-[12.5px] text-fg-3">Unofficial, not affiliated with KL University. Updated November 2026.</p>
+      <p className="mt-12 text-[12.5px] text-fg-3">Unofficial, not affiliated with KL University. Updated December 2026.</p>
     </article>
   );
 }

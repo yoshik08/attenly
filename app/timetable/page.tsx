@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CalendarBlank } from '@phosphor-icons/react';
+import { CalendarBlank, CalendarX } from '@phosphor-icons/react';
+import { dayOf, holidayOn, roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { defaultDayOf, FULL_DAY, WEEK_ORDER } from '@/components/day-strip';
@@ -101,7 +102,7 @@ interface Course {
 /* ------------------------------------------------------------------ */
 
 function Timetable() {
-  const { snapshot, settings } = useStore();
+  const { snapshot, settings, holidays, roomChanges } = useStore();
   const now = useNow(60_000);
   const date = useMemo(() => new Date(now), [now]);
   const timetable: TimetableDay[] = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
@@ -228,7 +229,18 @@ function Timetable() {
 
       {/* Phones: the week's pattern picks a day, then that day on a rail. */}
       <div className="lg:hidden">
-        <WeekMap days={days} value={day} onChange={setPicked} rows={rows} timetable={timetable} hues={hues} dates={dates} today={today} lit={lit} />
+        <WeekMap
+          days={days}
+          value={day}
+          onChange={setPicked}
+          rows={rows}
+          timetable={timetable}
+          hues={hues}
+          dates={dates}
+          today={today}
+          lit={lit}
+          holidays={holidays}
+        />
         <DayAgenda
           day={day}
           date={dates.get(day)!}
@@ -237,11 +249,24 @@ function Timetable() {
           byCode={byCode}
           lit={lit}
           liveOf={(b) => liveOf(day, b)}
+          holiday={holidayOn(holidays, dayOf(dates.get(day)!))}
+          roomChanges={roomChanges}
         />
       </div>
 
       {/* Desktop: the whole week as a calendar. */}
-      <WeekGrid days={days} rows={rows} blocksByDay={blocksByDay} byCode={byCode} dates={dates} today={today} lit={lit} liveOf={liveOf} />
+      <WeekGrid
+        days={days}
+        rows={rows}
+        blocksByDay={blocksByDay}
+        byCode={byCode}
+        dates={dates}
+        today={today}
+        lit={lit}
+        liveOf={liveOf}
+        holidays={holidays}
+        roomChanges={roomChanges}
+      />
     </div>
   );
 }
@@ -282,7 +307,7 @@ function Legend({
                 style={{ '--h': c.hue } as CSSProperties}
                 className={cn(
                   'tt-row press flex items-center gap-2.5 rounded-[14px] bg-surface py-2 pl-3 pr-3.5 text-left hair hover:bg-raised',
-                  pinned === c.code && '!bg-raised-2 !shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.45)]',
+                  pinned === c.code && '!bg-raised-2 !shadow-[inset_0_0_0_1.5px_rgb(var(--ink)/0.45)]',
                 )}
               >
                 <span className="hue-dot h-2.5 w-2.5 shrink-0 rounded-full" aria-hidden />
@@ -316,6 +341,8 @@ function WeekGrid({
   today,
   lit,
   liveOf,
+  holidays,
+  roomChanges,
 }: {
   days: string[];
   rows: Row[];
@@ -325,6 +352,8 @@ function WeekGrid({
   today: string;
   lit: string | null;
   liveOf: (day: string, b: Block) => boolean;
+  holidays: Holiday[];
+  roomChanges: RoomChange[];
 }) {
   const lineOf = new Map<number, number>();
   rows.forEach((r, i) => {
@@ -340,7 +369,7 @@ function WeekGrid({
         {todayCol >= 0 && (
           <div
             aria-hidden
-            className="-mx-1.5 -mb-1.5 rounded-[22px] bg-white/[0.035] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]"
+            className="-mx-1.5 -mb-1.5 rounded-[22px] bg-white/[0.035] shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.06)]"
             style={{ gridColumn: todayCol + 2, gridRow: '1 / -1' }}
           />
         )}
@@ -349,10 +378,17 @@ function WeekGrid({
           const dt = dates.get(d)!;
           const isToday = d === today;
           const past = !!todayDate && dt < todayDate && !isToday;
+          const off = holidayOn(holidays, dayOf(dt));
           return (
-            <div key={d} className="flex items-baseline gap-2 px-1.5 pb-1 pt-3" style={{ gridColumn: i + 2, gridRow: 1 }}>
+            <div key={d} className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1 pt-3" style={{ gridColumn: i + 2, gridRow: 1 }}>
               <span className={cn('figure text-[26px]', past ? 'text-fg-3' : 'text-fg')}>{dt.getDate()}</span>
               <span className={cn('text-[13px] font-semibold', isToday ? 'text-fg' : past ? 'text-fg-3' : 'text-fg-2')}>{FULL_DAY[d]}</span>
+              {off && (
+                <span className="hatch mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px] font-semibold text-fg-2 hair" title={off.name || 'Holiday'}>
+                  <CalendarX size={11} aria-hidden className="shrink-0" />
+                  <span className="truncate">{off.name || 'Holiday'}</span>
+                </span>
+              )}
               {isToday && (
                 <>
                   <span className="sr-only">, today</span>
@@ -371,7 +407,7 @@ function WeekGrid({
             </div>
           ) : (
             <div key={`g${r.after}`} aria-hidden className="flex items-center" style={{ gridColumn: '2 / -1', gridRow: i + 2 }}>
-              <span className="h-px flex-1 bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.12)_0_4px,transparent_4px_9px)]" />
+              <span className="h-px flex-1 bg-[repeating-linear-gradient(90deg,rgb(var(--ink)/0.12)_0_4px,transparent_4px_9px)]" />
             </div>
           ),
         )}
@@ -381,7 +417,10 @@ function WeekGrid({
             const c = byCode.get(b.code);
             const start = lineOf.get(b.from) ?? 2;
             const end = lineOf.get(b.to) ?? start;
-            const live = liveOf(d, b);
+            const dk = dayOf(dates.get(d)!);
+            const off = holidayOn(holidays, dk) != null;
+            const live = !off && liveOf(d, b);
+            const where = roomOn(roomChanges, dk, b.code, b.type, b.room);
             return (
               <Link
                 key={`${d}-${b.from}`}
@@ -391,7 +430,8 @@ function WeekGrid({
                 href={`/#course-${b.code}`}
                 className={cn(
                   'hue-block press z-10 flex min-w-0 flex-col rounded-[16px] p-3',
-                  live && '!shadow-[inset_0_0_0_2px_rgba(255,255,255,0.85)]',
+                  live && '!shadow-[inset_0_0_0_2px_rgb(var(--ink)/0.85)]',
+                  off && 'opacity-75 grayscale',
                 )}
                 style={{ gridColumn: col + 2, gridRow: `${start} / ${end + 1}`, '--h': c?.hue ?? 260 } as CSSProperties}
               >
@@ -403,7 +443,14 @@ function WeekGrid({
                 </span>
                 <span className="hue-meta mt-1 truncate text-[12px]">
                   {typeLabel(b.type)}
-                  {b.room ? ` · ${b.room}` : ''}
+                  {where.room ? (
+                    <>
+                      {' · '}
+                      <span className={where.moved ? 'moved' : undefined}>{where.room}</span>
+                      {where.moved && <span className="sr-only"> (room changed)</span>}
+                    </>
+                  ) : null}
+                  {off && <span className="sr-only">, holiday</span>}
                 </span>
                 {b.to > b.from && (
                   <span className="hue-meta mt-auto pt-2 text-[11px] font-semibold opacity-75">{b.to - b.from + 1} periods</span>
@@ -432,6 +479,7 @@ function WeekMap({
   dates,
   today,
   lit,
+  holidays,
 }: {
   days: string[];
   value: string;
@@ -442,6 +490,7 @@ function WeekMap({
   dates: Map<string, Date>;
   today: string;
   lit: string | null;
+  holidays: Holiday[];
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const onKey = (e: React.KeyboardEvent) => {
@@ -464,6 +513,8 @@ function WeekMap({
       {days.map((d) => {
         const selected = d === value;
         const periods = timetable.find((t) => t.day === d)?.periods ?? [];
+        const dt = dates.get(d);
+        const off = dt ? holidayOn(holidays, dayOf(dt)) : null;
         return (
           <button
             key={d}
@@ -471,16 +522,17 @@ function WeekMap({
             role="tab"
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
-            title={FULL_DAY[d]}
+            title={off ? `${FULL_DAY[d]}: ${off.name || 'holiday'}` : FULL_DAY[d]}
             onClick={() => onChange(d)}
             className={cn(
               'press flex min-w-0 flex-col items-center rounded-[16px] px-1 pb-2 pt-2',
-              selected ? 'bg-raised-2 shadow-[inset_0_0_0_1.5px_#f5f5f7]' : 'bg-surface hair',
+              selected ? 'bg-raised-2 shadow-[inset_0_0_0_1.5px_var(--color-fg)]' : off ? 'hatch hair' : 'bg-surface hair',
             )}
           >
             <span className={cn('text-[11px] font-semibold', d === today ? 'text-accent' : 'text-fg-2')}>{d}</span>
             <span className="figure mt-0.5 text-[18px]">{dates.get(d)?.getDate()}</span>
-            <span aria-hidden className="mt-2 flex w-full flex-col gap-[3px] px-1">
+            {off && <span className="sr-only">, holiday</span>}
+            <span aria-hidden className={cn('mt-2 flex w-full flex-col gap-[3px] px-1', off && 'opacity-30')}>
               {rows.map((r) => {
                 if (r.kind === 'gap') return <span key={`g${r.after}`} className="h-[3px]" />;
                 const p = periods.find((x) => periodOrder(x) === r.n);
@@ -510,6 +562,8 @@ function DayAgenda({
   byCode,
   lit,
   liveOf,
+  holiday,
+  roomChanges,
 }: {
   day: string;
   date: Date;
@@ -518,8 +572,11 @@ function DayAgenda({
   byCode: Map<string, Course>;
   lit: string | null;
   liveOf: (b: Block) => boolean;
+  holiday: Holiday | null;
+  roomChanges: RoomChange[];
 }) {
-  const nowIdx = blocks.findIndex(liveOf);
+  const nowIdx = holiday ? -1 : blocks.findIndex(liveOf);
+  const dk = dayOf(date);
   return (
     <>
       <h2 className="h2 mt-7">
@@ -529,7 +586,13 @@ function DayAgenda({
           {isToday ? ' · today' : ''}
         </span>
       </h2>
-      <ol className="relative mt-3">
+      {holiday && (
+        <p className="hatch mt-3 flex items-center gap-2 rounded-[14px] px-3.5 py-2.5 text-[13.5px] font-medium text-fg-2 hair">
+          <CalendarX size={16} aria-hidden className="shrink-0" />
+          Holiday{holiday.name ? `: ${holiday.name}` : ''}. These classes are not expected.
+        </p>
+      )}
+      <ol className={cn('relative mt-3', holiday && 'grayscale')}>
         <span aria-hidden className="absolute bottom-4 left-[21px] top-4 w-px bg-gradient-to-b from-white/[0.14] via-white/[0.08] to-transparent" />
         {blocks.map((b, i) => {
           const c = byCode.get(b.code);
@@ -537,6 +600,7 @@ function DayAgenda({
           const free = prev && b.from > prev.to + 1 ? { from: prev.to + 1, to: b.from - 1 } : null;
           const live = i === nowIdx;
           const start = startOf(b.periods[0]);
+          const where = roomOn(roomChanges, dk, b.code, b.type, b.room);
           return (
             <Fragment key={`${b.from}-${b.code}`}>
               {free && (
@@ -556,7 +620,7 @@ function DayAgenda({
                 <Link
                   href={`/#course-${b.code}`}
                   data-on={lit === b.code || undefined}
-                  className={cn('hue-block press flex min-w-0 flex-1 items-start justify-between gap-3 rounded-[18px] p-4', live && '!shadow-[inset_0_0_0_2px_rgba(255,255,255,0.85)]')}
+                  className={cn('hue-block press flex min-w-0 flex-1 items-start justify-between gap-3 rounded-[18px] p-4', live && '!shadow-[inset_0_0_0_2px_rgb(var(--ink)/0.85)]')}
                   style={{ '--h': c?.hue ?? 260 } as CSSProperties}
                 >
                   <span className="min-w-0">
@@ -566,7 +630,13 @@ function DayAgenda({
                     </span>
                     <span className="hue-meta mt-1 block text-[13px]">
                       {typeLabel(b.type)}
-                      {b.room ? ` · ${b.room}` : ''}
+                      {where.room ? (
+                        <>
+                          {' · '}
+                          <span className={where.moved ? 'moved' : undefined}>{where.room}</span>
+                          {where.moved && <span className="sr-only"> (room changed)</span>}
+                        </>
+                      ) : null}
                       {b.to > b.from ? ` · ${b.to - b.from + 1} periods` : ''}
                     </span>
                   </span>

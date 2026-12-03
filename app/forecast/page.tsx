@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Target } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarX, Target } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
@@ -14,6 +14,7 @@ import { cn } from '@/components/cn';
 import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { localDayKey, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { useNow } from '@/lib/time';
+import { holidayOn, type Holiday } from '@/lib/prefs';
 
 type DayMark = 'absent' | 'holiday';
 
@@ -26,7 +27,7 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, lastInstructionDay, setLastInstructionDay } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
@@ -65,17 +66,29 @@ function Forecast() {
     return shown < thisMonth ? thisMonth : shown;
   }, [lastInstructionDay, month, today]);
 
-  /** Every day the projection covers: today through the window's end. */
+  /**
+   * Every day the projection covers: today through the window's end. Sundays and the
+   * holidays saved on the Holidays tab are fixed holidays; any other day can be marked.
+   */
   const days = useMemo(() => {
-    const out: { date: Date; key: string; state: DayMark | 'present'; sunday: boolean }[] = [];
+    const out: { date: Date; key: string; state: DayMark | 'present'; sunday: boolean; saved: Holiday | null; fixed: boolean }[] = [];
     if (Number.isNaN(windowEnd.getTime())) return out;
     for (let d = new Date(startOfToday); d <= windowEnd; d.setDate(d.getDate() + 1)) {
       const date = new Date(d);
+      const key = dayKey(date);
       const sunday = date.getDay() === 0;
-      out.push({ date, key: dayKey(date), sunday, state: sunday ? 'holiday' : (marks[dayKey(date)] ?? 'present') });
+      const saved = holidayOn(holidays, key);
+      const fixed = sunday || !!saved;
+      out.push({ date, key, sunday, saved, fixed, state: fixed ? 'holiday' : (marks[key] ?? 'present') });
     }
     return out;
-  }, [startOfToday, windowEnd, marks]);
+  }, [startOfToday, windowEnd, marks, holidays]);
+  /** Saved holidays inside the window, for the line under the calendar. */
+  const savedInWindow = useMemo(() => {
+    const seen = new Map<string, Holiday>();
+    for (const d of days) if (d.saved) seen.set(d.saved.id, d.saved);
+    return [...seen.values()];
+  }, [days]);
 
   /**
    * What the window would do to each course: a present day adds an attended
@@ -106,8 +119,8 @@ function Forecast() {
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
 
-  const cycle = (key: string, sunday: boolean) => {
-    if (sunday) return;
+  const cycle = (key: string, fixed: boolean) => {
+    if (fixed) return;
     setMarks((m) => {
       const next = { ...m };
       if (!next[key]) next[key] = 'absent';
@@ -120,7 +133,7 @@ function Forecast() {
   const markAll = (state: DayMark) =>
     setMarks((m) => {
       const next = { ...m };
-      for (const day of days) if (!day.sunday) next[day.key] = state;
+      for (const day of days) if (!day.fixed) next[day.key] = state;
       return next;
     });
   /** A day can be marked only inside the window: attendance stops at its end. */
@@ -190,21 +203,24 @@ function Forecast() {
             renderDay={(date) => {
               const key = dayKey(date);
               const sunday = date.getDay() === 0;
-              const state = (sunday ? 'holiday' : (marks[key] ?? 'present')) as DayMark | 'present';
+              const saved = holidayOn(holidays, key);
+              const fixed = sunday || !!saved;
+              const state = (fixed ? 'holiday' : (marks[key] ?? 'present')) as DayMark | 'present';
               const beyond = date > windowEnd;
-              const markable = inWindow(date) && !sunday;
+              const markable = inWindow(date) && !fixed;
               const past = date < startOfToday;
               const isToday = key === dayKey(today);
-              const classes = sunday ? 0 : periodsOn(date).length;
+              const classes = fixed ? 0 : periodsOn(date).length;
               const live = !beyond && !past;
               return (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={state !== 'present'}
-                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : state}`}
+                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : saved ? `holiday, ${saved.name || 'saved on the Holidays tab'}` : state}`}
+                  title={saved ? saved.name || 'Holiday' : undefined}
                   disabled={!markable}
-                  onClick={() => cycle(key, sunday)}
+                  onClick={() => cycle(key, fixed)}
                   className={cn(
                     dayCellClass,
                     'gap-1',
@@ -216,10 +232,11 @@ function Forecast() {
                           ? 'hatch text-fg-3'
                           : 'bg-det/16 text-det hover:bg-det/24',
                     past && 'opacity-50',
-                    isToday && '!shadow-[inset_0_0_0_2px_#f5f5f7]',
+                    isToday && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
                   {date.getDate()}
+                  {live && saved && <span className="h-[4px] w-[4px] rounded-full bg-fg/70" aria-hidden />}
                   {live && state !== 'holiday' && classes > 0 && (
                     <span className="flex gap-[2.5px]" aria-hidden>
                       {Array.from({ length: Math.min(classes, 6) }, (_, i) => (
@@ -255,9 +272,22 @@ function Forecast() {
             <li className="text-fg-3">
               {lastInstructionDay
                 ? `Attendance is taken until ${fmtDay(lastInstructionDay)}. Days after it are left out.`
-                : 'Tap a day to cycle. Sundays are holidays.'}
+                : 'Tap a day to cycle. Sundays and saved holidays stay holidays.'}
             </li>
           </ul>
+          <Link
+            href="/holidays"
+            className="press mt-4 inline-flex items-center gap-2 rounded-full text-[13px] font-semibold text-fg-2 hover:text-fg"
+          >
+            <CalendarX size={15} aria-hidden />
+            {savedInWindow.length > 0
+              ? `${savedInWindow.length} saved ${savedInWindow.length === 1 ? 'holiday' : 'holidays'} in this window: ${savedInWindow
+                  .slice(0, 2)
+                  .map((h) => h.name || 'Holiday')
+                  .join(', ')}${savedInWindow.length > 2 ? '…' : ''}`
+              : 'Add holidays'}
+            <ArrowRight size={13} weight="bold" aria-hidden />
+          </Link>
         </section>
 
         <section aria-label="Projected impact">
@@ -308,7 +338,7 @@ function Forecast() {
           </ul>
           <Footnote className="mt-5">
             Bands: safe 85% and up, condonation 75–85, medical certificate and condonation 65–75, detained under 65.
-            Holidays and Sundays count for neither side.
+            Holidays (Sundays and the days on the Holidays tab) count for neither side.
           </Footnote>
         </section>
       </div>
@@ -337,7 +367,7 @@ function Forecast() {
                   dayCellClass,
                   picked ? 'bg-fg text-black' : 'text-fg hover:bg-raised',
                   !picked && date < startOfToday && 'text-fg-3',
-                  isToday && !picked && 'shadow-[inset_0_0_0_2px_#f5f5f7]',
+                  isToday && !picked && 'shadow-[inset_0_0_0_2px_var(--color-fg)]',
                 )}
               >
                 {date.getDate()}

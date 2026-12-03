@@ -217,15 +217,23 @@ function formBody(fields: Record<string, string>): string {
 
 let devKey: Buffer | null = null;
 
-function sessionKey(): Buffer {
+/**
+ * The 32-byte key SESSION_SECRET holds, or null when it is not set. Throws when it is set
+ * but malformed, so a bad value fails loudly instead of quietly falling back.
+ */
+export function configuredSessionKey(): Buffer | null {
   const s = process.env.SESSION_SECRET;
-  if (s) {
-    const hex = s.replace(/[^0-9a-f]/gi, '');
-    if (hex.length === 64) return Buffer.from(hex, 'hex');
-    const b64 = Buffer.from(s.replace(/\s/g, ''), 'base64');
-    if (b64.length === 32) return b64;
-    throw new Error('SESSION_SECRET must decode to 32 bytes (64 hex chars or base64)');
-  }
+  if (!s) return null;
+  const hex = s.replace(/[^0-9a-f]/gi, '');
+  if (hex.length === 64) return Buffer.from(hex, 'hex');
+  const b64 = Buffer.from(s.replace(/\s/g, ''), 'base64');
+  if (b64.length === 32) return b64;
+  throw new Error('SESSION_SECRET must decode to 32 bytes (64 hex chars or base64)');
+}
+
+function sessionKey(): Buffer {
+  const configured = configuredSessionKey();
+  if (configured) return configured;
   if (!devKey) {
     devKey = randomBytes(32);
     console.warn(

@@ -28,6 +28,7 @@ let erp: typeof import('../lib/erp/client');
 let cron: typeof import('../app/api/cron/sync/route');
 let captcha: typeof import('../lib/erp/autocaptcha');
 let fullSync: typeof import('../lib/erp/full-sync');
+let seal: typeof import('../lib/db/password-seal');
 let realRead: (image: string) => Promise<string>;
 
 const G = 'google-sync-test';
@@ -64,6 +65,7 @@ before(async () => {
   snapshots = await import('../lib/db/snapshots');
   sync = await import('../lib/sync');
   erp = await import('../lib/erp/client');
+  seal = await import('../lib/db/password-seal');
   cron = await import('../app/api/cron/sync/route');
   captcha = await import('../lib/erp/autocaptcha');
   fullSync = await import('../lib/erp/full-sync');
@@ -80,13 +82,17 @@ after(async () => {
   await mongo?.stop();
 });
 
-test('linking stores the password as typed, mirrored as erpUid / erpPass', async () => {
+test('linking encrypts the password before it reaches the database, mirrored as erpUid / creds', async () => {
   await users.linkAccount({ googleId: G, email: 's@example.com', name: 'S', universityId: A, password: 'kl-test-pass' });
   const u = await userDoc();
   assert.equal(u?.erpUid, A);
-  assert.equal(u?.erpPass, 'kl-test-pass');
-  assert.equal(u?.accounts[0].erpPass, 'kl-test-pass');
-  assert.equal(u?.creds, undefined);
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.match(u?.creds, /^p1\./);
+  assert.equal(u?.accounts[0].creds, u?.creds);
+  assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no readable password anywhere in the document');
+  assert.equal(seal.openPassword(A, u?.creds), 'kl-test-pass');
+  assert.equal(seal.openPassword(B, u?.creds), null, 'a seal only opens for its own account');
 });
 
 test('sync pulls everything; a second auto sync inside 5.5 minutes stays off the ERP', async () => {
@@ -168,7 +174,7 @@ test('attendance synced before the register went down stays, dated to when it wa
   assert.equal(back.snapshot?.attendanceSyncedAt, back.snapshot?.syncedAt);
 });
 
-test('a legacy sealed password this server can open is converted to plaintext', async () => {
+test('a legacy sealed password this server can open is resealed with the password key', async () => {
   const sealed = erp.sealSession({ pw: 'kl-test-pass' });
   await db.collection('users').updateOne(
     { googleId: G },
@@ -177,10 +183,31 @@ test('a legacy sealed password this server can open is converted to plaintext', 
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
   assert.equal(r.code, 'synced');
   const u = await userDoc();
-  assert.equal(u?.erpPass, 'kl-test-pass');
-  assert.equal(u?.accounts[0].erpPass, 'kl-test-pass');
-  assert.equal(u?.creds, undefined);
-  assert.equal(u?.accounts[0].creds, undefined);
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.match(u?.accounts[0].creds, /^p1\./);
+  assert.equal(u?.creds, u?.accounts[0].creds);
+  assert.equal(seal.openPassword(A, u?.creds), 'kl-test-pass');
+});
+
+test('a plain-text password an older build stored is sealed by a sync and by the backend sweep', async () => {
+  await db.collection('users').updateOne(
+    { googleId: G },
+    { $set: { erpPass: 'kl-test-pass', 'accounts.0.erpPass': 'kl-test-pass' }, $unset: { creds: '', 'accounts.0.creds': '' } },
+  );
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.code, 'synced');
+  let u = await userDoc();
+  assert.equal(u?.erpPass, undefined);
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.equal(seal.openPassword(A, u?.accounts[0].creds), 'kl-test-pass');
+
+  await db.collection('users').updateOne({ googleId: G }, { $set: { 'accounts.0.erpPass': 'kl-test-pass' }, $unset: { 'accounts.0.creds': '' } });
+  assert.equal(await users.sealPlaintextPasswords(), 1);
+  u = await userDoc();
+  assert.equal(u?.accounts[0].erpPass, undefined);
+  assert.equal(seal.openPassword(A, u?.accounts[0].creds), 'kl-test-pass');
+  assert.equal(await users.sealPlaintextPasswords(), 0, 'nothing left to seal');
 });
 
 test('a sealed password from another server pauses the account without touching the ERP', async () => {
@@ -202,6 +229,32 @@ test('a sealed password from another server pauses the account without touching 
   // Re-entering the password (the link flow) resumes syncing.
   await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
   assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+});
+
+test('a pause the previous build left over the new encryption is lifted, on load and by a sync', async () => {
+  const pause = {
+    'accounts.0.needsPassword': true,
+    'accounts.0.lastError': { code: 'needs_password', message: users.OLD_BUILD_UNREADABLE, at: new Date() },
+  };
+  await db.collection('users').updateOne({ googleId: G }, { $set: pause });
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, true);
+  assert.equal(await users.liftOldBuildPauses((await users.getUser(G))!), true);
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+  assert.equal(await users.liftOldBuildPauses((await users.getUser(G))!), false, 'nothing left to lift');
+
+  await db.collection('users').updateOne({ googleId: G }, { $set: pause });
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.code, 'synced');
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+
+  // A real pause (a rejected password) stays.
+  await db.collection('users').updateOne(
+    { googleId: G },
+    { $set: { 'accounts.0.needsPassword': true, 'accounts.0.lastError': { code: 'bad_credentials', message: 'rejected', at: new Date() } } },
+  );
+  assert.equal(await users.liftOldBuildPauses((await users.getUser(G))!), false);
+  assert.equal((await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true })).code, 'needs_password');
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
 });
 
 test('a password the ERP rejects pauses the account; the backend sync then leaves it alone', async () => {
@@ -334,7 +387,7 @@ test('multiple accounts: each syncs; removing one deletes its password and data'
   await snapshots.deleteSnapshots(G, B);
   const u = await userDoc();
   assert.equal(u?.erpUid, A);
-  assert.equal(u?.erpPass, 'kl-test-pass');
+  assert.equal(seal.openPassword(A, u?.creds), 'kl-test-pass');
   assert.equal(u?.accounts.length, 1);
   assert.equal(await latest(B), null);
 });

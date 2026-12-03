@@ -113,7 +113,7 @@ export function Meter({ value, max, className }: { value: number | null | undefi
   const pct = value != null && max ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
     <span className={cn('block h-[5px] overflow-hidden rounded-full bg-white/[0.08]', className)} aria-hidden>
-      <span className="block h-full rounded-full bg-fg/85 shadow-[0_0_10px_rgba(255,255,255,0.25)]" style={{ width: `${pct}%` }} />
+      <span className="block h-full rounded-full bg-fg/85 shadow-[0_0_10px_rgb(var(--ink)/0.25)]" style={{ width: `${pct}%` }} />
     </span>
   );
 }

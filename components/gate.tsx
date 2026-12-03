@@ -51,7 +51,7 @@ function HeroRings({ className }: { className?: string }) {
       <svg viewBox="0 0 300 300" className="relative h-full w-full -rotate-90 overflow-visible">
         {rings.map((ring, i) => (
           <g key={ring.r} data-tone={ring.tone}>
-            <circle cx="150" cy="150" r={ring.r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="20" />
+            <circle cx="150" cy="150" r={ring.r} fill="none" style={{ stroke: 'rgb(var(--ink) / 0.07)' }} strokeWidth="20" />
             <circle
               cx="150"
               cy="150"
@@ -68,7 +68,7 @@ function HeroRings({ className }: { className?: string }) {
           </g>
         ))}
         {/* One cut through every ring at the 85% line. */}
-        <line x1={150 + 58 * Math.cos(a)} y1={150 + 58 * Math.sin(a)} x2={150 + 142 * Math.cos(a)} y2={150 + 142 * Math.sin(a)} stroke="#000" strokeWidth="3.5" />
+        <line x1={150 + 58 * Math.cos(a)} y1={150 + 58 * Math.sin(a)} x2={150 + 142 * Math.cos(a)} y2={150 + 142 * Math.sin(a)} style={{ stroke: 'var(--color-bg)' }} strokeWidth="3.5" />
       </svg>
     </div>
   );
@@ -177,8 +177,8 @@ export function SignIn() {
         {withoutGoogle && (
           <>
             <p className="mb-5 text-[14px] leading-relaxed text-fg-2 pretty">
-              Sign in with your ERP login alone. Your data stays in this browser: Attenly’s server keeps nothing, and nothing
-              syncs in the background. Tap Sync whenever you want fresh numbers.
+              Sign in with your ERP login alone. Your data stays in this browser: Attenly’s server keeps nothing. It syncs
+              every few minutes while Attenly is open in a tab, and stops once every tab is closed.
             </p>
             <LinkForm
               mode="local"

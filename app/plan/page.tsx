@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@phosphor-icons/react';
+import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { DayStrip, defaultDayOf, FULL_DAY, nextDateOf, WEEK_ORDER } from '@/components/day-strip';
-import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
+import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
 import { Ring } from '@/components/ring';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
@@ -20,7 +21,7 @@ type Decision = 'attended' | 'bunk' | 'not-conducted';
 const CHOICES: { value: Decision; label: string; all: string; Icon: typeof Check; on: string }[] = [
   { value: 'attended', label: 'Attended', all: 'Attend all', Icon: Check, on: 'bg-fg text-black' },
   { value: 'bunk', label: 'Bunk', all: 'Bunk all', Icon: X, on: 'bg-det text-black' },
-  { value: 'not-conducted', label: 'Not conducted', all: 'None conducted', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' },
+  { value: 'not-conducted', label: 'Not conducted', all: 'None conducted', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
 ];
 
 export default function PlanTheDayPage() {
@@ -41,7 +42,7 @@ function slotKey(day: string, p: TimetablePeriod) {
 }
 
 function PlanTheDay() {
-  const { snapshot, settings } = useStore();
+  const { snapshot, settings, holidays, roomChanges } = useStore();
   const now = useNow(60_000);
   const date = useMemo(() => new Date(now), [now]);
   const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
@@ -141,11 +142,36 @@ function PlanTheDay() {
   }
 
   const dayDate = nextDateOf(day, date);
+  const dayKeyOf = dayOf(dayDate);
+  const holiday = holidayOn(holidays, dayKeyOf);
 
   return (
     <div className="page-in">
       <PageHeader title="Plan the day" sub={<TermLine term={term} />} />
-      <DayStrip className="mt-6" label="Day to plan" days={days} value={day} onChange={setPicked} now={date} />
+      <DayStrip
+        className="mt-6"
+        label="Day to plan"
+        days={days}
+        value={day}
+        onChange={setPicked}
+        now={date}
+        off={(d) => holidayOn(holidays, dayOf(d)) != null}
+      />
+      {holiday && (
+        <Notice
+          role="status"
+          tone="medical"
+          className="mt-5"
+          title={`${FULL_DAY[day]} ${dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} is a holiday${holiday.name ? `: ${holiday.name}` : ''}`}
+          action={
+            <Link href="/holidays" className="btn btn-secondary btn-sm press">
+              Holidays
+            </Link>
+          }
+        >
+          No classes are expected, so Up next and Forecast skip it. Plan it anyway if your class is still on.
+        </Notice>
+      )}
 
       {/* Every course, at a glance: the strip answers the plan as it changes. */}
       <div className="material sticky top-[calc(var(--bar-h)+var(--safe-t))] z-30 -mx-4 mt-5 px-4 py-3 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-12 lg:px-12">
@@ -165,7 +191,7 @@ function PlanTheDay() {
                 data-tone={changed ? (after! > summary!.pct! ? 'safe' : 'detained') : 'none'}
                 className={cn(
                   'flex shrink-0 items-center gap-2.5 rounded-[18px] bg-surface py-2 pl-2 pr-3.5 hair transition-shadow',
-                  changed && 'shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--tone)_45%,transparent)]',
+                  changed && '!shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--tone)_45%,transparent)]',
                 )}
               >
                 <Ring value={after} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
@@ -234,6 +260,7 @@ function PlanTheDay() {
           const name = summary?.title ?? courseTitle(p.subjectTitle, p.subjectCode);
           const after = afterFor(p.subjectCode);
           const changed = summary?.pct != null && after != null && after !== summary.pct;
+          const where = roomOn(roomChanges, dayKeyOf, p.subjectCode, p.type, p.room);
           return (
             <li
               key={key}
@@ -251,7 +278,13 @@ function PlanTheDay() {
                   <p className="truncate text-[15px] font-semibold leading-snug">{name}</p>
                   <p className="mt-0.5 truncate text-[12.5px] text-fg-2">
                     {typeLabel(p)}
-                    {p.room ? ` · ${p.room}` : ''} · <span className="mono text-fg-3">{p.subjectCode}</span>
+                    {where.room ? (
+                      <>
+                        {' · '}
+                        <span className={where.moved ? 'moved' : undefined}>{where.room}</span>
+                      </>
+                    ) : null}{' '}
+                    · <span className="mono text-fg-3">{p.subjectCode}</span>
                   </p>
                 </div>
 

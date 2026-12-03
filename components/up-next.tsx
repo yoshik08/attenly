@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
-import { ArrowRight, ChalkboardTeacher, CheckCircle, MapPin, XCircle } from '@phosphor-icons/react';
+import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, MapPin, XCircle } from '@phosphor-icons/react';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
 import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
-import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type SkipCall } from '@/lib/insights';
+import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type SkipCall } from '@/lib/insights';
+import { dayOf, roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
 import type { FacultyMap } from '@/lib/faculty';
 
@@ -58,7 +59,7 @@ function callFor(call: SkipCall | null, k: ComponentKey, target: number): Call {
   };
 }
 
-function untilLabel(p: TimetablePeriod, inDays: number, day: string, now: Date): string {
+function untilLabel(p: TimetablePeriod, inDays: number, day: string, now: Date, date: Date): string {
   if (inDays === 0) {
     const start = minutesOf(startOf(p));
     if (start == null) return 'Today';
@@ -68,7 +69,8 @@ function untilLabel(p: TimetablePeriod, inDays: number, day: string, now: Date):
     const m = mins % 60;
     return `Starts in ${h} h${m ? ` ${m} min` : ''}`;
   }
-  return inDays === 1 ? 'Tomorrow' : FULL_DAY[day];
+  if (inDays === 1) return 'Tomorrow';
+  return inDays < 7 ? FULL_DAY[day] : dateFmt.format(date);
 }
 
 function TimeFigure({ hhmm, className }: { hhmm: string; className?: string }) {
@@ -93,6 +95,9 @@ export function UpNext({
   settings,
   now,
   faculty,
+  off,
+  todayHoliday,
+  roomChanges,
 }: {
   timetable: TimetableDay[];
   subjects: SubjectAttendance[];
@@ -101,17 +106,24 @@ export function UpNext({
   now: number;
   /** Who teaches each course and class type, when known. */
   faculty?: FacultyMap;
+  /** Saved holidays: those days are skipped. */
+  off?: DayOff;
+  /** Today's holiday, said in a line of its own. */
+  todayHoliday?: Holiday | null;
+  roomChanges?: RoomChange[];
 }) {
   const date = new Date(now);
-  const agenda = agendaOf(timetable, date);
+  const agenda = agendaOf(timetable, date, off);
   if (!agenda) return null;
+  const agendaDay = dayOf(agenda.date);
   const rows = agenda.periods.map((p) => {
     const k: ComponentKey = p.type ?? 'L';
     const subj = subjects.find((s) => s.code === p.subjectCode);
     const skip = subj ? skipCall(subj, settings, k) : null;
     const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode));
     const who = faculty?.[p.subjectCode]?.[k] ?? '';
-    return { p, k, call, who, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
+    const where = roomOn(roomChanges, agendaDay, p.subjectCode, p.type, p.room);
+    return { p, k, call, who, where, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
   });
   const [first, ...rest] = rows;
   const dayWord = agenda.inDays === 0 ? 'Today' : agenda.inDays === 1 ? 'Tomorrow' : FULL_DAY[agenda.day];
@@ -129,8 +141,13 @@ export function UpNext({
           <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold text-fg-2">
             <span className="text-fg">Up next</span>
             <span aria-hidden>·</span>
-            <span>{untilLabel(first.p, agenda.inDays, agenda.day, date)}</span>
+            <span>{untilLabel(first.p, agenda.inDays, agenda.day, date, agenda.date)}</span>
           </p>
+          {todayHoliday && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-fg-2">
+              <CalendarX size={14} aria-hidden /> Today is a holiday{todayHoliday.name ? `: ${todayHoliday.name}` : ''}.
+            </p>
+          )}
           <div className="mt-4">
             {startOf(first.p) ? (
               <TimeFigure hhmm={startOf(first.p)} className="text-[52px] lg:text-[64px]" />
@@ -145,9 +162,10 @@ export function UpNext({
           </Link>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[14px] text-fg-2">
             <span>{COMPONENT_LABELS[first.k]}</span>
-            {first.p.room && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin size={14} aria-hidden /> {first.p.room}
+            {first.where.room && (
+              <span className={cn('inline-flex items-center gap-1', first.where.moved && 'moved')}>
+                <MapPin size={14} aria-hidden /> {first.where.room}
+                {first.where.moved && <span className="sr-only"> (room changed)</span>}
               </span>
             )}
             {endOf(first.p) && <span className="tnum">until {clockOf(endOf(first.p))}</span>}
@@ -183,7 +201,12 @@ export function UpNext({
                   <span className={cn('block truncate text-[14px] font-medium', i === 0 && 'text-fg')}>{r.title}</span>
                   <span className="block truncate text-[12px] text-fg-3">
                     {COMPONENT_LABELS[r.k]}
-                    {r.p.room ? ` · ${r.p.room}` : ''}
+                    {r.where.room ? (
+                      <>
+                        {' · '}
+                        <span className={r.where.moved ? 'moved' : undefined}>{r.where.room}</span>
+                      </>
+                    ) : null}
                     {r.who ? ` · ${r.who}` : ''}
                   </span>
                 </span>

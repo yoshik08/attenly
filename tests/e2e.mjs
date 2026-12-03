@@ -249,7 +249,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
 test('privacy page says how credentials are stored', async () => {
   const { ctx, page } = await ctxFor(null);
   await page.goto(`${st.app}/privacy`);
-  await page.getByText('They are stored as you typed them, not encrypted').waitFor();
+  await page.getByText('The password is encrypted before it’s sent to Attenly’s database').waitFor();
   await ctx.close();
 });
 
@@ -1016,9 +1016,82 @@ test('a password changed on the ERP pauses syncing until it is re-entered', asyn
   await sheet.getByRole('button', { name: 'Save password and sync' }).click();
   await page.getByRole('button', { name: /Synced just now/ }).waitFor({ timeout: 30_000 });
   const doc = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
-  assert.equal(doc.erpPass, 'new-erp-pass');
+  assert.equal(doc.erpPass, undefined);
+  assert.match(doc.creds, /^p1\./, 'the new password is stored encrypted');
+  assert.ok(!JSON.stringify(doc).includes('new-erp-pass'));
   await control({ password: { id: '9900000001', value: 'kl-test-pass' } });
-  await mongo.db('skipwise').collection('users').updateOne({ googleId: st.users.main.sub }, { $set: { erpPass: 'kl-test-pass', 'accounts.0.erpPass': 'kl-test-pass' } });
+  // Back to the original password, as an older build's plain-text copy: the next write seals it.
+  await mongo
+    .db('skipwise')
+    .collection('users')
+    .updateOne(
+      { googleId: st.users.main.sub },
+      { $set: { erpPass: 'kl-test-pass', 'accounts.0.erpPass': 'kl-test-pass' }, $unset: { creds: '', 'accounts.0.creds': '' } },
+    );
+  await ctx.close();
+});
+
+test('holidays and room changes are saved to the Google account and come back on reload', async () => {
+  const { ctx, page } = await ctxFor('main');
+  const users = mongo.db('skipwise').collection('users');
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const now = new Date();
+  const from = key(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2));
+  const to = key(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 4));
+  await page.goto(`${st.app}/holidays`);
+  await page.getByRole('heading', { name: 'Holidays', exact: true }).waitFor();
+  await page.getByLabel('Name').fill('Exam break');
+  await page.getByLabel('First day').fill(from);
+  await page.getByLabel('Last day').fill(to);
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/prefs') && r.request().method() === 'PATCH');
+  await page.getByRole('button', { name: /^Add / }).click();
+  assert.equal((await saved).status(), 200);
+  await page.getByRole('button', { name: /Remove Exam break/ }).waitFor();
+  let doc = await users.findOne({ googleId: st.users.main.sub });
+  assert.deepEqual(doc.holidays.map((h) => [h.from, h.to, h.name]), [[from, to, 'Exam break']]);
+
+  await page.goto(`${st.app}/settings`);
+  await page.getByRole('button', { name: 'Add a room change' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add a room change' });
+  await sheet.getByLabel('New room').fill('C-999');
+  await sheet.getByRole('button', { name: 'Save room change' }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  doc = await users.findOne({ googleId: st.users.main.sub });
+  assert.equal(doc.roomChanges.length, 1);
+  assert.equal(doc.roomChanges[0].room, 'C-999');
+
+  // Another browser of the same Google account sees both.
+  const other = await ctxFor('main');
+  await other.page.goto(`${st.app}/holidays`);
+  await other.page.getByRole('button', { name: /Remove Exam break/ }).waitFor();
+  await other.page.goto(`${st.app}/settings`);
+  await other.page.locator('#room-changes').getByText('C-999').waitFor();
+  await other.ctx.close();
+
+  await page.goto(`${st.app}/holidays`);
+  await page.getByRole('button', { name: /Remove Exam break/ }).click();
+  await page.getByText('No holidays coming up').waitFor();
+  await page.goto(`${st.app}/settings`);
+  await page.getByRole('button', { name: /Remove the room change/ }).click();
+  await page.locator('#room-changes').getByText('C-999').waitFor({ state: 'detached' });
+  doc = await users.findOne({ googleId: st.users.main.sub });
+  assert.deepEqual(doc.holidays, []);
+  assert.deepEqual(doc.roomChanges, []);
+  await ctx.close();
+});
+
+test('theme: light and OLED from Settings, kept on this device, no flash on reload', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/settings`);
+  const theme = page.locator('#theme');
+  await theme.getByRole('tab', { name: 'Light' }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  await page.reload({ waitUntil: 'commit' });
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'set before the page paints');
+  await page.locator('#theme').getByRole('tab', { name: 'OLED' }).click();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(0, 0, 0)');
+  await page.locator('#theme').getByRole('tab', { name: 'Dark' }).click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('attenly:theme')), null);
   await ctx.close();
 });
 
@@ -1035,6 +1108,9 @@ test('tab bar navigates on phones; the rest live under More; desktop shows every
   await more.getByRole('link', { name: 'History' }).click();
   await page.waitForURL(/\/history$/);
   await more.waitFor({ state: 'detached' });
+  await tabs.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Holidays' }).click();
+  await page.waitForURL(/\/holidays$/);
   await tabs.getByRole('button', { name: 'More' }).click();
   await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'CGPA' }).click();
   await page.waitForURL(/\/cgpa$/);

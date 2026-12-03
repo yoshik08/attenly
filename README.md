@@ -48,7 +48,10 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 - **Marks** and **CGPA**
 - **Timetable**, also as a calendar feed you can subscribe to
 - **Forecast** to the last instruction day, and an attendance **calculator**
+- **Holidays**: days off you add, left out of the forecast, Up next, Plan the day, History and the calendar feed
+- **Room changes**: a class moved to another room for a few days, shown on the timetable and in Up next
 - **History** of your attendance day by day
+- **Dark, light and OLED** themes (Settings → Theme)
 - **Circulars**, exam **booklets**, **fee receipts** and **feedback**
 - An **iOS Scriptable widget**, fed by a signed link
 
@@ -65,7 +68,7 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 No. It's an unofficial student project, not affiliated with KL University. It reads the same ERP pages you would.
 
 **How is my ERP password stored?**
-As typed, in the app's MongoDB database (`skipwise.users`), so the background sync can sign in for you. Only link an account if you're comfortable with that.
+Encrypted. The server seals it with AES-256-GCM (a key derived from `SESSION_SECRET`, bound to the University ID) before writing it to MongoDB (`skipwise.users`), and opens it only to sign into the ERP for a sync. Anyone with the database alone can't read it.
 
 **Who reads the captcha?**
 A CRNN model that runs inside the app (`lib/erp/solve.ts`). A misread captcha is retried with a fresh one, up to three times.
@@ -79,7 +82,7 @@ A failing ERP page keeps your previous data, and the next sync tries again.
 ## Privacy and safety
 
 - Sign-in is Google (NextAuth v4). Your linked ERP accounts belong to your Google user.
-- ERP University IDs and passwords are stored as typed, so the background sync can sign in.
+- ERP passwords are encrypted (AES-256-GCM) before they reach the database; only the server, which holds `SESSION_SECRET`, can open them for the background sync.
 - Unlinking an ERP account deletes its saved password and every synced snapshot of it.
 - Attenly only reads from the ERP, with one exception: the feedback screen's force-submit button answers every pending course feedback form with "Good" and posts it, and only when you press it.
 - The app's own privacy page is at [/privacy](https://attenly-kl.vercel.app/privacy).
@@ -90,7 +93,8 @@ A failing ERP page keeps your previous data, and the next sync tries again.
 - **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
 - **Two deployments:** attenly-kl.vercel.app and yoshik.xyz/attenly are the same app, built twice from `main` by two Vercel projects that share the database, the Google client and the secrets. Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl, under `/attenly` for yoshik.xyz. The background sync calls the yoshik.xyz one only.
 - **Sign-in hops:** Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
-- **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `erpPass` for the primary account and `accounts[].erpPass` for each extra one.
+- **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `creds` for the primary account and `accounts[].creds` for each extra one. `creds` is the sealed password (`p1.` + base64url of IV, tag and ciphertext). A plaintext `erpPass` left by an older build is sealed on the next write to that user, and the background sync seals any it finds first. `/api/health` reports `passwords: "encrypted"` and a key fingerprint, so both deployments can be checked for the same `SESSION_SECRET`.
+- **Holidays and room changes** live on the same user document (`holidays`, `roomChanges`), saved through `PATCH /api/prefs`. Signed in without Google, they stay in the browser.
 
 ## Run locally
 

@@ -71,7 +71,7 @@ export function Ring({
       style={{ width: size, height: size }}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 -rotate-90 overflow-visible" aria-hidden="true">
-        <circle cx={cx} cy={cx} r={r} fill="none" strokeWidth={stroke} stroke="rgba(255,255,255,0.085)" />
+        <circle cx={cx} cy={cx} r={r} fill="none" strokeWidth={stroke} style={{ stroke: 'rgb(var(--ink) / 0.085)' }} />
         <circle
           cx={cx}
           cy={cx}
@@ -86,7 +86,7 @@ export function Ring({
           style={{ stroke: 'var(--tone)', transitionDelay: countUp ? `${delay}ms` : undefined, opacity: value == null ? 0 : 1 }}
         />
         {notch && (
-          <line {...notch} stroke="#000" strokeWidth={small ? 2 : 2.5} strokeLinecap="butt" />
+          <line {...notch} style={{ stroke: 'var(--color-surface)' }} strokeWidth={small ? 2 : 2.5} strokeLinecap="butt" />
         )}
       </svg>
       <span className="figure relative flex items-start leading-none" style={{ fontSize }}>

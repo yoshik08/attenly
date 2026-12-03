@@ -11,6 +11,7 @@ import {
   Calculator,
   CalendarBlank,
   CalendarCheck,
+  CalendarX,
   CaretUpDown,
   ChartLineUp,
   ChatCircleText,
@@ -30,6 +31,7 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
 import { LOCAL_AUTO_MS, useStore } from './store';
+import { useThemeSync } from './theme';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
 import { cn } from './cn';
@@ -51,6 +53,7 @@ const MAIN: Section[] = [
   { href: '/timetable', label: 'Timetable', Icon: CalendarBlank },
   { href: '/plan', label: 'Plan the day', short: 'Plan', Icon: CalendarCheck },
   { href: '/forecast', label: 'Forecast', Icon: ChartLineUp },
+  { href: '/holidays', label: 'Holidays', Icon: CalendarX, blurb: 'Days off, left out of the forecast' },
   { href: '/history', label: 'History', Icon: ClockCounterClockwise, blurb: 'Every class, day by day' },
 ];
 const RECORDS: Section[] = [
@@ -64,14 +67,14 @@ const RECORDS: Section[] = [
   { href: '/calculator', label: 'Calculator', Icon: Calculator, blurb: 'Numbers you have in your head' },
 ];
 const PROFILE: Section = { href: '/profile', label: 'Profile', Icon: IdentificationCard, blurb: 'Bus, counselling diary' };
-const SETTINGS: Section = { href: '/settings', label: 'Settings', Icon: GearSix, blurb: 'Accounts, semester, target' };
+const SETTINGS: Section = { href: '/settings', label: 'Settings', Icon: GearSix, blurb: 'Accounts, theme, target' };
 
 /** Four sections keep a slot in the phone dock; the rest live under More. */
 const DOCK = MAIN.slice(0, 4);
-const MORE = [MAIN[4], ...RECORDS, PROFILE, SETTINGS];
+const MORE = [...MAIN.slice(4), ...RECORDS, PROFILE, SETTINGS];
 
 function isActive(pathname: string, href: string) {
-  return href === '/' ? pathname === '/' : pathname.startsWith(href);
+  return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
 const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -79,14 +82,15 @@ const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="8" cy="12" r="5.25" fill="#f5f5f7" />
-      <circle cx="17.25" cy="12" r="3.4" fill="none" stroke="#34d47a" strokeWidth="1.9" />
+      <circle cx="8" cy="12" r="5.25" className="fill-fg" />
+      <circle cx="17.25" cy="12" r="3.4" fill="none" className="stroke-safe" strokeWidth="1.9" />
     </svg>
   );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { phase } = useStore();
+  useThemeSync();
   const signedIn = phase === 'ready' || phase === 'error';
   return (
     <div className={cn('min-h-dvh', signedIn && 'lg:grid lg:grid-cols-[252px_minmax(0,1fr)]')}>
@@ -119,7 +123,7 @@ function Sidebar() {
   const hasAccount = useStore().accounts.length > 0;
   return (
     <aside className="side hidden flex-col px-3 pb-4 pt-5 lg:flex">
-      <Link href="/" className="press mx-2 mb-7 flex shrink-0 items-center gap-2.5 self-start rounded-lg px-1 py-1" aria-label="Attenly home">
+      <Link href="/" className="side-logo press mx-2 mb-7 flex shrink-0 items-center gap-2.5 self-start rounded-lg px-1 py-1" aria-label="Attenly home">
         <Logo />
         <span className="wordmark">Attenly</span>
       </Link>
@@ -127,15 +131,15 @@ function Sidebar() {
         {MAIN.map((s) => (
           <SideLink key={s.href} s={s} pathname={pathname} />
         ))}
-        <div className="mx-3 my-3 h-px bg-line" aria-hidden />
+        <div className="side-sep mx-3 my-3 h-px shrink-0 bg-line" aria-hidden />
         {RECORDS.map((s) => (
           <SideLink key={s.href} s={s} pathname={pathname} />
         ))}
-        <div className="mx-3 my-3 h-px bg-line" aria-hidden />
+        <div className="side-sep mx-3 my-3 h-px shrink-0 bg-line" aria-hidden />
         <SideLink s={PROFILE} pathname={pathname} />
         <SideLink s={SETTINGS} pathname={pathname} />
       </nav>
-      <div className="mt-auto flex shrink-0 flex-col gap-1.5 pt-6">
+      <div className="side-foot mt-auto flex shrink-0 flex-col gap-1.5 pt-6">
         {hasAccount && <SyncButton variant="side" />}
         <AccountMenu variant="side" />
       </div>
@@ -504,7 +508,7 @@ function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
           <span className="mono text-[12.5px] font-semibold text-fg">{short}</span>
         ) : (
           <>
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#3a3a40] to-[#1f1f23] text-fg hair">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-raised-2 to-raised text-fg hair">
               <UserCircle size={20} weight="fill" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
@@ -520,7 +524,7 @@ function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Account" placement={variant === 'side' ? 'up' : 'down'}>
         <div className="flex items-center gap-3 px-4 pb-3 pt-4">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#3a3a40] to-[#1f1f23] text-[14px] font-bold hair">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-raised-2 to-raised text-[14px] font-bold hair">
             {local ? <IdentificationCard size={20} aria-hidden /> : initials}
           </span>
           <div className="min-w-0">

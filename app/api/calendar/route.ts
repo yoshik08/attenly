@@ -1,5 +1,6 @@
 import { getLatestSnapshot } from '@/lib/db/snapshots';
-import { getUser } from '@/lib/db/users';
+import { getUser, prefsOf } from '@/lib/db/users';
+import { cleanHolidays, cleanRoomChanges } from '@/lib/prefs';
 import { getRecord } from '@/lib/db/records';
 import { verifyCalendar } from '@/lib/calendar-token';
 import { facultyOf, type FacultyMap } from '@/lib/faculty';
@@ -52,7 +53,10 @@ export async function GET(req: Request) {
     const faculty = facultyOf((courses?.data as CoursesData | undefined)?.classes, { yearLabel, semester: term.semester }, snap.timetable);
     const today = istToday();
     const span = feedSpan({ today, classDates: (snap.classes ?? []).map((c) => c.date), lastInstructionDay: user.lastInstructionDay });
+    const { holidays, roomChanges } = prefsOf(user);
     const { ics } = timetableIcs({
+      holidays,
+      roomChanges,
       timetable: snap.timetable ?? [],
       titles,
       faculty,
@@ -121,7 +125,7 @@ function cleanFaculty(v: unknown): FacultyMap {
 }
 
 /**
- * POST (a form: `data` = {timetable, titles, faculty, from, until}, `dl` = '1' to download)
+ * POST (a form: `data` = {timetable, titles, faculty, from, until, holidays, roomChanges}, `dl` = '1' to download)
  * — the same file for a browser signed in without Google, where the server keeps nothing.
  * A form post rather than a download made in the page, so iPhone Safari opens it straight
  * in Calendar ("Add All"), the way it opens a calendar link. It only formats what it is sent.
@@ -152,6 +156,8 @@ export async function POST(req: Request) {
     until,
     name: NAME,
     seed: str(body.seed, 64) || 'local',
+    holidays: cleanHolidays(body.holidays),
+    roomChanges: cleanRoomChanges(body.roomChanges),
   });
   if (events === 0) return plain('Your timetable has no classes with a known time to add.', 422);
   return calendarResponse(ics, download);

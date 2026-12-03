@@ -12,6 +12,7 @@ import { endOf, minutesOf, periodOrder, sortPeriods, startOf, WEEK } from './ins
 import { COMPONENT_LABELS, type ComponentKey } from './math';
 import type { FacultyMap } from './faculty';
 import type { TimetableDay, TimetablePeriod } from './erp/parsers';
+import { holidayOn, roomOn, type Holiday, type RoomChange } from './prefs';
 
 export const CALENDAR_TZ = 'Asia/Kolkata';
 /** IST is UTC+5:30 all year (India has no daylight saving). */
@@ -186,6 +187,10 @@ export interface IcsInput {
   now?: Date;
   /** For a subscription: how often calendar apps should fetch it again. */
   refreshHours?: number;
+  /** Saved holidays: their classes are left out of each series (EXDATE). */
+  holidays?: readonly Holiday[];
+  /** Temporary room changes: those dates get the new room (an override of that one class). */
+  roomChanges?: readonly RoomChange[];
 }
 
 export function timetableIcs(input: IcsInput): { ics: string; events: number; untimed: number } {
@@ -221,6 +226,17 @@ export function timetableIcs(input: IcsInput): { ics: string; events: number; un
   for (const c of classes) {
     const first = onOrAfter(input.from, c.day);
     if (first > input.until) continue;
+    const uid = `${hash(`${input.seed}|${c.day}|${c.from}|${c.code}|${c.type ?? ''}`)}@attenly`;
+    // The dates of this series that fall on a holiday, and those that meet in another room.
+    const skipped: string[] = [];
+    const moved: { day: string; room: string }[] = [];
+    for (let day = first; day <= input.until; day = addDays(day, 7)) {
+      if (holidayOn(input.holidays, day)) skipped.push(day);
+      else {
+        const where = roomOn(input.roomChanges, day, c.code, c.type, c.room);
+        if (where.moved && where.room !== c.room) moved.push({ day, room: where.room });
+      }
+    }
     const title = input.titles[c.code] || c.code;
     const type = c.type ? COMPONENT_LABELS[c.type] : 'Class';
     const who = c.type ? input.faculty?.[c.code]?.[c.type] : undefined;
@@ -230,17 +246,34 @@ export function timetableIcs(input: IcsInput): { ics: string; events: number; un
       .join('\n');
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${hash(`${input.seed}|${c.day}|${c.from}|${c.code}|${c.type ?? ''}`)}@attenly`,
+      `UID:${uid}`,
       `DTSTAMP:${stamp(now)}`,
       `DTSTART;TZID=${CALENDAR_TZ}:${local(first, c.start)}`,
       `DTEND;TZID=${CALENDAR_TZ}:${local(first, c.end)}`,
       `RRULE:FREQ=WEEKLY;UNTIL=${untilUtc(input.until)}`,
+      ...(skipped.length > 0 ? [`EXDATE;TZID=${CALENDAR_TZ}:${skipped.map((d) => local(d, c.start)).join(',')}`] : []),
       `SUMMARY:${text(`${title} · ${type}`)}`,
       ...(c.room ? [`LOCATION:${text(`Room ${c.room}`)}`] : []),
       `DESCRIPTION:${text(description)}`,
       'TRANSP:OPAQUE',
       'END:VEVENT',
     );
+    // One class of the series, moved to another room for the day: same UID, its RECURRENCE-ID.
+    for (const m of moved) {
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        `DTSTAMP:${stamp(now)}`,
+        `RECURRENCE-ID;TZID=${CALENDAR_TZ}:${local(m.day, c.start)}`,
+        `DTSTART;TZID=${CALENDAR_TZ}:${local(m.day, c.start)}`,
+        `DTEND;TZID=${CALENDAR_TZ}:${local(m.day, c.end)}`,
+        `SUMMARY:${text(`${title} · ${type}`)}`,
+        `LOCATION:${text(`Room ${m.room}`)}`,
+        `DESCRIPTION:${text(`${description}\nRoom changed for the day${c.room ? ` (usually ${c.room})` : ''}.`)}`,
+        'TRANSP:OPAQUE',
+        'END:VEVENT',
+      );
+    }
     events++;
   }
   lines.push('END:VCALENDAR');

@@ -7,28 +7,36 @@
 /* never as decoration.                                                */
 /* ------------------------------------------------------------------ */
 
+/* Every colour is a variable, so a theme (Settings → Theme) swaps the palette at run time:
+   dark (the default), light (dark inverted) and OLED (true black everywhere, white text).
+   `white` and `black` follow the theme too: white is the ink overlays are made of (washes,
+   hairlines, hover tints) and black is the paper, so `bg-white/[0.05]` stays a faint wash
+   and `text-black` on a filled `bg-fg` chip stays readable in every theme. */
 @theme inline {
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-archivo), var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-bg: #000000;
-  --color-surface: #0b0b0d;
-  --color-raised: #161619;
-  --color-raised-2: #212125;
-  --color-sheet: #121214;
-  --color-line: rgba(255, 255, 255, 0.075);
-  --color-line-2: rgba(255, 255, 255, 0.13);
-  --color-fg: #f5f5f7;
-  --color-fg-2: #a3a3a9;
-  --color-fg-3: #8b8b92;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-raised-2: var(--raised-2);
+  --color-sheet: var(--sheet);
+  --color-pop: var(--pop);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-white: rgb(var(--ink));
+  --color-black: rgb(var(--paper));
 
   /* The college's bands. */
-  --color-safe: #34d47a;
-  --color-cond: #ffb23e;
-  --color-med: #6aa8ff;
-  --color-det: #ff5247;
-  --color-accent: #5aa7ff;
+  --color-safe: var(--safe);
+  --color-cond: var(--cond);
+  --color-med: var(--med);
+  --color-det: var(--det);
+  --color-accent: var(--accent);
 
   /* Whatever band the nearest [data-tone] ancestor names. */
   --color-tone: var(--tone);
@@ -36,6 +44,41 @@
 
 :root {
   color-scheme: dark;
+  /* Ink and paper as RGB triplets, for rgb(var(--ink) / 0.1). */
+  --ink: 255 255 255;
+  --paper: 0 0 0;
+  --bg: #000000;
+  --surface: #0b0b0d;
+  --raised: #161619;
+  --raised-2: #212125;
+  --sheet: #121214;
+  --pop: #161618;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-2: rgba(255, 255, 255, 0.13);
+  --fg: #f5f5f7;
+  --fg-2: #a3a3a9;
+  --fg-3: #8b8b92;
+  --fg-strong: #ffffff;
+  --safe: #34d47a;
+  --cond: #ffb23e;
+  --med: #6aa8ff;
+  --det: #ff5247;
+  --accent: #5aa7ff;
+  --dock: #161618;
+  --dock-ring: rgba(255, 255, 255, 0.1);
+  --dock-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+  --pop-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  --field: #111113;
+  --field-focus: #141417;
+  --track: #18181b;
+  --pill: #3a3a3f;
+  --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --switch-off: #39393d;
+  --sheen: rgba(255, 255, 255, 0.035);
+  --skel-a: #0f0f12;
+  --skel-b: #17171b;
+  --scroll: #2a2a2e;
+  --scrim: rgba(0, 0, 0, 0.62);
   --tone: var(--color-fg-3);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -53,6 +96,74 @@
   --dock-h: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+}
+
+/* Light: the dark theme inverted. Bands darken so they read on white. */
+[data-theme="light"] {
+  color-scheme: light;
+  --ink: 0 0 0;
+  --paper: 255 255 255;
+  --bg: #ffffff;
+  --surface: #f4f4f5;
+  --raised: #e9e9ec;
+  --raised-2: #dedee3;
+  --sheet: #f7f7f8;
+  --pop: #ffffff;
+  --line: rgba(0, 0, 0, 0.085);
+  --line-2: rgba(0, 0, 0, 0.16);
+  --fg: #0b0b0d;
+  --fg-2: #47474d;
+  --fg-3: #5e5e65;
+  --fg-strong: #000000;
+  --safe: #0c6a35;
+  --cond: #8a4e00;
+  --med: #1a5ac4;
+  --det: #b0241c;
+  --accent: #1658c6;
+  --dock: #ffffff;
+  --dock-ring: rgba(0, 0, 0, 0.1);
+  --dock-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+  --pop-shadow: 0 18px 48px rgba(0, 0, 0, 0.16);
+  --field: #ffffff;
+  --field-focus: #ffffff;
+  --track: #e9e9ec;
+  --pill: #ffffff;
+  --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --switch-off: #d5d5da;
+  --sheen: rgba(255, 255, 255, 0.6);
+  --skel-a: #ececef;
+  --skel-b: #f6f6f8;
+  --scroll: #c9c9ce;
+  --scrim: rgba(0, 0, 0, 0.32);
+}
+
+/* OLED: every surface true black, white text, structure from hairlines alone. */
+[data-theme="oled"] {
+  --bg: #000000;
+  --surface: #000000;
+  --raised: #000000;
+  --raised-2: #121214;
+  --sheet: #000000;
+  --pop: #000000;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-2: rgba(255, 255, 255, 0.22);
+  --fg: #ffffff;
+  --fg-2: #d1d1d6;
+  --fg-3: #ababb2;
+  --dock: #000000;
+  --dock-ring: rgba(255, 255, 255, 0.18);
+  --dock-shadow: none;
+  --pop-shadow: none;
+  --field: #000000;
+  --field-focus: #000000;
+  --track: #000000;
+  --pill: #2a2a2e;
+  --switch-off: #2c2c30;
+  --sheen: transparent;
+  --skel-a: #0a0a0b;
+  --skel-b: #151517;
+  --scroll: #2a2a2e;
+  --scrim: rgba(0, 0, 0, 0.78);
 }
 
 [data-tone="safe"] {
@@ -75,7 +186,7 @@
 }
 
 html {
-  background: #000;
+  background: var(--bg);
   /* Taps fire at once: no double-tap-to-zoom wait on phones (pinch zoom still works). */
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
@@ -88,7 +199,7 @@ html {
 }
 
 body {
-  background: #000;
+  background: var(--bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -100,8 +211,8 @@ body {
 }
 
 ::selection {
-  background: rgba(90, 167, 255, 0.35);
-  color: #fff;
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+  color: var(--fg-strong);
 }
 :focus-visible {
   outline: 2px solid var(--color-accent);
@@ -114,7 +225,7 @@ textarea {
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2a2a2e transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 a {
   text-underline-offset: 3px;
@@ -217,7 +328,7 @@ button:disabled {
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 38%);
+  background: linear-gradient(180deg, var(--sheen), transparent 38%);
 }
 /* The band as light behind the content. */
 .glow::before {
@@ -249,7 +360,7 @@ button:disabled {
 /* Sticky bars are solid black, never translucent: no backdrop-filter anywhere in Attenly,
    because blurring what scrolls beneath a fixed bar costs a full repaint per frame on phones. */
 .material {
-  background: #000;
+  background: var(--bg);
 }
 
 /* ------------------------------------------------------------------ */
@@ -284,8 +395,31 @@ button:disabled {
 }
 @media (hover: hover) and (pointer: fine) {
   .side-link:hover {
-    background: rgba(255, 255, 255, 0.045);
+    background: rgb(var(--ink) / 0.045);
     color: var(--color-fg);
+  }
+}
+/*
+ * A short laptop screen keeps every section in the sidebar without scrolling: the 16
+ * links share what the logo, the two dividers and the sync and account rows leave.
+ */
+.side-link {
+  min-height: clamp(26px, calc((100dvh - 304px) / 16), 38px);
+}
+@media (max-height: 760px) {
+  .side-link {
+    min-height: clamp(26px, calc((100dvh - 252px) / 16), 34px);
+    font-size: 13.5px;
+  }
+  .side-sep {
+    margin-top: 6px;
+    margin-bottom: 6px;
+  }
+  .side-logo {
+    margin-bottom: 14px;
+  }
+  .side-foot {
+    padding-top: 10px;
   }
 }
 .side-link[aria-current="page"] {
@@ -303,8 +437,8 @@ button:disabled {
   width: min(calc(100% - 20px), 460px);
   height: var(--dock-h);
   border-radius: 32px;
-  background: #161618;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 48px rgba(0, 0, 0, 0.7);
+  background: var(--dock);
+  box-shadow: inset 0 0 0 1px var(--dock-ring), var(--dock-shadow);
 }
 .dock-pill {
   position: absolute;
@@ -313,7 +447,7 @@ button:disabled {
   height: calc(var(--dock-h) - 12px);
   width: 0;
   border-radius: 26px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ink) / 0.1);
   transition: transform 380ms var(--ease-spring), width 380ms var(--ease-spring);
   pointer-events: none;
 }
@@ -322,7 +456,7 @@ button:disabled {
   inset: auto 0 0 0;
   height: calc(110px + var(--safe-b));
   pointer-events: none;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85) 70%);
+  background: linear-gradient(to bottom, rgb(var(--paper) / 0), rgb(var(--paper) / 0.85) 70%);
 }
 .page-bottom {
   padding-bottom: calc(var(--dock-h) + var(--safe-b) + 44px);
@@ -366,7 +500,7 @@ button:disabled {
 .btn-primary,
 .btn-mark {
   background: var(--color-fg);
-  color: #000;
+  color: var(--bg);
 }
 .btn-secondary,
 .btn-line {
@@ -392,14 +526,14 @@ button:disabled {
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled),
   .btn-mark:hover:not(:disabled) {
-    background: #fff;
+    background: var(--fg-strong);
   }
   .btn-secondary:hover:not(:disabled),
   .btn-line:hover:not(:disabled) {
     background: var(--color-raised-2);
   }
   .btn-ghost:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgb(var(--ink) / 0.05);
     color: var(--color-fg);
   }
   .btn-danger:hover:not(:disabled) {
@@ -441,11 +575,11 @@ button:disabled {
   color: var(--color-fg-2);
   font-weight: 560;
   text-decoration: underline;
-  text-decoration-color: rgba(255, 255, 255, 0.22);
+  text-decoration-color: rgb(var(--ink) / 0.22);
 }
 .link:hover {
   color: var(--color-fg);
-  text-decoration-color: rgba(255, 255, 255, 0.5);
+  text-decoration-color: rgb(var(--ink) / 0.5);
 }
 
 .field {
@@ -453,7 +587,7 @@ button:disabled {
   min-height: 48px;
   padding: 0 14px;
   border-radius: 13px;
-  background: #111113;
+  background: var(--field);
   color: var(--color-fg);
   font-size: 16px; /* no iOS zoom on focus */
   box-shadow: inset 0 0 0 1px var(--color-line-2);
@@ -470,7 +604,7 @@ select optgroup {
 }
 .field:focus {
   outline: none;
-  background: #141417;
+  background: var(--field-focus);
   box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 .field[aria-invalid="true"] {
@@ -515,7 +649,7 @@ select optgroup {
   height: 31px;
   flex: none;
   border-radius: 999px;
-  background: #39393d;
+  background: var(--switch-off);
   transition: background-color 220ms ease;
 }
 .switch[aria-checked="true"] {
@@ -559,7 +693,7 @@ select optgroup {
   gap: 2px;
   padding: 3px;
   border-radius: 13px;
-  background: #18181b;
+  background: var(--track);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .t-tab {
@@ -589,8 +723,8 @@ select optgroup {
   height: 34px;
   width: 0;
   border-radius: 10px;
-  background: #3a3a3f;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--pill);
+  box-shadow: var(--pill-shadow);
   transition: transform 260ms var(--ease-smooth), width 260ms var(--ease-smooth);
   pointer-events: none;
   z-index: 0;
@@ -615,14 +749,14 @@ select optgroup {
   height: var(--b);
   border-radius: 50%;
   flex: none;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.26);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / 0.26);
 }
 .bub[data-s="on"] {
   background: var(--color-fg);
   box-shadow: none;
 }
 .bub[data-s="pre"] {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14);
   opacity: 0.55;
 }
 .bub[data-s="spare"] {
@@ -730,7 +864,7 @@ select optgroup {
   }
 }
 .scrim {
-  background: rgba(0, 0, 0, 0.62);
+  background: var(--scrim);
   opacity: 0;
   transition: opacity 180ms ease;
 }
@@ -742,7 +876,7 @@ select optgroup {
   width: 38px;
   height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgb(var(--ink) / 0.22);
 }
 
 /* ------------------------------------------------------------------ */
@@ -759,7 +893,7 @@ select optgroup {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(90deg, transparent 0%, transparent 40%, #fff 50%, transparent 60%, transparent 100%);
+  background-image: linear-gradient(90deg, transparent 0%, transparent 40%, var(--fg-strong) 50%, transparent 60%, transparent 100%);
   background-size: 250% 100%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
@@ -886,7 +1020,7 @@ select optgroup {
 }
 
 .skel {
-  background: linear-gradient(90deg, #0f0f12 0%, #17171b 50%, #0f0f12 100%);
+  background: linear-gradient(90deg, var(--skel-a) 0%, var(--skel-b) 50%, var(--skel-a) 100%);
   background-size: 200% 100%;
   animation: skel 1.4s ease-in-out infinite;
   border-radius: 10px;
@@ -904,7 +1038,7 @@ select optgroup {
 .hatch {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.07) 0 2px,
+    rgb(var(--ink) / 0.08) 0 2px,
     transparent 2px 7px
   );
 }
@@ -1019,4 +1153,51 @@ select optgroup {
   .tt-row {
     transition: none !important;
   }
+}
+
+/* Course hues on a light page: pale tints with dark ink, the same hue per course. */
+[data-theme="light"] .hue-block {
+  background: radial-gradient(130% 90% at 0% 0%, oklch(0.93 0.06 var(--h) / 0.9), transparent 60%),
+    linear-gradient(160deg, oklch(0.9 0.07 var(--h)), oklch(0.94 0.04 var(--h)) 78%);
+  box-shadow: inset 0 0 0 1px oklch(0.6 0.1 var(--h) / 0.28);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="light"] .hue-block:hover {
+    box-shadow: inset 0 0 0 1px oklch(0.5 0.12 var(--h) / 0.5);
+  }
+}
+[data-theme="light"] .hue-ink {
+  color: oklch(0.3 0.08 var(--h));
+}
+[data-theme="light"] .hue-meta {
+  color: oklch(0.4 0.07 var(--h));
+}
+[data-theme="light"] .hue-dot,
+[data-theme="light"] .hue-cell {
+  background: oklch(0.62 0.13 var(--h));
+}
+[data-theme="light"] [data-focus] .hue-block[data-on] {
+  box-shadow: inset 0 0 0 1.5px oklch(0.5 0.13 var(--h) / 0.8), 0 0 24px oklch(0.7 0.12 var(--h) / 0.35);
+}
+/* OLED: the course blocks keep their hue as an outline on black. */
+[data-theme="oled"] .hue-block {
+  background: oklch(0.2 0.05 var(--h) / 0.55);
+}
+
+/* A room change on the timetable, Up next and Plan the day. */
+.moved {
+  color: var(--accent);
+  font-weight: 650;
+}
+.hue-block .moved {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+/* The theme switch repaints at once instead of animating every surface's colour. */
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
 }

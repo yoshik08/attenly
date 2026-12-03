@@ -43,6 +43,7 @@ export function DayStrip({
   now,
   label,
   className,
+  off,
 }: {
   days: string[];
   value: string;
@@ -50,6 +51,8 @@ export function DayStrip({
   now: Date;
   label: string;
   className?: string;
+  /** A saved holiday on that date: the day is hatched. */
+  off?: (date: Date) => boolean;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const ordered = rollingDays(days, now);
@@ -69,22 +72,24 @@ export function DayStrip({
           const selected = d === value;
           const date = nextDateOf(d, now);
           const isToday = d === today;
+          const holiday = off?.(date) ?? false;
           return (
             <button
               key={d}
               type="button"
               role="tab"
               aria-selected={selected}
-              title={`${FULL_DAY[d]} ${date.getDate()}${isToday ? ' (today)' : ''}`}
+              title={`${FULL_DAY[d]} ${date.getDate()}${isToday ? ' (today)' : ''}${holiday ? ', holiday' : ''}`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(d)}
               className={cn(
                 'press flex h-[70px] min-w-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-[18px] sm:max-w-[84px]',
-                selected ? 'bg-fg text-black' : 'bg-surface text-fg hair hover:bg-raised',
+                selected ? 'bg-fg text-black' : holiday ? 'hatch text-fg-2 hair hover:bg-raised' : 'bg-surface text-fg hair hover:bg-raised',
               )}
             >
               <span className={cn('text-[11.5px] font-semibold', selected ? 'text-black/60' : 'text-fg-2')}>{d}</span>
               <span className="figure text-[20px]">{date.getDate()}</span>
+              {holiday && <span className="sr-only">, holiday</span>}
               <span
                 aria-hidden
                 className={cn('h-[4px] w-[4px] rounded-full', isToday ? (selected ? 'bg-black' : 'bg-accent') : 'bg-transparent')}

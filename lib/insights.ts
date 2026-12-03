@@ -288,13 +288,30 @@ export interface NextClass {
   day: string;
   /** 0 = today, 1 = tomorrow, … */
   inDays: number;
+  /** The room shown is a temporary room change, not the timetable's. */
+  moved?: boolean;
 }
 
-/** The next scheduled class of a course, from `now`. Today's classes count only if their start time (ERP or bell schedule) is known and ahead. */
-export function nextClassOf(code: string, timetable: TimetableDay[], now = new Date()): NextClass | null {
+/** A day with no classes whatever the timetable says (a saved holiday). */
+export type DayOff = (date: Date) => boolean;
+
+/** How far ahead the next class is looked for when holidays are in the way: past a long break. */
+const MAX_LOOKAHEAD = 140;
+
+/**
+ * The next scheduled class of a course, from `now`. Today's classes count only if their
+ * start time (ERP or bell schedule) is known and ahead. Days `off` says are holidays are
+ * skipped.
+ */
+export function nextClassOf(code: string, timetable: TimetableDay[], now = new Date(), off?: DayOff): NextClass | null {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   // Through the same weekday next week: a course that meets once a week, today, is next seen then.
-  for (let offset = 0; offset <= 7; offset++) {
+  // A holiday on its day pushes it a week further (a semester break, several), so with holidays
+  // the search runs on until the course is found; a course on no day of the timetable never is.
+  if (!timetable.some((d) => d.periods.some((p) => p.subjectCode === code))) return null;
+  const horizon = off ? MAX_LOOKAHEAD : 7;
+  for (let offset = 0; offset <= horizon; offset++) {
+    if (off?.(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))) continue;
     const day = WEEK[(now.getDay() + offset) % 7];
     const periods = sortPeriods(timetable.find((d) => d.day === day)?.periods ?? []).filter((p) => p.subjectCode === code);
     for (const p of periods) {
@@ -310,7 +327,16 @@ export function nextClassOf(code: string, timetable: TimetableDay[], now = new D
 
 /** Reads after "Next class": "today at 2:30 pm", "tomorrow at 9:50 am", "on Fri, period 3". */
 export function whenLabel(n: NextClass): string {
-  const day = n.inDays === 0 ? 'today' : n.inDays === 1 ? 'tomorrow' : n.inDays >= 7 ? `on ${n.day} next week` : `on ${n.day}`;
+  const day =
+    n.inDays === 0
+      ? 'today'
+      : n.inDays === 1
+        ? 'tomorrow'
+        : n.inDays > 7
+          ? `on ${n.day}, in ${n.inDays} days`
+          : n.inDays === 7
+            ? `on ${n.day} next week`
+            : `on ${n.day}`;
   const start = startOf(n.period);
   return start ? `${day} at ${clockOf(start)}` : `${day}, ${n.period.period.replace(/^P/, 'period ')}`;
 }
@@ -337,10 +363,14 @@ export interface Agenda {
 /** A period with no ERP time and no bell-schedule slot counts as still ahead today until this time. */
 export const UNTIMED_DAY_ENDS = 17 * 60;
 
-export function agendaOf(timetable: TimetableDay[], now = new Date()): Agenda | null {
+export function agendaOf(timetable: TimetableDay[], now = new Date(), off?: DayOff): Agenda | null {
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  // Through the same weekday next week, for a timetable whose only day of classes is today.
-  for (let offset = 0; offset <= 7; offset++) {
+  // Through the same weekday next week, for a timetable whose only day of classes is today;
+  // past any holidays in the way.
+  if (!timetable.some((d) => d.periods.length > 0)) return null;
+  const horizon = off ? MAX_LOOKAHEAD : 7;
+  for (let offset = 0; offset <= horizon; offset++) {
+    if (off?.(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))) continue;
     const day = WEEK[(now.getDay() + offset) % 7];
     let periods = sortPeriods(timetable.find((d) => d.day === day)?.periods ?? []);
     if (offset === 0) {

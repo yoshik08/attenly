@@ -1,18 +1,18 @@
 import type { WithId } from 'mongodb';
 import { getDb } from './mongo';
-import { unsealSession } from '../erp/client';
+import { canSealPasswords, isCurrentSeal, openPassword, sealPassword } from './password-seal';
+import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '../prefs';
 
 /**
  * Attenly user, keyed by Google account id.
  *
- * ERP credentials are stored as-is (plaintext) — the owner's explicit call
- * ("i want normies"): a key rotation must never lock anyone out of their own
- * sync again. The primary account is mirrored at the top level as
- * erpUid / erpPass; every linked account (primary included) lives in
- * `accounts` with its own erpPass.
+ * ERP passwords are encrypted before they reach the database (lib/db/password-seal.ts):
+ * each account keeps its sealed password in `creds`, and only this server can open it.
+ * The primary account is mirrored at the top level as erpUid / creds; every linked
+ * account (primary included) lives in `accounts`.
  *
- * `creds` (top level or per account) is the AES-sealed password written by the
- * Oct 2026 build. It is only ever read to convert it to erpPass.
+ * `erpPass` is the plain-text password earlier builds stored. It is only ever read to
+ * seal it: every write of the accounts list replaces it with `creds`.
  */
 export interface SyncErrorInfo {
   code: string;
@@ -45,6 +45,10 @@ export interface UserDoc {
   accounts?: ErpAccount[];
   /** Last day attendance is taken, YYYY-MM-DD. Per user, shown on Forecast. */
   lastInstructionDay?: string | null;
+  /** Days without classes (Holidays tab). Forecast, Up next, Plan the day and History skip them. */
+  holidays?: Holiday[];
+  /** Courses moved to another room for a while (Settings → Room changes). */
+  roomChanges?: RoomChange[];
   createdAt?: Date;
   updatedAt: Date;
 }
@@ -77,17 +81,23 @@ export function findAccount(user: UserDoc, universityId?: string | null): ErpAcc
 }
 
 /**
- * The password to log in with: the stored plaintext, or the legacy sealed copy
- * when this server can still open it (`migrated` tells the caller to persist it
- * as plaintext). Null when neither is usable.
+ * The password to log in with: the sealed copy opened, or the plain text an earlier build
+ * stored (`migrated`: the next write seals it). Null when neither is usable.
  */
 export function resolvePassword(account: ErpAccount): { password: string; migrated: boolean } | null {
-  if (account.erpPass) return { password: account.erpPass, migrated: false };
   if (account.creds) {
-    const opened = unsealSession<{ pw?: string }>(account.creds);
-    if (opened?.pw) return { password: opened.pw, migrated: true };
+    const opened = openPassword(account.universityId, account.creds);
+    if (opened) return { password: opened, migrated: !isCurrentSeal(account.creds) };
   }
+  if (account.erpPass) return { password: account.erpPass, migrated: true };
   return null;
+}
+
+/** The account's password as it is written to the database: sealed whenever a key is configured. */
+function storedPassword(universityId: string, password: string): Pick<ErpAccount, 'creds' | 'erpPass'> {
+  if (canSealPasswords()) return { creds: sealPassword(universityId, password) };
+  console.warn('[users] SESSION_SECRET is not set: keeping the ERP password unencrypted on this dev server.');
+  return { erpPass: password };
 }
 
 /** Public view of an account; never includes a password. */
@@ -113,9 +123,23 @@ export function viewAccounts(user: UserDoc): AccountView[] {
   }));
 }
 
+/**
+ * An account as it is written: a plain-text password (an earlier build's) or a legacy
+ * seal is replaced by a current seal, so no write ever leaves a readable password behind.
+ */
 function cleanAccount(a: ErpAccount): ErpAccount {
   const out: ErpAccount = { ...a };
-  if (out.erpPass) delete out.creds;
+  if (!canSealPasswords()) {
+    if (out.erpPass) delete out.creds;
+    return out;
+  }
+  if (out.creds && isCurrentSeal(out.creds) && openPassword(out.universityId, out.creds)) {
+    delete out.erpPass;
+    return out;
+  }
+  const plain = (out.creds ? openPassword(out.universityId, out.creds) : null) ?? out.erpPass ?? null;
+  delete out.erpPass;
+  if (plain) out.creds = sealPassword(out.universityId, plain);
   return out;
 }
 
@@ -125,13 +149,15 @@ function mirror(accounts: ErpAccount[]): { set: Partial<UserDoc>; unset: Record<
   if (!p) return { set: {}, unset: { erpUid: '', erpPass: '', universityId: '', creds: '' } };
   const set: Partial<UserDoc> = { erpUid: p.universityId, universityId: p.universityId };
   const unset: Record<string, ''> = {};
-  if (p.erpPass) {
+  if (p.creds) {
+    set.creds = p.creds;
+    unset.erpPass = '';
+  } else if (p.erpPass) {
     set.erpPass = p.erpPass;
     unset.creds = '';
   } else {
     unset.erpPass = '';
-    if (p.creds) set.creds = p.creds;
-    else unset.creds = '';
+    unset.creds = '';
   }
   return { set, unset };
 }
@@ -196,7 +222,7 @@ export async function linkAccount(input: {
       const prev = i >= 0 ? accounts[i] : null;
       const account: ErpAccount = {
         universityId: input.universityId,
-        erpPass: input.password,
+        ...storedPassword(input.universityId, input.password),
         label: input.label?.trim() || prev?.label,
         addedAt: prev?.addedAt ?? now,
         needsPassword: false,
@@ -259,9 +285,7 @@ export async function setAccountTerm(
 export async function recordSync(
   googleId: string,
   universityId: string,
-  outcome:
-    | { ok: true; plainPassword?: string }
-    | { ok: false; code: string; message: string; needsPassword?: boolean },
+  outcome: { ok: true } | { ok: false; code: string; message: string; needsPassword?: boolean },
 ): Promise<void> {
   await mutateAccounts(googleId, (accounts) => {
     const i = accounts.findIndex((a) => a.universityId === universityId);
@@ -271,7 +295,6 @@ export async function recordSync(
       a.lastSyncAt = new Date();
       a.lastError = null;
       a.needsPassword = false;
-      if (outcome.plainPassword) a.erpPass = outcome.plainPassword;
     } else {
       a.lastError = { code: outcome.code, message: outcome.message, at: new Date() };
       if (outcome.needsPassword) a.needsPassword = true;
@@ -281,16 +304,87 @@ export async function recordSync(
   });
 }
 
-/** Every user with at least one linked account (for the backend sync). */
 /** The last day attendance is taken (YYYY-MM-DD), or null to forecast to month end. */
 export async function setLastInstructionDay(googleId: string, day: string | null): Promise<boolean> {
-  const res = await (await usersCol()).updateOne(
-    { googleId },
-    { $set: { lastInstructionDay: day, updatedAt: new Date() } },
-  );
+  return setPrefs(googleId, { lastInstructionDay: day });
+}
+
+/** The per-user preferences (lib/prefs.ts) as the app reads them. */
+export interface UserPrefs {
+  lastInstructionDay: string | null;
+  holidays: Holiday[];
+  roomChanges: RoomChange[];
+}
+
+export function prefsOf(user: UserDoc | null): UserPrefs {
+  return {
+    lastInstructionDay: user?.lastInstructionDay ?? null,
+    holidays: cleanHolidays(user?.holidays),
+    roomChanges: cleanRoomChanges(user?.roomChanges),
+  };
+}
+
+/**
+ * Saves any of the per-user preferences. Lists are cleaned again here, whatever the
+ * caller already did. False when the user has no document yet.
+ */
+export async function setPrefs(googleId: string, patch: Partial<UserPrefs>): Promise<boolean> {
+  const $set: Partial<UserDoc> = { updatedAt: new Date() };
+  if ('lastInstructionDay' in patch) $set.lastInstructionDay = patch.lastInstructionDay ?? null;
+  if (patch.holidays) $set.holidays = cleanHolidays(patch.holidays);
+  if (patch.roomChanges) $set.roomChanges = cleanRoomChanges(patch.roomChanges);
+  const res = await (await usersCol()).updateOne({ googleId }, { $set });
   return res.matchedCount > 0;
 }
 
+/**
+ * What the build before password encryption said when it met a saved password it could not
+ * read. While the two deployments switch over, that build can meet a password the new one
+ * sealed and pause the account with this message. Such a pause is lifted wherever the
+ * password opens with this server's key: nothing was wrong with it.
+ */
+export const OLD_BUILD_UNREADABLE = 'Your ERP password was saved by an older version of Attenly and can’t be read here. Enter it once.';
+
+function pausedByOldBuild(a: ErpAccount): boolean {
+  return (
+    Boolean(a.needsPassword) &&
+    a.lastError?.code === 'needs_password' &&
+    a.lastError.message === OLD_BUILD_UNREADABLE &&
+    Boolean(a.creds && openPassword(a.universityId, a.creds))
+  );
+}
+
+/** Lifts those pauses on one user's accounts; true when any was lifted. */
+export async function liftOldBuildPauses(user: UserDoc): Promise<boolean> {
+  if (!accountsOf(user).some(pausedByOldBuild)) return false;
+  let lifted = false;
+  await mutateAccounts(user.googleId, (accounts) => {
+    if (!accounts.some(pausedByOldBuild)) return null;
+    lifted = true;
+    return accounts.map((a) => (pausedByOldBuild(a) ? { ...a, needsPassword: false, lastError: null } : a));
+  });
+  return lifted;
+}
+
+/**
+ * Seals every password an earlier build left in plain text, including accounts no sync
+ * touches (paused ones). Cheap once done: the query then matches nothing. Returns how
+ * many users were changed.
+ */
+export async function sealPlaintextPasswords(): Promise<number> {
+  if (!canSealPasswords()) return 0;
+  const col = await usersCol();
+  const users = await col
+    .find({ $or: [{ erpPass: { $exists: true } }, { 'accounts.erpPass': { $exists: true } }] }, { projection: { googleId: 1 } })
+    .toArray();
+  for (const u of users) await mutateAccounts(u.googleId, (accounts) => accounts);
+  // And lifts the pauses the previous build left while both were live (see OLD_BUILD_UNREADABLE).
+  const paused = await col.find({ 'accounts.lastError.message': OLD_BUILD_UNREADABLE }).toArray();
+  for (const u of paused) await liftOldBuildPauses(u);
+  return users.length;
+}
+
+/** Every user with at least one linked account (for the backend sync). */
 export async function usersWithAccounts(): Promise<WithId<UserDoc>[]> {
   return (await usersCol())
     .find({ $or: [{ 'accounts.0': { $exists: true } }, { erpUid: { $exists: true } }, { universityId: { $exists: true } }] })

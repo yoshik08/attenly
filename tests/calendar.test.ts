@@ -141,3 +141,29 @@ test('faculty: the synced term first, else the newest term with the course, name
   assert.equal(courseFaculty(map, '24CS2201'), 'Ravi Kumar, Sita Lakshmi, Anil Varma');
   assert.deepEqual(facultyOf(null), {});
 });
+
+test('ics: saved holidays are left out of each series; a room change overrides that one class', () => {
+  const { ics, events } = timetableIcs({
+    timetable: TIMETABLE,
+    titles: {},
+    from: '2026-11-30',
+    until: '2026-12-31',
+    name: 'KL timetable (Attenly)',
+    seed: 'g|2520030574',
+    now: new Date('2026-11-30T06:00:00Z'),
+    holidays: [{ id: 'h', from: '2026-12-07', to: '2026-12-09', name: 'Break' }],
+    roomChanges: [{ id: 'r', code: '24CS2202', type: null, room: 'C-999', from: '2026-12-16', to: '2026-12-16' }],
+  });
+  assert.equal(events, 3, 'overrides are not counted as classes');
+  const unfolded = ics.replace(/\r\n /g, '');
+  // Mon 7 Dec and Wed 9 Dec are holidays.
+  assert.match(unfolded, /EXDATE;TZID=Asia\/Kolkata:20261207T081000\r\n/);
+  assert.match(unfolded, /EXDATE;TZID=Asia\/Kolkata:20261207T100000\r\n/);
+  assert.match(unfolded, /EXDATE;TZID=Asia\/Kolkata:20261209T090000\r\n/);
+  // Wed 16 Dec meets in C-999, under the series' own UID.
+  const override = unfolded.match(/BEGIN:VEVENT\r\nUID:([^\r]+)\r\nDTSTAMP:[^\r]+\r\nRECURRENCE-ID;TZID=Asia\/Kolkata:20261216T090000\r\n[\s\S]*?END:VEVENT/);
+  assert.ok(override, 'an override for 16 Dec');
+  assert.match(override[0], /LOCATION:Room C-999/);
+  assert.equal(unfolded.split(`UID:${override[1]}`).length - 1, 2, 'the series and its one override share the UID');
+  for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75, `folded: ${line}`);
+});

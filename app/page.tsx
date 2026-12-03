@@ -14,6 +14,7 @@ import { LinkForm } from '@/components/link-form';
 import { BootScreen, LoadError } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
 import { deltaOf, nextClassOf, summarize, type CourseSummary } from '@/lib/insights';
+import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
 import { ago, useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
 
@@ -34,7 +35,7 @@ export default function AttendancePage() {
 }
 
 function Attendance() {
-  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked } = useStore();
+  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges } = useStore();
   const now = useNow(60_000);
   const [intro] = useState(() => claimIntro());
   const [repairing, setRepairing] = useState(false);
@@ -46,6 +47,9 @@ function Attendance() {
   const ownTargets = summaries.filter((s) => s.target !== settings.target || settings.courseTargets[s.code] != null).length;
   const onSeen = useCallback((code: string) => markSeen(code), [markSeen]);
   const faculty = useFaculty();
+  /** Saved holidays: Up next and each course's next class skip them. */
+  const off = useCallback((d: Date) => holidayOn(holidays, dayOf(d)) != null, [holidays]);
+  const todayHoliday = holidayOn(holidays, dayOf(new Date(now)));
 
   // Arriving from the timetable or Up next: bring the course into view and mark it.
   useEffect(() => {
@@ -120,7 +124,17 @@ function Attendance() {
       )}
 
       {summaries.length > 0 && (
-        <UpNext timetable={snapshot.timetable} subjects={subjects} summaries={byCode} settings={settings} now={now} faculty={faculty} />
+        <UpNext
+          timetable={snapshot.timetable}
+          subjects={subjects}
+          summaries={byCode}
+          settings={settings}
+          now={now}
+          faculty={faculty}
+          off={off}
+          todayHoliday={todayHoliday}
+          roomChanges={roomChanges}
+        />
       )}
 
       <section aria-label="Courses" className="mt-10 lg:mt-12">
@@ -153,20 +167,25 @@ function Attendance() {
               </p>
             </div>
             <div className="grid items-start gap-3 md:grid-cols-2 lg:gap-4">
-              {subjects.map((s, i) => (
+              {subjects.map((s, i) => {
+                const next = nextClassOf(s.code, snapshot.timetable, new Date(now), off);
+                const nextDate = next ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate() + next.inDays) : null;
+                const nextRoom = next && nextDate ? roomOn(roomChanges, dayOf(nextDate), s.code, next.period.type, next.period.room) : null;
+                return (
                 <CourseRow
                   key={s.code}
                   subject={s}
                   summary={summaries[i]}
                   settings={settings}
                   delta={deltaOf(s, seen)}
-                  next={nextClassOf(s.code, snapshot.timetable, new Date(now))}
+                  next={next && nextRoom ? { ...next, period: { ...next.period, room: nextRoom.room }, moved: nextRoom.moved } : next}
                   onSeen={onSeen}
                   countUp={intro}
                   index={i}
                   faculty={faculty[s.code]}
                 />
-              ))}
+                );
+              })}
             </div>
             <Footnote>
               Figures follow the ERP’s weighted formula (lecture and tutorial 100, practical 50, skilling 25), rounded up. Each

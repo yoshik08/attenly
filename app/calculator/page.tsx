@@ -299,20 +299,21 @@ function Components({
   const [vals, setVals] = useState<Record<ComponentKey, string>>({ L: '', T: '', P: '', S: '' });
   const { weights, target } = settings;
 
-  const { result, err } = (() => {
+  const { result, err, bad } = ((): { result: { exact: number; shown: number } | null; err: string | null; bad: ComponentKey | null } => {
     let num = 0;
     let den = 0;
     for (const k of COMPONENT_ORDER) {
       const raw = vals[k].trim();
       if (!raw) continue; // not part of this course
-      if (!/^\d{1,3}(\.\d{1,2})?$/.test(raw)) return { result: null, err: `${COMPONENT_LABELS[k]} needs a percentage like 82 or 82.5.` };
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(raw)) return { result: null, err: `${COMPONENT_LABELS[k]} needs a percentage like 82 or 82.5.`, bad: k };
       const v = Number(raw);
-      if (v > 100) return { result: null, err: `${COMPONENT_LABELS[k]} can’t be above 100%.` };
+      if (v > 100) return { result: null, err: `${COMPONENT_LABELS[k]} can’t be above 100%.`, bad: k };
+      // A weight of 0 in Settings leaves the component out, whatever is typed.
       num += v * weights[k];
       den += 100 * weights[k];
     }
-    if (den === 0) return { result: null, err: null };
-    return { result: { exact: Math.round((num / den) * 10000) / 100, shown: ceilPct(num, den) }, err: null };
+    if (den === 0) return { result: null, err: null, bad: null };
+    return { result: { exact: Math.round((num / den) * 10000) / 100, shown: ceilPct(num, den) }, err: null, bad: null };
   })();
   const status = statusOf(result?.shown ?? null);
 
@@ -332,6 +333,7 @@ function Components({
               value={vals[k]}
               decimal
               suffix="%"
+              invalid={bad === k}
               onChange={(v) => setVals((x) => ({ ...x, [k]: v }))}
             />
           ))}

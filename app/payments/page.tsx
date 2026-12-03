@@ -181,32 +181,32 @@ function Payments() {
                 {/* The receipt as paper: dark UI around it, ink on white inside, and that is also what prints. */}
                 <div className="print-sheet relative mb-2 mt-12 rounded-t-[16px] lg:mt-10 bg-[#fbfbf9] px-5 pb-7 pt-5 text-[#111] shadow-[0_18px_50px_rgba(0,0,0,0.5)] sm:px-6">
                   <div className="flex items-baseline justify-between gap-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/50">Online payment receipt</p>
-                    <p className="mono shrink-0 text-[12px] text-black/60">{state.receipt.date}</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#000]/50">Online payment receipt</p>
+                    <p className="mono shrink-0 text-[12px] text-[#000]/60">{state.receipt.date}</p>
                   </div>
                   <p className="mt-2 text-[18px] font-bold leading-tight">{state.receipt.candidate}</p>
-                  <p className="mono mt-1 text-[12px] text-black/60">
+                  <p className="mono mt-1 text-[12px] text-[#000]/60">
                     {state.receipt.universityId} · {state.receipt.program}
                   </p>
                   <p className="mono mt-3 break-all text-[12.5px] font-semibold">{state.receipt.receiptNo}</p>
-                  <div className="my-4 border-t border-dashed border-black/25" />
+                  <div className="my-4 border-t border-dashed border-[#000]/25" />
                   <table className="w-full text-[13px]">
                     <thead>
-                      <tr className="text-left text-[11px] text-black/50">
+                      <tr className="text-left text-[11px] text-[#000]/50">
                         <th className="pb-2 font-semibold">Account head</th>
                         <th className="pb-2 text-right font-semibold">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
                       {state.receipt.lines.map((l, i) => (
-                        <tr key={`${l.head}-${i}`} className="border-t border-black/10">
+                        <tr key={`${l.head}-${i}`} className="border-t border-[#000]/10">
                           <td className="py-2 pr-3">{l.head}</td>
                           <td className="mono py-2 text-right">{money(l.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr className="border-t-2 border-black/80">
+                      <tr className="border-t-2 border-[#000]/80">
                         <td className="pt-3 text-[13px] font-bold">Total</td>
                         <td className="pt-3 text-right">
                           <span className="figure text-[24px]">{money(state.receipt.total)}</span>
@@ -214,8 +214,8 @@ function Payments() {
                       </tr>
                     </tfoot>
                   </table>
-                  {state.receipt.inWords && <p className="mt-3 text-[12px] font-medium text-black/70">{state.receipt.inWords}</p>}
-                  <p className="mt-4 text-[11px] leading-relaxed text-black/50 pretty">
+                  {state.receipt.inWords && <p className="mt-3 text-[12px] font-medium text-[#000]/70">{state.receipt.inWords}</p>}
+                  <p className="mt-4 text-[11px] leading-relaxed text-[#000]/50 pretty">
                     This is a computer-generated receipt. No signature is required.
                     {state.receipt.generatedAt ? ` Generated on ${state.receipt.generatedAt}.` : ''}
                   </p>
@@ -223,7 +223,7 @@ function Payments() {
                   <span
                     aria-hidden
                     className="absolute inset-x-0 -bottom-[6px] h-3"
-                    style={{ background: 'radial-gradient(circle, #121214 5px, transparent 5.5px) 0 0 / 14px 12px repeat-x' }}
+                    style={{ background: 'radial-gradient(circle, var(--color-sheet) 5px, transparent 5.5px) 0 0 / 14px 12px repeat-x' }}
                   />
                 </div>
                 <button type="button" className="btn btn-primary press mt-5 w-full sm:w-auto" onClick={() => window.print()}>

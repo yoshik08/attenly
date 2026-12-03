@@ -12,6 +12,7 @@ import { clockOf, courseTitle, endOf, minutesOf, sortPeriods, startOf, WEEK } fr
 import type { ClassRecord } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
+import { holidayOn } from '@/lib/prefs';
 
 type DayTone = 'all' | 'some' | 'none' | 'empty';
 type RowState = 'present' | 'absent' | 'not-taken';
@@ -49,7 +50,7 @@ export default function HistoryPage() {
 }
 
 function History() {
-  const { snapshot } = useStore();
+  const { snapshot, holidays } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const classes = useMemo(() => snapshot?.classes ?? [], [snapshot]);
@@ -106,7 +107,8 @@ function History() {
     }
     // A period the timetable had that the register never recorded did not happen. Today,
     // only periods that are over count: the rest of the day hasn't happened yet.
-    const inTerm = firstClassDate && day >= firstClassDate && date <= today;
+    // A saved holiday had no classes to miss, so its empty slots are not "not taken".
+    const inTerm = firstClassDate && day >= firstClassDate && date <= today && !holidayOn(holidays, day);
     const isToday = day === dayKey(today);
     const nowMin = today.getHours() * 60 + today.getMinutes();
     const over = (p: (typeof slots)[number]) => {
@@ -130,7 +132,7 @@ function History() {
       }
     }
     return rows.sort((a, b) => (Number(a.period) || 99) - (Number(b.period) || 99) || a.code.localeCompare(b.code));
-  }, [byDate, byCode, timetable, firstClassDate, today]);
+  }, [byDate, byCode, timetable, firstClassDate, today, holidays]);
   const dayRows = useMemo(() => rowsOf(pickedDate), [rowsOf, pickedDate]);
 
   const counts = dayRows.reduce(
@@ -164,6 +166,7 @@ function History() {
   }
 
   const pickedDay = new Date(`${pickedDate}T00:00:00`);
+  const pickedHoliday = holidayOn(holidays, pickedDate);
 
   return (
     <div className="page-in">
@@ -179,6 +182,7 @@ function History() {
               const key = dayKey(date);
               const records = byDate.get(key);
               const t = toneOf(records);
+              const off = holidayOn(holidays, key);
               const isToday = key === dayKey(today);
               const selected = key === pickedDate;
               // One dot per period, in period order, exactly as the day's list reads.
@@ -186,7 +190,9 @@ function History() {
               const notTaken = rows.filter((r) => r.state === 'not-taken').length;
               const summary = records
                 ? `${records.filter((r) => r.present).length} of ${records.length} attended${notTaken ? `, ${notTaken} not taken` : ''}`
-                : 'no classes recorded';
+                : off
+                  ? `holiday${off.name ? `, ${off.name}` : ''}`
+                  : 'no classes recorded';
               const n = rows.length;
               // Phones fold a long day into two rows; wider cells keep one.
               const dots = { '--n': n, '--m': n > 5 ? Math.ceil(n / 2) : n } as React.CSSProperties;
@@ -202,8 +208,9 @@ function History() {
                     dayCellClass,
                     'gap-1.5',
                     CELL_TONE[t],
+                    off && t === 'empty' && 'hatch',
                     isToday && 'underline decoration-2 underline-offset-4',
-                    selected && '!shadow-[inset_0_0_0_2px_#f5f5f7]',
+                    selected && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
                   {date.getDate()}
@@ -265,6 +272,11 @@ function History() {
               </span>
             )}
           </div>
+          {pickedHoliday && (
+            <p className="hatch mt-4 rounded-[14px] px-3.5 py-2.5 text-[13.5px] font-medium text-fg-2 hair">
+              Holiday{pickedHoliday.name ? `: ${pickedHoliday.name}` : ''}. Periods the register skipped don&rsquo;t count as not taken.
+            </p>
+          )}
           {dayRows.length === 0 ? (
             <p className="mt-5 text-[14px] text-fg-3">No classes were recorded on this day.</p>
           ) : (

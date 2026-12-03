@@ -19,6 +19,7 @@ import type { Dataset } from '@/lib/erp/full-sync';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { keepFailed } from '@/lib/local-snapshot';
 import { termIsRunning } from '@/lib/terms';
+import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
 import { localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 
 /**
@@ -70,6 +71,17 @@ interface StoreState {
   sync: SyncState;
   /** The last day attendance is taken (YYYY-MM-DD), or null for month end. */
   lastInstructionDay: string | null;
+  /** Days without classes (the Holidays tab). */
+  holidays: Holiday[];
+  /** Courses moved to another room for a while (Settings → Room changes). */
+  roomChanges: RoomChange[];
+}
+
+/** The preferences that travel with the Google user (lib/prefs.ts), or stay in this browser without Google. */
+export interface Prefs {
+  lastInstructionDay: string | null;
+  holidays: Holiday[];
+  roomChanges: RoomChange[];
 }
 
 interface StoreValue extends StoreState {
@@ -89,6 +101,10 @@ interface StoreValue extends StoreState {
   updateSettings: (patch: Partial<Settings>) => void;
   /** Save the Forecast window's end date (null = forecast to month end). */
   setLastInstructionDay: (day: string | null) => Promise<{ ok: boolean; error?: string }>;
+  /** Save the whole holidays list. */
+  setHolidays: (list: Holiday[]) => Promise<{ ok: boolean; error?: string }>;
+  /** Save the whole room changes list. */
+  setRoomChanges: (list: RoomChange[]) => Promise<{ ok: boolean; error?: string }>;
   markSeen: (code?: string) => void;
   clearDevice: () => void;
   signOut: () => Promise<void>;
@@ -192,6 +208,8 @@ interface CacheShape {
   accounts: AccountView[];
   snapshots: Record<string, ClientSnapshot>;
   lastInstructionDay?: string | null;
+  holidays?: Holiday[];
+  roomChanges?: RoomChange[];
 }
 
 /** What /api/data answered: the body is the route's JSON, read field by field below. */
@@ -236,6 +254,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadError: null,
     sync: IDLE_SYNC,
     lastInstructionDay: null,
+    holidays: [],
+    roomChanges: [],
   });
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [seenAll, setSeenAll] = useState<Record<string, SeenCounts>>({});
@@ -290,6 +310,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         active: a.universityId,
         snapshot: a.snapshot,
         lastInstructionDay: a.lastInstructionDay,
+        holidays: a.holidays,
+        roomChanges: a.roomChanges,
         loadError: null,
         sync: sync ?? s.sync,
       }));
@@ -331,6 +353,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         cache.user = d.user;
         cache.accounts = d.accounts;
         cache.lastInstructionDay = d.lastInstructionDay ?? null;
+        cache.holidays = cleanHolidays(d.holidays);
+        cache.roomChanges = cleanRoomChanges(d.roomChanges);
         if (active && d.snapshot) cache.snapshots[active] = d.snapshot;
         write(CACHE_KEY, cache);
         ensureSeen(active, d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null));
@@ -343,6 +367,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           active,
           snapshot: d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null),
           lastInstructionDay: d.lastInstructionDay ?? null,
+          holidays: cache.holidays ?? [],
+          roomChanges: cache.roomChanges ?? [],
           freshMs: typeof d.freshMs === 'number' ? d.freshMs : s.freshMs,
           skew: typeof d.serverNow === 'number' ? d.serverNow - Date.now() : 0,
           loadError: null,
@@ -380,6 +406,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         active: cachedId,
         snapshot: cache.snapshots[cachedId] ?? null,
         lastInstructionDay: cache.lastInstructionDay ?? null,
+        holidays: cleanHolidays(cache.holidays),
+        roomChanges: cleanRoomChanges(cache.roomChanges),
       }));
     }
     void load(active);
@@ -620,6 +648,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           term: same?.term ?? null,
           snapshot: keepFailed(same?.snapshot ?? null, snapshot, local.failed),
           lastInstructionDay: same?.lastInstructionDay ?? null,
+          holidays: same?.holidays ?? [],
+          roomChanges: same?.roomChanges ?? [],
           needsPassword: false,
           lastError: null,
         };
@@ -640,7 +670,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const signOutLocal = useCallback(async () => {
     writeLocalAccount(null);
     clearRecordCopies();
-    setState((s) => ({ ...s, phase: 'signed-out', local: false, user: null, accounts: [], active: null, snapshot: null, lastInstructionDay: null, sync: IDLE_SYNC }));
+    setState((s) => ({ ...s, phase: 'signed-out', local: false, user: null, accounts: [], active: null, snapshot: null, lastInstructionDay: null, holidays: [], roomChanges: [], sync: IDLE_SYNC }));
     // Still signed in with Google in this browser? Then that account shows instead.
     await load(null);
   }, [load]);
@@ -732,40 +762,55 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * The Forecast window's end date. Written through to the user's document so it
-   * survives reloads, sign-outs and other devices; the local copy is only the
-   * cached value for the first paint. Without Google it lives on this device only.
+   * A preference (the Forecast window's end date, holidays, room changes). Shown at once,
+   * then written through to the user's document so it survives reloads, sign-outs and
+   * other devices; put back if the save fails. The local copy is only the cached value
+   * for the first paint. Without Google it lives on this device only.
    */
-  const setLastInstructionDay = useCallback(async (day: string | null) => {
-    const prev = stateRef.current.lastInstructionDay;
-    setState((s) => ({ ...s, lastInstructionDay: day }));
+  const savePref = useCallback(async <K extends keyof Prefs>(key: K, value: Prefs[K]) => {
+    const prev = stateRef.current[key];
+    const put = (v: Prefs[K]) => {
+      stateRef.current = { ...stateRef.current, [key]: v };
+      setState((s) => ({ ...s, [key]: v }));
+    };
+    put(value);
     if (stateRef.current.local) {
-      if (patchLocalAccount({ lastInstructionDay: day })) return { ok: true };
-      setState((s) => ({ ...s, lastInstructionDay: prev }));
-      return { ok: false, error: 'This device couldn’t save that date.' };
+      if (patchLocalAccount({ [key]: value } as Partial<LocalAccount>)) return { ok: true };
+      put(prev);
+      return { ok: false, error: 'This device couldn’t save that.' };
     }
     try {
       const res = await fetch(api('/api/prefs'), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lastInstructionDay: day }),
+        body: JSON.stringify({ [key]: value }),
       });
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      const d = (await res.json().catch(() => ({}))) as { error?: string } & Partial<Prefs>;
       if (!res.ok) {
-        setState((s) => ({ ...s, lastInstructionDay: prev }));
-        return { ok: false, error: d.error ?? 'Could not save that date.' };
+        put(prev);
+        return { ok: false, error: d.error ?? 'Could not save that.' };
       }
+      // The server cleans lists (dates, lengths); keep what it actually stored.
+      const saved = (d[key] !== undefined ? d[key] : value) as Prefs[K];
+      if (saved !== value) put(saved);
       const cache = read<CacheShape>(CACHE_KEY);
       if (cache) {
-        cache.lastInstructionDay = day;
+        cache[key] = saved as never;
         write(CACHE_KEY, cache);
       }
       return { ok: true };
     } catch {
-      setState((s) => ({ ...s, lastInstructionDay: prev }));
+      put(prev);
       return { ok: false, error: 'You look offline. Try again.' };
     }
   }, []);
+
+  const setLastInstructionDay = useCallback(async (day: string | null) => {
+    const r = await savePref('lastInstructionDay', day);
+    return r.ok ? r : { ok: false, error: r.error === 'Could not save that.' ? 'Could not save that date.' : r.error };
+  }, [savePref]);
+  const setHolidays = useCallback((list: Holiday[]) => savePref('holidays', cleanHolidays(list)), [savePref]);
+  const setRoomChanges = useCallback((list: RoomChange[]) => savePref('roomChanges', cleanRoomChanges(list)), [savePref]);
 
   const seen = state.active ? (seenAll[state.active] ?? null) : null;
 
@@ -821,11 +866,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTerm,
       updateSettings,
       setLastInstructionDay,
+      setHolidays,
+      setRoomChanges,
       markSeen,
       clearDevice,
       signOut,
     }),
-    [state, settings, activeAccount, seen, stale, refresh, forceSync, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, markSeen, clearDevice, signOut],
+    [state, settings, activeAccount, seen, stale, refresh, forceSync, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, setHolidays, setRoomChanges, markSeen, clearDevice, signOut],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

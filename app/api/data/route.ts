@@ -1,5 +1,5 @@
 import { getGoogleUser, isGoogleConfigured } from '@/lib/auth';
-import { getUser, viewAccounts } from '@/lib/db/users';
+import { getUser, liftOldBuildPauses, prefsOf, viewAccounts } from '@/lib/db/users';
 import { getLatestSnapshot, toClientSnapshot } from '@/lib/db/snapshots';
 import { FRESH_MS } from '@/lib/sync';
 
@@ -21,10 +21,12 @@ export async function GET(req: Request) {
   try {
     // The app always asks for the account it showed last, so fetch that snapshot alongside
     // the user instead of after it: one database round trip instead of two.
-    const [user, guess] = await Promise.all([
+    const [found, guess] = await Promise.all([
       getUser(me.googleId),
       requested ? getLatestSnapshot(me.googleId, requested) : Promise.resolve(null),
     ]);
+    // An account the previous build paused only because it couldn't read the new encryption.
+    const user = found && (await liftOldBuildPauses(found).catch(() => false)) ? await getUser(me.googleId) : found;
     const accounts = user ? viewAccounts(user) : [];
     const active = accounts.find((a) => a.universityId === requested) ?? accounts[0] ?? null;
     // Snapshots are keyed by the Google user, so a guess for an account that is no longer linked
@@ -36,7 +38,7 @@ export async function GET(req: Request) {
       accounts,
       active: active?.universityId ?? null,
       snapshot: snap ? toClientSnapshot(snap) : null,
-      lastInstructionDay: user?.lastInstructionDay ?? null,
+      ...prefsOf(user),
       freshMs: FRESH_MS,
       serverNow: Date.now(),
     });
