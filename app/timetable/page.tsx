@@ -9,6 +9,7 @@ import { DataGate } from '@/components/states';
 import { defaultDayOf, FULL_DAY, WEEK_ORDER } from '@/components/day-strip';
 import { Empty, PageHeader, TermLine } from '@/components/page';
 import { CalendarButton } from '@/components/calendar-export';
+import { FitScreen } from '@/components/fit-screen';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey, type Status } from '@/lib/math';
 import { clockOf, courseTitle, endOf, minutesOf, periodOrder, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
@@ -217,18 +218,18 @@ function Timetable() {
 
   return (
     <div className="page-in" data-focus={lit ?? undefined}>
-      <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} />
-
-      <Legend
-        courses={courses}
-        lit={lit}
-        pinned={pinned}
-        onHover={setHover}
-        onPin={(code) => setPinned((p) => (p === code ? null : code))}
-      />
-
       {/* Phones: the week's pattern picks a day, then that day on a rail. */}
       <div className="lg:hidden">
+        <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} />
+
+        <Legend
+          courses={courses}
+          lit={lit}
+          pinned={pinned}
+          onHover={setHover}
+          onPin={(code) => setPinned((p) => (p === code ? null : code))}
+        />
+
         <WeekMap
           days={days}
           value={day}
@@ -254,19 +255,29 @@ function Timetable() {
         />
       </div>
 
-      {/* Desktop: the whole week as a calendar. */}
-      <WeekGrid
-        days={days}
-        rows={rows}
-        blocksByDay={blocksByDay}
-        byCode={byCode}
-        dates={dates}
-        today={today}
-        lit={lit}
-        liveOf={liveOf}
-        holidays={holidays}
-        roomChanges={roomChanges}
-      />
+      {/* Desktop: the whole week on one screen, scaled to the window and the browser zoom. */}
+      <FitScreen className="hidden lg:block">
+        <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} className="lg:!pt-2" />
+        <Legend
+          courses={courses}
+          lit={lit}
+          pinned={pinned}
+          onHover={setHover}
+          onPin={(code) => setPinned((p) => (p === code ? null : code))}
+        />
+        <WeekGrid
+          days={days}
+          rows={rows}
+          blocksByDay={blocksByDay}
+          byCode={byCode}
+          dates={dates}
+          today={today}
+          lit={lit}
+          liveOf={liveOf}
+          holidays={holidays}
+          roomChanges={roomChanges}
+        />
+      </FitScreen>
     </div>
   );
 }
@@ -289,7 +300,7 @@ function Legend({
   onPin: (c: string) => void;
 }) {
   return (
-    <section aria-label="Courses this week" className="mt-6 lg:mt-8">
+    <section aria-label="Courses this week" className="mt-6 lg:mt-3">
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-bar sm:mx-0 sm:px-0 lg:flex-wrap">
         {courses.map((c) => {
           const on = lit === c.code;
@@ -359,13 +370,13 @@ function WeekGrid({
   rows.forEach((r, i) => {
     if (r.kind === 'period') lineOf.set(r.n, i + 2);
   });
-  const template = ['auto', ...rows.map((r) => (r.kind === 'gap' ? '22px' : 'minmax(78px, auto)'))].join(' ');
+  const template = ['auto', ...rows.map((r) => (r.kind === 'gap' ? '18px' : 'minmax(80px, 1fr)'))].join(' ');
   const todayCol = days.indexOf(today);
   const todayDate = dates.get(today);
 
   return (
-    <section aria-label="Weekly timetable" className="mt-8 hidden lg:block">
-      <div className="relative grid gap-x-2 gap-y-2" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}>
+    <section aria-label="Weekly timetable" className="mt-3 flex flex-1 flex-col pb-2">
+      <div className="relative grid flex-1 gap-x-2 gap-y-2" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}>
         {todayCol >= 0 && (
           <div
             aria-hidden
