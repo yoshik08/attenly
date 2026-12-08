@@ -260,7 +260,7 @@ function PlanTheDay() {
           const name = summary?.title ?? courseTitle(p.subjectTitle, p.subjectCode);
           const after = afterFor(p.subjectCode);
           const changed = summary?.pct != null && after != null && after !== summary.pct;
-          const where = roomOn(roomChanges, dayKeyOf, p.subjectCode, p.type, p.room);
+          const where = roomOn(roomChanges, p.room);
           return (
             <li
               key={key}

@@ -170,7 +170,7 @@ function Attendance() {
               {subjects.map((s, i) => {
                 const next = nextClassOf(s.code, snapshot.timetable, new Date(now), off);
                 const nextDate = next ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate() + next.inDays) : null;
-                const nextRoom = next && nextDate ? roomOn(roomChanges, dayOf(nextDate), s.code, next.period.type, next.period.room) : null;
+                const nextRoom = next && nextDate ? roomOn(roomChanges, next.period.room) : null;
                 return (
                 <CourseRow
                   key={s.code}

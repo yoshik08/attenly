@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowsClockwise, CaretDown, IdentificationCard, MapPin, Minus, Plus, SignOut, Trash, X } from '@phosphor-icons/react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { ArrowsClockwise, CaretDown, IdentificationCard, Minus, Plus, SignOut, Trash, X } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
@@ -19,8 +19,7 @@ import { scriptableWidget } from '@/lib/scriptable';
 import { BASE_PATH } from '@/lib/api';
 import { useTheme } from '@/components/theme';
 import type { Theme } from '@/lib/theme';
-import { current, dayOf, daysBetween, isDay, MAX_SPAN_DAYS, newId, ROOM_MAX, type RoomChange } from '@/lib/prefs';
-import { fmtRange } from '@/components/dates';
+import { ROOM_MAX, roomKey, type RoomChange } from '@/lib/prefs';
 
 export default function SettingsPage() {
   const { phase } = useStore();
@@ -365,37 +364,52 @@ function ThemeSection() {
   );
 }
 
-/** The courses on the timetable, each with the class types it meets for. */
-function timetableCourses(snapshot: ReturnType<typeof useStore>['snapshot']) {
-  const titles = new Map((snapshot?.attendance ?? []).map((a) => [a.code, courseTitle(a.title, a.code)]));
-  const out = new Map<string, { code: string; title: string; types: Set<ComponentKey> }>();
-  for (const d of snapshot?.timetable ?? []) {
-    for (const p of d.periods) {
-      const c = out.get(p.subjectCode) ?? { code: p.subjectCode, title: titles.get(p.subjectCode) ?? courseTitle(p.subjectTitle, p.subjectCode), types: new Set<ComponentKey>() };
-      if (p.type) c.types.add(p.type);
-      out.set(p.subjectCode, c);
-    }
-  }
-  return [...out.values()].sort((a, b) => a.title.localeCompare(b.title));
-}
-
-/** Temporary room changes: a course (or one class type) in another room between two dates. */
+/** Every room on the timetable: the room as the ERP has it (left) and the room it is now (right, blank until typed). */
 function RoomChangesSection() {
   const { snapshot, roomChanges, setRoomChanges } = useStore();
-  const now = useNow(60_000);
-  const today = dayOf(new Date(now));
-  const courses = timetableCourses(snapshot);
-  const titleOf = (code: string) => courses.find((c) => c.code === code)?.title ?? code;
-  const live = current(roomChanges, today);
-  const [adding, setAdding] = useState(false);
+  const rooms = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const d of snapshot?.timetable ?? []) {
+      for (const p of d.periods) {
+        const room = p.room.replace(/\s+/g, ' ').trim();
+        if (room && !seen.has(roomKey(room))) seen.set(roomKey(room), room);
+      }
+    }
+    return [...seen.values()].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+  }, [snapshot]);
+  const saved = useMemo(() => new Map(roomChanges.map((c) => [roomKey(c.current), c.updated])), [roomChanges]);
+  const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'save' | 'reset' | null>(null);
 
-  const remove = async (id: string) => {
-    setBusy(id);
+  const valueOf = (room: string) => draft[roomKey(room)] ?? saved.get(roomKey(room)) ?? '';
+  const dirty = rooms.some((r) => valueOf(r).trim() !== (saved.get(roomKey(r)) ?? ''));
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || !dirty) return;
+    setBusy('save');
     setError(null);
-    const r = await setRoomChanges(current(roomChanges, today).filter((c) => c.id !== id));
-    if (!r.ok) setError(r.error ?? 'Could not remove that.');
+    // Rooms on the timetable take what is typed; changes for rooms it no longer lists are kept.
+    const onTimetable = new Set(rooms.map(roomKey));
+    const list: RoomChange[] = roomChanges.filter((c) => !onTimetable.has(roomKey(c.current)));
+    for (const r of rooms) {
+      const updated = valueOf(r).trim();
+      if (updated) list.push({ current: r, updated });
+    }
+    const res = await setRoomChanges(list);
+    if (res.ok) setDraft({});
+    else setError(res.error ?? 'Could not save that.');
+    setBusy(null);
+  };
+
+  const reset = async () => {
+    if (busy) return;
+    setBusy('reset');
+    setError(null);
+    const res = await setRoomChanges([]);
+    if (res.ok) setDraft({});
+    else setError(res.error ?? 'Could not reset that.');
     setBusy(null);
   };
 
@@ -403,171 +417,55 @@ function RoomChangesSection() {
     <Section
       id="room-changes"
       title="Room changes"
-      note="A class moved to another room for a while? Note it here. The timetable, Up next, Plan the day and each course’s next class show the new room on those days, then go back to the timetable’s own room."
+      note="A room moved or renamed? Type the room it is now next to the one on your timetable. Every page and the calendar export then show the updated room. Leave a row blank to keep it as it is."
     >
-      {live.length > 0 && (
-        <ul className="grouped mb-3" aria-label="Room changes">
-          {live.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-              <div className="min-w-0">
-                <p className="truncate text-[14px] font-medium">{titleOf(c.code)}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-fg-2">
-                  <span className="mono text-fg-3">{c.code}</span>
-                  <span>· {c.type ? COMPONENT_LABELS[c.type] : 'Every class'}</span>
-                  <span className="inline-flex items-center gap-1">
-                    · <ArrowRight size={11} aria-hidden /> <span className="moved">{c.room}</span>
-                  </span>
-                  <span className="tnum">· {fmtRange(c.from, c.to)}</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                className="icon-btn press !h-10 !w-10 shrink-0"
-                disabled={busy !== null}
-                onClick={() => void remove(c.id)}
-                aria-label={`Remove the room change for ${c.code}`}
-              >
-                <X size={15} weight="bold" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p role="alert" className="mb-3 text-[14px] text-det">
-          {error}
-        </p>
-      )}
-      {courses.length === 0 ? (
-        <p className="text-[14px] text-fg-2">Room changes can be added once your timetable has synced.</p>
+      {rooms.length === 0 ? (
+        <p className="text-[14px] text-fg-2">Rooms can be changed once your timetable has synced.</p>
       ) : (
-        <button type="button" className="btn btn-secondary press" onClick={() => setAdding(true)}>
-          <MapPin size={16} aria-hidden /> Add a room change
+        <form onSubmit={save} className="card p-4 sm:p-5" noValidate>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+            <p className="label !mb-0">Current room</p>
+            <p className="label !mb-0">Updated room</p>
+            {rooms.map((r) => (
+              <Fragment key={roomKey(r)}>
+                <div className="flex min-h-[44px] items-center">
+                  <span className="mono truncate text-[14px] font-medium" title={r}>
+                    {r}
+                  </span>
+                </div>
+                <input
+                  className="field"
+                  value={valueOf(r)}
+                  onChange={(e) => setDraft((d) => ({ ...d, [roomKey(r)]: e.target.value }))}
+                  maxLength={ROOM_MAX}
+                  aria-label={`Updated room for ${r}`}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </Fragment>
+            ))}
+          </div>
+          {error && (
+            <p role="alert" className="mt-3 text-[14px] text-det">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="btn btn-primary btn-lg press mt-4 w-full" disabled={!dirty || busy !== null}>
+            {busy === 'save' ? 'Saving…' : 'Save rooms'}
+          </button>
+        </form>
+      )}
+      <div className="card mt-3 flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold">Reset rooms</p>
+          <p className="mt-0.5 text-[13px] text-fg-2">Back to the rooms your timetable lists.</p>
+        </div>
+        <button type="button" className="btn btn-sm press" disabled={roomChanges.length === 0 || busy !== null} onClick={() => void reset()}>
+          {busy === 'reset' ? 'Resetting…' : 'Reset rooms'}
         </button>
-      )}
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a room change">
-        {adding && (
-          <RoomChangeForm
-            courses={courses}
-            today={today}
-            onSave={async (change) => {
-              const r = await setRoomChanges([...current(roomChanges, today), change]);
-              if (r.ok) setAdding(false);
-              return r;
-            }}
-          />
-        )}
-      </Sheet>
+      </div>
     </Section>
-  );
-}
-
-function RoomChangeForm({
-  courses,
-  today,
-  onSave,
-}: {
-  courses: ReturnType<typeof timetableCourses>;
-  today: string;
-  onSave: (c: RoomChange) => Promise<{ ok: boolean; error?: string }>;
-}) {
-  const [code, setCode] = useState(courses[0]?.code ?? '');
-  const [type, setType] = useState<'all' | ComponentKey>('all');
-  const [room, setRoom] = useState('');
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const course = courses.find((c) => c.code === code);
-  const types = course ? COMPONENT_ORDER.filter((k) => course.types.has(k)) : [];
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const r = room.replace(/\s+/g, ' ').trim();
-    if (!code) return setError('Pick a course.');
-    if (!r) return setError('Type the room it moved to.');
-    if (!isDay(from) || !isDay(to)) return setError('Pick both dates.');
-    if (to < from) return setError('The last day can’t be before the first.');
-    if (to < today) return setError('That change has already ended.');
-    if (daysBetween(from, to) > MAX_SPAN_DAYS) return setError(`Keep it to ${MAX_SPAN_DAYS} days or fewer.`);
-    setBusy(true);
-    setError(null);
-    const res = await onSave({ id: newId(), code, type: type === 'all' ? null : type, room: r, from, to });
-    setBusy(false);
-    if (!res.ok) setError(res.error ?? 'Could not save that.');
-  };
-
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <Select
-        id="rc-course"
-        label="Course"
-        value={code}
-        onChange={(v) => {
-          setCode(v);
-          setType('all');
-        }}
-        options={courses.map((c) => ({ id: c.code, label: `${c.title} (${c.code})` }))}
-      />
-      {types.length > 1 && (
-        <Select
-          id="rc-type"
-          label="Which classes"
-          value={type}
-          onChange={(v) => setType(v as 'all' | ComponentKey)}
-          options={[{ id: 'all', label: 'Every class of this course' }, ...types.map((k) => ({ id: k, label: `${COMPONENT_LABELS[k]}s only` }))]}
-        />
-      )}
-      <div>
-        <label className="label" htmlFor="rc-room">
-          New room
-        </label>
-        <input
-          id="rc-room"
-          className="field"
-          value={room}
-          onChange={(e) => setRoom(e.target.value)}
-          maxLength={ROOM_MAX}
-          placeholder="C-204"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="rc-from">
-            From
-          </label>
-          <input
-            id="rc-from"
-            type="date"
-            className="field tnum"
-            value={from}
-            min={today}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              if (e.target.value && to < e.target.value) setTo(e.target.value);
-            }}
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor="rc-to">
-            Until
-          </label>
-          <input id="rc-to" type="date" className="field tnum" value={to} min={from || today} onChange={(e) => setTo(e.target.value)} />
-        </div>
-      </div>
-      {error && (
-        <p role="alert" className="text-[14px] text-det">
-          {error}
-        </p>
-      )}
-      <button type="submit" className="btn btn-primary btn-lg press w-full" disabled={busy}>
-        {busy ? 'Saving…' : 'Save room change'}
-      </button>
-    </form>
   );
 }
 

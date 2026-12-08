@@ -4,13 +4,12 @@
  *
  *   holidays     days without classes (a festival, a declared holiday, exam leave). Forecast,
  *                Up next, Plan the day, History and the timetable all leave them out.
- *   roomChanges  a course moved to another room for a while. The timetable, Up next, Plan
- *                the day and a course's "Next class" show the new room on those dates.
+ *   roomChanges  rooms that were renamed or swapped: the room in the timetable (current) and the
+ *                room it really is now (updated). The timetable, Up next, Plan the day, a course's
+ *                "Next class" and the calendar export all show the updated room.
  *
  * Pure and dependency-free: the browser and the server validate with the same code.
  */
-import type { ComponentKey } from './math';
-
 export interface Holiday {
   id: string;
   /** First day off, YYYY-MM-DD. */
@@ -22,29 +21,21 @@ export interface Holiday {
 }
 
 export interface RoomChange {
-  id: string;
-  /** Course code, e.g. 25CS2205E. */
-  code: string;
-  /** Only this class type moves; null moves every class of the course. */
-  type: ComponentKey | null;
-  /** The room it moved to. */
-  room: string;
-  from: string;
-  /** Inclusive. */
-  to: string;
+  /** The room as the ERP timetable has it, e.g. H-102. */
+  current: string;
+  /** The room it is now. */
+  updated: string;
 }
 
 export const MAX_HOLIDAYS = 120;
-export const MAX_ROOM_CHANGES = 60;
+export const MAX_ROOM_CHANGES = 200;
 /** The longest single entry: a semester break, not a whole year. */
 export const MAX_SPAN_DAYS = 120;
 export const NAME_MAX = 40;
 export const ROOM_MAX = 24;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const CODE = /^[A-Za-z0-9-]{2,24}$/;
 const ID = /^[A-Za-z0-9_-]{1,24}$/;
-const TYPES = new Set<ComponentKey>(['L', 'T', 'P', 'S']);
 
 /** A real calendar day ("2026-02-30" is not). */
 export function isDay(value: unknown): value is string {
@@ -111,24 +102,24 @@ export function cleanHolidays(input: unknown): Holiday[] {
   return out.slice(-MAX_HOLIDAYS);
 }
 
-/** Room changes as stored: valid entries only, by start date, at most MAX_ROOM_CHANGES. */
+/** Rooms compare without regard to case or spacing: "h-102 " is "H-102". */
+export function roomKey(room: string): string {
+  return room.replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+/** Room changes as stored: current → updated pairs, one per current room, at most MAX_ROOM_CHANGES. */
 export function cleanRoomChanges(input: unknown): RoomChange[] {
   if (!Array.isArray(input)) return [];
-  const out: RoomChange[] = [];
+  const byKey = new Map<string, RoomChange>();
   for (const raw of input) {
     if (!raw || typeof raw !== 'object') continue;
     const r = raw as Record<string, unknown>;
-    const range = cleanRange(r.from, r.to);
-    if (!range) continue;
-    if (typeof r.code !== 'string' || !CODE.test(r.code.trim())) continue;
-    const room = cleanText(r.room, ROOM_MAX);
-    if (!room) continue;
-    const type = typeof r.type === 'string' && TYPES.has(r.type as ComponentKey) ? (r.type as ComponentKey) : null;
-    const id = typeof r.id === 'string' && ID.test(r.id) ? r.id : newId();
-    out.push({ id, code: r.code.trim().toUpperCase(), type, room, ...range });
+    const current = cleanText(r.current, ROOM_MAX);
+    const updated = cleanText(r.updated, ROOM_MAX);
+    if (!current || !updated || roomKey(current) === roomKey(updated)) continue;
+    byKey.set(roomKey(current), { current, updated });
   }
-  out.sort((a, b) => a.from.localeCompare(b.from) || a.code.localeCompare(b.code));
-  return out.slice(-MAX_ROOM_CHANGES);
+  return [...byKey.values()].sort((a, b) => a.current.localeCompare(b.current)).slice(0, MAX_ROOM_CHANGES);
 }
 
 /** The holiday covering `day` (YYYY-MM-DD), if any. */
@@ -144,24 +135,13 @@ export function holidayDays(h: Holiday): number {
 }
 
 /**
- * The room a class meets in on `day`: the newest room change for its course (and type)
- * that covers the day, else the timetable's own room. `moved` says a change applied.
+ * The room a class meets in: the updated room if its timetable room was changed, else the
+ * timetable's own room. `moved` says a change applied.
  */
-export function roomOn(
-  changes: readonly RoomChange[] | null | undefined,
-  day: string,
-  code: string,
-  type: ComponentKey | null,
-  room: string,
-): { room: string; moved: boolean } {
-  let hit: RoomChange | null = null;
-  for (const c of changes ?? []) {
-    if (c.code !== code.toUpperCase() || c.from > day || day > c.to) continue;
-    if (c.type && c.type !== type) continue;
-    // The narrower one wins (a type over the whole course), then the newer start.
-    if (!hit || (c.type && !hit.type) || ((!!c.type === !!hit.type) && c.from >= hit.from)) hit = c;
-  }
-  return hit ? { room: hit.room, moved: true } : { room, moved: false };
+export function roomOn(changes: readonly RoomChange[] | null | undefined, room: string): { room: string; moved: boolean } {
+  const key = roomKey(room);
+  if (key) for (const c of changes ?? []) if (roomKey(c.current) === key) return { room: c.updated, moved: true };
+  return { room, moved: false };
 }
 
 /** Entries that still matter: ending today or later. */

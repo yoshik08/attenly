@@ -76,25 +76,25 @@ test('holidayOn, holidayDays and current', () => {
   assert.deepEqual(current(hs, '2026-10-23').map((h) => h.id), ['2']);
 });
 
-test('room changes are cleaned and the narrowest, newest one wins', () => {
+test('room changes map a current room to its updated room, whatever the case or spacing', () => {
   const list = cleanRoomChanges([
-    { id: 'all', code: '25cs2205e', type: null, room: 'C-101', from: '2026-12-01', to: '2026-12-31' },
-    { id: 'lab', code: '25CS2205E', type: 'P', room: 'Lab-9', from: '2026-12-01', to: '2026-12-10' },
-    { id: 'late', code: '25CS2205E', type: null, room: 'C-202', from: '2026-12-15', to: '2026-12-20' },
-    { code: '25CS2205E', type: 'X', room: 'R-1', from: '2026-12-01', to: '2026-12-02' },
-    { code: 'bad code!', room: 'R-1', from: '2026-12-01' },
-    { code: '25CS2205E', room: '   ', from: '2026-12-01' },
+    { current: 'h-102', updated: 'C-301' },
+    { current: 'H-102 ', updated: 'C-302' },
+    { current: 'HC-15B', updated: ' HC-15B ' },
+    { current: 'H101', updated: '   ' },
+    { current: '', updated: 'X-1' },
+    { code: '25CS2205E', room: 'C-9', from: '2026-12-01', to: '2026-12-02' },
+    { current: 'Lab-4', updated: 'Lab-9' },
   ]);
-  assert.equal(list.length, 4);
-  assert.equal(list[0].code, '25CS2205E', 'codes are uppercased');
-  assert.equal(list.find((r) => r.room === 'R-1')?.type, null, 'an unknown type moves the whole course');
-  const rc: RoomChange[] = list.filter((r) => r.room !== 'R-1');
-  assert.deepEqual(roomOn(rc, '2026-11-30', '25CS2205E', 'L', 'C-301'), { room: 'C-301', moved: false });
-  assert.deepEqual(roomOn(rc, '2026-12-05', '25CS2205E', 'L', 'C-301'), { room: 'C-101', moved: true });
-  assert.deepEqual(roomOn(rc, '2026-12-05', '25cs2205e', 'P', 'Lab-4'), { room: 'Lab-9', moved: true });
-  assert.deepEqual(roomOn(rc, '2026-12-16', '25CS2205E', 'L', 'C-301'), { room: 'C-202', moved: true });
-  assert.deepEqual(roomOn(rc, '2026-12-05', 'OTHER', 'L', 'C-301'), { room: 'C-301', moved: false });
-  assert.deepEqual(roomOn(null, '2026-12-05', '25CS2205E', 'L', ''), { room: '', moved: false });
+  assert.deepEqual(list, [
+    { current: 'H-102', updated: 'C-302' },
+    { current: 'Lab-4', updated: 'Lab-9' },
+  ]);
+  const rc: RoomChange[] = list;
+  assert.deepEqual(roomOn(rc, 'h-102'), { room: 'C-302', moved: true });
+  assert.deepEqual(roomOn(rc, ' Lab-4'), { room: 'Lab-9', moved: true });
+  assert.deepEqual(roomOn(rc, 'C-1'), { room: 'C-1', moved: false });
+  assert.deepEqual(roomOn(null, ''), { room: '', moved: false });
 });
 
 const tt: TimetableDay[] = [

@@ -1051,29 +1051,28 @@ test('holidays and room changes are saved to the Google account and come back on
   assert.deepEqual(doc.holidays.map((h) => [h.from, h.to, h.name]), [[from, to, 'Exam break']]);
 
   await page.goto(`${st.app}/settings`);
-  await page.getByRole('button', { name: 'Add a room change' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Add a room change' });
-  await sheet.getByLabel('New room').fill('C-999');
-  await sheet.getByRole('button', { name: 'Save room change' }).click();
-  await sheet.waitFor({ state: 'hidden' });
+  await page.getByLabel(/^Updated room for /).first().fill('C-999');
+  await page.getByRole('button', { name: 'Save rooms' }).click();
+  await page.locator('#room-changes').getByRole('button', { name: 'Reset rooms' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('#room-changes button[type=submit]')?.disabled);
   doc = await users.findOne({ googleId: st.users.main.sub });
   assert.equal(doc.roomChanges.length, 1);
-  assert.equal(doc.roomChanges[0].room, 'C-999');
+  assert.equal(doc.roomChanges[0].updated, 'C-999');
 
   // Another browser of the same Google account sees both.
   const other = await ctxFor('main');
   await other.page.goto(`${st.app}/holidays`);
   await other.page.getByRole('button', { name: /Remove Exam break/ }).waitFor();
   await other.page.goto(`${st.app}/settings`);
-  await other.page.locator('#room-changes').getByText('C-999').waitFor();
+  await other.page.locator('#room-changes input[value="C-999"]').waitFor();
   await other.ctx.close();
 
   await page.goto(`${st.app}/holidays`);
   await page.getByRole('button', { name: /Remove Exam break/ }).click();
   await page.getByText('No holidays coming up').waitFor();
   await page.goto(`${st.app}/settings`);
-  await page.getByRole('button', { name: /Remove the room change/ }).click();
-  await page.locator('#room-changes').getByText('C-999').waitFor({ state: 'detached' });
+  await page.locator('#room-changes').getByRole('button', { name: 'Reset rooms' }).click();
+  await page.locator('#room-changes input[value="C-999"]').waitFor({ state: 'detached' });
   doc = await users.findOne({ googleId: st.users.main.sub });
   assert.deepEqual(doc.holidays, []);
   assert.deepEqual(doc.roomChanges, []);

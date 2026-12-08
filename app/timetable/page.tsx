@@ -431,7 +431,7 @@ function WeekGrid({
             const dk = dayOf(dates.get(d)!);
             const off = holidayOn(holidays, dk) != null;
             const live = !off && liveOf(d, b);
-            const where = roomOn(roomChanges, dk, b.code, b.type, b.room);
+            const where = roomOn(roomChanges, b.room);
             return (
               <Link
                 key={`${d}-${b.from}`}
@@ -587,7 +587,6 @@ function DayAgenda({
   roomChanges: RoomChange[];
 }) {
   const nowIdx = holiday ? -1 : blocks.findIndex(liveOf);
-  const dk = dayOf(date);
   return (
     <>
       <h2 className="h2 mt-7">
@@ -611,7 +610,7 @@ function DayAgenda({
           const free = prev && b.from > prev.to + 1 ? { from: prev.to + 1, to: b.from - 1 } : null;
           const live = i === nowIdx;
           const start = startOf(b.periods[0]);
-          const where = roomOn(roomChanges, dk, b.code, b.type, b.room);
+          const where = roomOn(roomChanges, b.room);
           return (
             <Fragment key={`${b.from}-${b.code}`}>
               {free && (

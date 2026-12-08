@@ -8,7 +8,7 @@ import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
 import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
 import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type SkipCall } from '@/lib/insights';
-import { dayOf, roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
+import { roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
 import type { FacultyMap } from '@/lib/faculty';
 
@@ -115,14 +115,13 @@ export function UpNext({
   const date = new Date(now);
   const agenda = agendaOf(timetable, date, off);
   if (!agenda) return null;
-  const agendaDay = dayOf(agenda.date);
   const rows = agenda.periods.map((p) => {
     const k: ComponentKey = p.type ?? 'L';
     const subj = subjects.find((s) => s.code === p.subjectCode);
     const skip = subj ? skipCall(subj, settings, k) : null;
     const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode));
     const who = faculty?.[p.subjectCode]?.[k] ?? '';
-    const where = roomOn(roomChanges, agendaDay, p.subjectCode, p.type, p.room);
+    const where = roomOn(roomChanges, p.room);
     return { p, k, call, who, where, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
   });
   const [first, ...rest] = rows;
