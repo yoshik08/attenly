@@ -7,7 +7,6 @@
 <p align="center">
   <img alt="Web and Android" src="https://img.shields.io/badge/platform-web%20%7C%20Android-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
   <img alt="For KL University" src="https://img.shields.io/badge/for-KL%20University-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
-  <img alt="Free" src="https://img.shields.io/badge/price-free-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
   <img alt="Syncs every 10 minutes" src="https://img.shields.io/badge/sync-every%2010%20min-f5f5f7?style=for-the-badge&labelColor=1c1c1e">
 </p>
 
