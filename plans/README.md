@@ -6,12 +6,12 @@ current code, target values, steps, boundaries and a feel check.
 
 | # | Plan | Severity | Category | Status |
 | --- | --- | --- | --- | --- |
-| 001 | [Keep the fades under reduced motion; drop only the movement](001-reduced-motion-keeps-fades.md) | MEDIUM | Accessibility | TODO |
-| 002 | [Make the phone dock's pill slide like the segmented control's](002-dock-pill-matches-tabs.md) | MEDIUM | Easing & duration · Cohesion | TODO |
-| 003 | [Rings answer input in 300ms; keep the 800ms sweep for the first paint](003-ring-arc-follows-input.md) | MEDIUM | Easing & duration | TODO |
-| 004 | [Give the switch's press scale a transition](004-switch-press-transition.md) | LOW | Physicality | TODO |
-| 005 | [Hero rings: use the easing token instead of a hand-typed curve](005-hero-rings-use-token.md) | LOW | Cohesion & tokens | TODO |
-| 006 | [Claim the once-a-session intro in an effect, not during render](006-intro-claim-out-of-render.md) | MEDIUM | Purpose & frequency | TODO |
+| 001 | [Keep the fades under reduced motion; drop only the movement](001-reduced-motion-keeps-fades.md) | MEDIUM | Accessibility | DONE |
+| 002 | [Make the phone dock's pill slide like the segmented control's](002-dock-pill-matches-tabs.md) | MEDIUM | Easing & duration · Cohesion | DONE |
+| 003 | [Rings answer input in 300ms; keep the 800ms sweep for the first paint](003-ring-arc-follows-input.md) | MEDIUM | Easing & duration | DONE |
+| 004 | [Give the switch's press scale a transition](004-switch-press-transition.md) | LOW | Physicality | DONE |
+| 005 | [Hero rings: use the easing token instead of a hand-typed curve](005-hero-rings-use-token.md) | LOW | Cohesion & tokens | DONE |
+| 006 | [Claim the once-a-session intro in an effect, not during render](006-intro-claim-out-of-render.md) | MEDIUM | Purpose & frequency | DONE |
 
 ## Execution order
 

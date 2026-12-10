@@ -1,6 +1,6 @@
 # 005 — Hero rings: use the easing token instead of a hand-typed curve
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 654a3f7
 - **Severity**: LOW
 - **Category**: Cohesion & tokens

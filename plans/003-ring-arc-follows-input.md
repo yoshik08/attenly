@@ -1,6 +1,6 @@
 # 003 — Rings answer input in 300ms; keep the 800ms sweep for the first paint
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 654a3f7
 - **Severity**: MEDIUM
 - **Category**: Easing & duration

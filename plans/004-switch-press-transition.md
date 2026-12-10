@@ -1,6 +1,6 @@
 # 004 — Give the switch's press scale a transition
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 654a3f7
 - **Severity**: LOW
 - **Category**: Physicality & origin

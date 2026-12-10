@@ -1,6 +1,6 @@
 # 002 — Make the phone dock's pill slide like the segmented control's
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 654a3f7
 - **Severity**: MEDIUM
 - **Category**: Easing & duration · Cohesion & tokens

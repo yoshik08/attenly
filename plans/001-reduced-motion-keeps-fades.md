@@ -1,6 +1,6 @@
 # 001 — Keep the fades under reduced motion; drop only the movement
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 654a3f7
 - **Severity**: MEDIUM
 - **Category**: Accessibility

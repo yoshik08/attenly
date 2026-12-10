@@ -1205,7 +1205,8 @@ async function mainWithData(opts) {
     await linkVia(page, '9900000001', 'kl-test-pass');
     await page.getByRole('button', { name: 'Link and sync' }).click();
   }
-  await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+  // Any course will do: the motion checks don't depend on which semester an earlier test left showing.
+  await page.getByRole('article').first().waitFor();
   return { ctx, page };
 }
 
