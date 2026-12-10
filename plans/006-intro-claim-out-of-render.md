@@ -36,6 +36,11 @@ render that read `false`. So in a new tab the intro never played: 0 of 6
 rings had `data-sweep`. It played only in the tab where the account had just
 been linked.
 
+Production behaved the same. Against a `next build` of 654a3f7, a fresh tab
+called `claimIntro` 3 times, and 0 of 6 course rings counted up (none carried
+the count-up's `transition-delay`). After the account was linked, users never
+saw the intro again.
+
 ## Target
 
 The read stays pure and runs in render; the write happens once, in an effect, after commit:
@@ -77,7 +82,11 @@ const intro = useIntro();
 
 - **Automated**: `tests/e2e.mjs` → "motion: a ring answers input in 300ms; the
   first-paint sweep keeps 800ms" (a fresh tab's course rings carry `data-sweep`).
-- **Manual (traced)**: on a fresh tab, all 6 course rings sweep. Client-side back
-  to Attendance in the same tab: 0 sweep. Reload in the same session: 0 sweep.
+- **Manual (traced, dev and production builds)**: on a fresh tab, all 6 course
+  rings sweep. Client-side back to Attendance in the same tab: 0 sweep. Reload in
+  the same session: 0 sweep.
+- **Knock-on**: with the intro playing again, the existing "history shortcut" e2e
+  test sometimes read the title and pill boxes mid-entrance. It now waits for the
+  page's finite animations to finish before measuring the layout at rest.
 - **Feel check**: open the app in a new tab. The rings draw in staggered, the
   figures count up, and neither happens again until the tab is closed.

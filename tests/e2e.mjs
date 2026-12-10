@@ -650,6 +650,10 @@ test('history shortcut: phones get a pill beside the Attendance title, desktop k
     await title.waitFor();
     const pill = page.getByRole('main').getByRole('link', { name: 'History', exact: true });
     await pill.waitFor();
+    // Measure the layout at rest: the page's entrance (and a fresh tab's intro) moves things for a moment.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))),
+    );
     const [h, b] = [await title.boundingBox(), await pill.boundingBox()];
     assert.ok(Math.abs(h.y + h.height / 2 - (b.y + b.height / 2)) <= 1.5, `centred on the title at ${width}px`);
     assert.ok(b.x >= h.x + h.width, `beside the title, not under it, at ${width}px`);
