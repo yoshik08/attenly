@@ -83,6 +83,7 @@ export function Ring({
           strokeDashoffset={value == null ? c : c * (1 - shown / 100)}
           className="ring-arc"
           data-small={small}
+          data-sweep={countUp || undefined}
           style={{ stroke: 'var(--tone)', transitionDelay: countUp ? `${delay}ms` : undefined, opacity: value == null ? 0 : 1 }}
         />
         {notch && (

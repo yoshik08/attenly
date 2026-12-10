@@ -1192,6 +1192,191 @@ test('attendance register down on the ERP: the home screen says so; kept numbers
   await ctx.close();
 });
 
+/* ------------------------------------------------------------------ */
+/* Motion (plans/): computed timings, and frames sampled one at a time */
+/* ------------------------------------------------------------------ */
+
+/** The main user with a linked account, whichever tests ran before. */
+async function mainWithData(opts) {
+  const u = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
+  const { ctx, page } = await ctxFor('main', opts);
+  await page.goto(st.app);
+  if (!u) {
+    await linkVia(page, '9900000001', 'kl-test-pass');
+    await page.getByRole('button', { name: 'Link and sync' }).click();
+  }
+  await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+  return { ctx, page };
+}
+
+/**
+ * Reads `selector` on every animation frame for `ms` while `act` runs, and
+ * returns [{ t, ...reading }]. `kind` picks the reading: the element's x
+ * translation, its opacity and transform, or an SVG arc's dash offset.
+ */
+async function sampleFrames(page, selector, kind, ms, act) {
+  await page.evaluate(
+    ({ selector, kind, ms }) => {
+      window.__frames = [];
+      window.__framesDone = false;
+      const t0 = performance.now();
+      const read = (el) => {
+        const cs = getComputedStyle(el);
+        if (kind === 'x') return { x: new DOMMatrixReadOnly(cs.transform).m41 };
+        if (kind === 'overlay') return { o: Number(cs.opacity), tf: cs.transform };
+        return { dash: parseFloat(cs.strokeDashoffset) };
+      };
+      const tick = (t) => {
+        const el = document.querySelector(selector);
+        if (el) window.__frames.push({ t: t - t0, ...read(el) });
+        if (t - t0 < ms) requestAnimationFrame(tick);
+        else window.__framesDone = true;
+      };
+      requestAnimationFrame(tick);
+    },
+    { selector, kind, ms },
+  );
+  await act();
+  await page.waitForFunction(() => window.__framesDone, null, { timeout: ms + 5000 });
+  return page.evaluate(() => window.__frames);
+}
+
+/** How long a sampled value took from its first change to settling within `eps` of where it ended. */
+function settleMs(frames, key, eps = 0.5) {
+  const start = frames[0][key];
+  const end = frames[frames.length - 1][key];
+  const moved = frames.findIndex((f) => Math.abs(f[key] - start) > eps);
+  let last = moved;
+  for (let i = moved; i < frames.length; i++) if (Math.abs(frames[i][key] - end) > eps) last = i;
+  return moved < 0 ? 0 : frames[Math.min(last + 1, frames.length - 1)].t - frames[moved].t;
+}
+
+test('motion: reduced motion keeps the fades and drops the movement', async () => {
+  const { ctx, page } = await mainWithData({ reducedMotion: 'reduce' });
+  // Pages and cards fade in, without rising and without a stagger.
+  const entrance = await page.evaluate(() => {
+    const cs = (sel) => getComputedStyle(document.querySelector(sel));
+    return { page: cs('.page-in').animationName, card: cs('.rise').animationName, delay: cs('.rise').animationDelay };
+  });
+  assert.deepEqual(entrance, { page: 'fade', card: 'fade', delay: '0s' });
+
+  // The sync popover fades in place: its opacity passes through the middle, its transform never leaves none.
+  const pop = await sampleFrames(page, '.t-dropdown', 'overlay', 700, () =>
+    page.getByRole('button', { name: /Synced|Not synced|Sync failed/ }).click(),
+  );
+  assert.ok(pop.length > 0, 'the popover was sampled');
+  assert.ok(pop.some((f) => f.o > 0.05 && f.o < 0.95), 'the popover fades in');
+  assert.deepEqual([...new Set(pop.map((f) => f.tf))], ['none'], 'the popover never scales or moves');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Sync status' }).waitFor({ state: 'detached' });
+
+  // The More sheet fades where it sits instead of sliding up from the bottom edge.
+  const sheet = await sampleFrames(page, '.t-modal', 'overlay', 700, () =>
+    page.getByRole('navigation', { name: 'Sections' }).last().getByRole('button', { name: 'More' }).click(),
+  );
+  assert.ok(sheet.some((f) => f.o > 0.05 && f.o < 0.95), 'the sheet fades in');
+  assert.deepEqual([...new Set(sheet.map((f) => f.tf))], ['none'], 'the sheet never slides');
+  assert.equal(sheet[sheet.length - 1].o, 1, 'the sheet ends fully shown');
+  await page.keyboard.press('Escape');
+
+  // The jumped-to highlight is colour only, so it stays.
+  const flash = await page.evaluate(() => {
+    const el = document.querySelector('article');
+    el.classList.add('flash');
+    return getComputedStyle(el).animationName;
+  });
+  assert.equal(flash, 'flash', 'the course highlight still plays');
+  await ctx.close();
+});
+
+test('motion: the dock pill and the tabs pill slide alike, under 300ms, without overshooting', async () => {
+  const { ctx, page } = await mainWithData();
+  const timing = (sel) =>
+    page.evaluate((sel) => {
+      const cs = getComputedStyle(document.querySelector(sel));
+      const first = (v) => v.split(/,(?![^(]*\))/)[0].trim();
+      return { property: first(cs.transitionProperty), duration: first(cs.transitionDuration), easing: first(cs.transitionTimingFunction) };
+    }, sel);
+  const dock = await timing('.dock-pill');
+  assert.deepEqual(dock, { property: 'transform', duration: '0.26s', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+  // Attendance → Timetable, one frame at a time: the pill lands without passing its target.
+  const frames = await sampleFrames(page, '.dock-pill', 'x', 3000, () =>
+    page.getByRole('navigation', { name: 'Sections' }).last().getByRole('link', { name: 'Timetable' }).click(),
+  );
+  await page.waitForURL(/\/timetable$/);
+  const from = frames[0].x;
+  const to = frames[frames.length - 1].x;
+  assert.ok(to > from + 20, `the pill moved right (${from} → ${to})`);
+  assert.ok(frames.some((f) => f.x > from + 1 && f.x < to - 1), 'the pill slides through the frames between');
+  const peak = Math.max(...frames.map((f) => f.x));
+  assert.ok(peak <= to + 0.5, `the pill overshot its target by ${(peak - to).toFixed(1)}px`);
+  const took = settleMs(frames, 'x');
+  assert.ok(took <= 300, `the pill settled in ${took.toFixed(0)}ms`);
+
+  // The Settings tabs slide on the same curve and duration.
+  await page.goto(`${st.app}/settings`);
+  await page.locator('.t-tabs-pill').first().waitFor({ state: 'attached' });
+  const tabs = await timing('.t-tabs-pill');
+  assert.deepEqual({ duration: tabs.duration, easing: tabs.easing }, { duration: dock.duration, easing: dock.easing });
+  await ctx.close();
+});
+
+test('motion: a ring answers input in 300ms; the first-paint sweep keeps 800ms', async () => {
+  // A fresh tab plays the intro once: its rings sweep in slowly, flagged data-sweep.
+  const { ctx, page } = await mainWithData();
+  const sweep = await page.evaluate(() => {
+    const arc = document.querySelector('article .ring-arc[data-sweep]');
+    return arc && { duration: getComputedStyle(arc).transitionDuration, easing: getComputedStyle(arc).transitionTimingFunction };
+  });
+  assert.deepEqual(sweep, { duration: '0.8s', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+  // The calculator's ring follows the numbers typed into it, fast.
+  await page.goto(`${st.app}/calculator`);
+  await page.getByLabel('Classes held').fill('40');
+  await page.getByLabel('Classes attended').fill('16');
+  const arc = '[aria-live="polite"] .ring-arc';
+  await page.locator(arc).waitFor({ state: 'attached' });
+  const answer = await page.evaluate((arc) => {
+    const el = document.querySelector(arc);
+    return { sweep: el.hasAttribute('data-sweep'), duration: getComputedStyle(el).transitionDuration, easing: getComputedStyle(el).transitionTimingFunction };
+  }, arc);
+  assert.deepEqual(answer, { sweep: false, duration: '0.3s', easing: 'cubic-bezier(0.77, 0, 0.175, 1)' });
+  await page.waitForTimeout(1000);
+  const frames = await sampleFrames(page, arc, 'dash', 1500, () => page.getByLabel('Classes attended').fill('36'));
+  const moved = Math.abs(frames[frames.length - 1].dash - frames[0].dash);
+  assert.ok(moved > 50, `the arc moved (${moved.toFixed(0)} units)`);
+  const took = settleMs(frames, 'dash');
+  assert.ok(took <= 360, `the arc settled ${took.toFixed(0)}ms after the keystroke`);
+  await ctx.close();
+});
+
+test('motion: the settings switch eases its press like every other control', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/settings`);
+  const sw = page.getByRole('switch', { name: 'Leave out classes held before I registered' });
+  await sw.waitFor();
+  const t = await sw.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    // Split on the commas between transitions, not the ones inside cubic-bezier(…).
+    const list = (v) => v.split(/,(?![^(]*\))/).map((s) => s.trim());
+    const i = list(cs.transitionProperty).indexOf('transform');
+    return i < 0 ? null : { duration: list(cs.transitionDuration)[i], easing: list(cs.transitionTimingFunction)[i] };
+  });
+  assert.deepEqual(t, { duration: '0.16s', easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  await ctx.close();
+});
+
+test('motion: the sign-in rings sweep on the shared easing token', async () => {
+  const { ctx, page } = await ctxFor(null);
+  await page.goto(st.app);
+  await page.getByRole('heading', { name: 'Your KL attendance, without the ERP.' }).waitFor();
+  const easings = await page.evaluate(() => [...document.querySelectorAll('.ring-arc')].map((el) => getComputedStyle(el).transitionTimingFunction));
+  assert.equal(easings.length, 3, 'three hero rings');
+  assert.deepEqual([...new Set(easings)], ['cubic-bezier(0.22, 1, 0.36, 1)']);
+  await ctx.close();
+});
+
 test('accessibility: no serious or critical WCAG 2.2 AA issues on any screen', async () => {
   const problems = [];
   for (const [who, viewport] of [[null, { width: 390, height: 844 }], ['main', { width: 390, height: 844 }], ['main', { width: 1440, height: 900 }]]) {

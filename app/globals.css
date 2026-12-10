@@ -448,7 +448,7 @@ button:disabled {
   width: 0;
   border-radius: 26px;
   background: rgb(var(--ink) / 0.1);
-  transition: transform 380ms var(--ease-spring), width 380ms var(--ease-spring);
+  transition: transform 260ms var(--ease-smooth);
   pointer-events: none;
 }
 .dock-fade {
@@ -650,7 +650,7 @@ select optgroup {
   flex: none;
   border-radius: 999px;
   background: var(--switch-off);
-  transition: background-color 220ms ease;
+  transition: background-color 220ms ease, transform 160ms var(--ease-out);
 }
 .switch[aria-checked="true"] {
   background: var(--color-safe);
@@ -802,11 +802,15 @@ select optgroup {
 /* ------------------------------------------------------------------ */
 
 .ring-arc {
-  transition: stroke-dashoffset 800ms var(--ease-smooth);
+  transition: stroke-dashoffset 300ms var(--ease-in-out);
   filter: drop-shadow(0 0 5px color-mix(in oklab, var(--tone) 55%, transparent));
 }
 .ring-arc[data-small="true"] {
   filter: drop-shadow(0 0 3px color-mix(in oklab, var(--tone) 45%, transparent));
+}
+/* The first paint's sweep from zero (count-up) takes its time; later changes answer at once. */
+.ring-arc[data-sweep] {
+  transition: stroke-dashoffset 800ms var(--ease-smooth);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1052,9 +1056,7 @@ select optgroup {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-in,
-  .rise,
-  .flash,
+  /* Movement goes; colour and opacity stay (the .flash highlight, the accordion's fade). */
   .skel {
     animation: none !important;
   }
@@ -1068,17 +1070,50 @@ select optgroup {
   .t-tabs-pill,
   .t-tab,
   .dock-pill,
-  .t-dropdown,
-  .t-modal,
   .t-acc-panel,
-  .t-acc-panel-inner,
   .t-acc-chevron,
   .switch,
   .switch::after {
     transition: none !important;
   }
+  /* Pages and cards fade in without rising. */
+  .page-in,
+  .rise {
+    animation: fade 0.2s ease !important;
+  }
+  /* A card that was just jumped to keeps its highlight over the fade. */
+  .rise.flash {
+    animation: flash 1500ms var(--ease-out) both !important;
+  }
+  /* Popovers and sheets fade in place: no scale, no slide from the edge. */
+  .t-dropdown,
+  .t-modal {
+    transform: none !important;
+  }
+  .t-dropdown {
+    transition: opacity 150ms ease !important;
+  }
+  .t-dropdown.is-closing {
+    transition: opacity 120ms ease !important;
+  }
+  .t-modal {
+    opacity: 0;
+    transition: opacity 200ms ease !important;
+  }
+  .t-modal.is-open {
+    opacity: 1;
+  }
+  .t-modal.is-closing {
+    opacity: 0;
+    transition: opacity 150ms ease !important;
+  }
   .spin {
     animation-duration: 2.4s;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 

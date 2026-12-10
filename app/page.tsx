@@ -8,7 +8,7 @@ import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';
 import { UpNext } from '@/components/up-next';
 import { useFaculty } from '@/components/faculty';
-import { claimIntro } from '@/components/motion';
+import { useIntro } from '@/components/motion';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
 import { BootScreen, LoadError } from '@/components/states';
@@ -37,7 +37,7 @@ export default function AttendancePage() {
 function Attendance() {
   const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges } = useStore();
   const now = useNow(60_000);
-  const [intro] = useState(() => claimIntro());
+  const intro = useIntro();
   const [repairing, setRepairing] = useState(false);
 
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);

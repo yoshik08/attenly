@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Tweens 0 → `to` over `ms` with anime.js's out(4) curve, calling `frame` each frame.
@@ -27,16 +27,33 @@ export function reducedMotion(): boolean {
 
 const PAINTED_KEY = 'attenly:painted';
 
-/** True the first time this session the orchestrated intro may play. */
-export function claimIntro(): boolean {
+/**
+ * True until the orchestrated intro has played once this session. A pure read,
+ * so it is safe in render: React may render a component more than once before
+ * keeping one (Strict Mode always does in development), and a claim written
+ * during render would be spent by the render React throws away.
+ */
+export function introPending(): boolean {
   if (reducedMotion()) return false;
   try {
-    if (sessionStorage.getItem(PAINTED_KEY)) return false;
-    sessionStorage.setItem(PAINTED_KEY, '1');
-    return true;
+    return !sessionStorage.getItem(PAINTED_KEY);
   } catch {
     return false;
   }
+}
+
+/** Plays the intro on the first committed paint this session; afterwards false. */
+export function useIntro(): boolean {
+  const [intro] = useState(introPending);
+  useEffect(() => {
+    if (!intro) return;
+    try {
+      sessionStorage.setItem(PAINTED_KEY, '1');
+    } catch {
+      // Storage unavailable (private mode): the intro may play again next time.
+    }
+  }, [intro]);
+  return intro;
 }
 
 /**

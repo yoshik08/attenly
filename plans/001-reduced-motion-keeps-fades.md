@@ -89,6 +89,10 @@ pop, and `components/gate.tsx:31` shows the hero rings' end state at once.
   .rise {
     animation: fade 0.2s ease !important;
   }
+  /* A card that was just jumped to keeps its highlight over the fade. */
+  .rise.flash {
+    animation: flash 1500ms var(--ease-out) both !important;
+  }
   /* Popovers and sheets fade in place: no scale, no slide from the edge. */
   .t-dropdown,
   .t-modal {
@@ -127,6 +131,9 @@ Popover mounted for 130ms and a closing Sheet for 190ms
 (`components/overlay.tsx:16`, `:149`), so the exit fades (120ms and 150ms)
 finish before unmount. The `animation` shorthand resets `.rise`'s
 `animation-delay` to 0, so cards fade together with no stagger.
+Course cards carry both `.rise` and `.flash` (`components/course.tsx:182`,
+`app/page.tsx:64`). Without the `.rise.flash` rule, the `!important` fade on
+`.rise` would override the highlight.
 
 ## Repo conventions to follow
 

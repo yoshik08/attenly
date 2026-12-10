@@ -11,11 +11,13 @@ current code, target values, steps, boundaries and a feel check.
 | 003 | [Rings answer input in 300ms; keep the 800ms sweep for the first paint](003-ring-arc-follows-input.md) | MEDIUM | Easing & duration | TODO |
 | 004 | [Give the switch's press scale a transition](004-switch-press-transition.md) | LOW | Physicality | TODO |
 | 005 | [Hero rings: use the easing token instead of a hand-typed curve](005-hero-rings-use-token.md) | LOW | Cohesion & tokens | TODO |
+| 006 | [Claim the once-a-session intro in an effect, not during render](006-intro-claim-out-of-render.md) | MEDIUM | Purpose & frequency | TODO |
 
 ## Execution order
 
-001 → 002 → 003 → 004 → 005. All five are independent: no two edit the same
-rule. 001 and 003 both touch `app/globals.css`, but different blocks. 003's
+001 → 002 → 003 → 004 → 005 → 006. All six are independent: no two edit the same
+rule. 006 was found while verifying 003: its sweep test showed the intro never
+played in a fresh tab. 001 and 003 both touch `app/globals.css`, but different blocks. 003's
 `.ring-arc[data-sweep]` rule is still switched off by 001's reduced-motion
 `.ring-arc { transition: none !important; }`, which is intended.
 

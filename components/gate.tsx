@@ -63,7 +63,7 @@ function HeroRings({ className }: { className?: string }) {
               strokeDasharray="100"
               strokeDashoffset={go ? 100 - ring.len : 100}
               className="ring-arc"
-              style={{ stroke: 'var(--tone)', transition: 'stroke-dashoffset 1600ms cubic-bezier(0.22,1,0.36,1)', transitionDelay: `${i * 160}ms` }}
+              style={{ stroke: 'var(--tone)', transition: 'stroke-dashoffset 1600ms var(--ease-smooth)', transitionDelay: `${i * 160}ms` }}
             />
           </g>
         ))}
