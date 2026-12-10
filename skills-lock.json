@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "improve-animations": {
+      "commit": "5feb47473c2b4f0b160c7d82f5361e0669e6864f",
+      "computedHash": "0d4694235ca0c186432d9bd202a4c7c956e0238bd7fae34d86b52f75996a2c45",
+      "skillPath": "skills/improve-animations/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
