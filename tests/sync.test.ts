@@ -34,6 +34,9 @@ let realRead: (image: string) => Promise<string>;
 const G = 'google-sync-test';
 const A = '9900000001';
 const B = '9900000002';
+/** A Y25 B.Tech CSE trimester (PBL) student, under a Google user of their own. */
+const GT = 'google-trimester-test';
+const C = '9900000003';
 
 async function control(body: unknown) {
   const r = await fetch(`${MOCK}/__mock/control`, { method: 'POST', body: JSON.stringify(body) });
@@ -59,6 +62,8 @@ before(async () => {
   process.env.ERP_BASE = MOCK;
   process.env.SESSION_SECRET = 'b'.repeat(64);
   process.env.CRON_SECRET = 'cron-test-secret';
+  // KL's programme-structure sites (lib/klef.ts), served by the mock: Y25's, cut down.
+  process.env.PROGRAM_SITE_URL = `${MOCK}/__program/y{batch}btech/`;
   mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
   await once(mock.stdout!, 'data');
   users = await import('../lib/db/users');
@@ -586,4 +591,117 @@ test('CGPA and fee orders survive a term change when their read fails', async ()
   assert.equal(older.snapshot?.feeOrders.length, first.snapshot.feeOrders.length, 'fee orders kept');
   await resetKnobs();
   await users.setAccountTerm(G, A, null);
+});
+
+/* ------------------------------------------------------------------ */
+/* Trimester students: the programme structure and the next trimester  */
+/* ------------------------------------------------------------------ */
+
+const EVEN_2026 = { academicyear: '30', semesterid: '2', semester: 'Even Sem', yearLabel: '2026-2027' };
+
+test('a trimester student’s programme is read from the batch’s site, kept for a day, and saved on the snapshot', async () => {
+  await resetKnobs();
+  await control({ knobs: { thirdTrimester: false } });
+  const klef = await import('../lib/klef');
+  klef.forgetPrograms();
+  await db.collection('programs').deleteMany({});
+  await users.linkAccount({ googleId: GT, email: 't@example.com', name: 'T', universityId: C, password: 'trisem-pass-3' });
+  const pages = (await counters() as { programPages?: number }).programPages ?? 0;
+  const r = await sync.syncAccount({ user: (await users.getUser(GT))!, universityId: C, force: true });
+  assert.equal(r.code, 'synced');
+  // Even before the third trimester starts, Even Sem holds the latest trimester (T05) over Odd Sem's T04.
+  assert.deepEqual(r.snapshot?.term, EVEN_2026);
+  assert.deepEqual(r.snapshot?.program, {
+    batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: `${MOCK}/__program/y25btech/`,
+  });
+  const stored = await db.collection('programs').findOne({ _id: '25' as never });
+  assert.ok(stored?.map?.branches?.CSE?.['25CS2205E'], 'the cut-down structure is stored for every server instance');
+  assert.ok(!JSON.stringify(stored).includes(C), 'nothing about the student is stored with it');
+  // Read once: the next syncs use the copy (memory, then the database) for a day.
+  const again = await sync.syncAccount({ user: (await users.getUser(GT))!, universityId: C, force: true });
+  assert.equal(again.snapshot?.program?.term, 'T05');
+  klef.forgetPrograms();
+  assert.equal((await klef.programMap('25'))?.batch, '25', 'a fresh instance takes the stored copy');
+  assert.equal(((await counters() as { programPages?: number }).programPages ?? 0) - pages, 1, 'the site was read once');
+  // A batch without a site is simply unknown.
+  assert.equal(await klef.programMap('26'), null);
+  // Semester students have no programme.
+  const a = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(a.snapshot?.program, null);
+});
+
+test('the next trimester is found on its own, even in a semester the ERP lists after Even Sem', async () => {
+  await control({ knobs: { thirdTrimester: true } });
+  const klef = await import('../lib/klef');
+  const session = await fullSync.autoLogin(C, 'trisem-pass-3');
+  // The ERP's order alone (even before the rest) never reaches the third trimester…
+  const plain = await fullSync.pullAll(session);
+  assert.deepEqual([plain.term.academicyear, plain.term.semesterid], ['30', '2']);
+  // …ranked by trimester, Summer Sem 2026-2027 (T06) wins, with or without the shown term as a hint.
+  const ranked = await fullSync.pullAll(session, undefined, { rank: klef.programRanker() });
+  assert.deepEqual([ranked.term.academicyear, ranked.term.semesterid, ranked.term.semester], ['30', '3', 'Summer Sem']);
+  assert.deepEqual(ranked.attendance.map((x) => x.code), ['25CS2311E', '25CS2310E']);
+  const hinted = await fullSync.pullAll(session, undefined, { hint: EVEN_2026, rank: klef.programRanker() });
+  assert.equal(hinted.term.semesterid, '3');
+  // Semester students keep the ERP's order (and its number of asks).
+  const sa = await fullSync.autoLogin(A, 'kl-test-pass');
+  const before = (await counters()).courselists ?? 0;
+  const a = await fullSync.pullAll(sa, undefined, { rank: klef.programRanker() });
+  assert.deepEqual([a.term.academicyear, a.term.semesterid], ['30', '2']);
+  assert.equal(((await counters()).courselists ?? 0) - before, 4, 'no extra asks for a semester student');
+});
+
+test('a semester student’s hinted sync asks about no more terms than before', async () => {
+  await control({ knobs: { thirdTrimester: false } });
+  // Old records: the shown term (Even Sem 2026-2027, the newest) isn't running, so it alone is asked.
+  await db.collection('snapshots').updateMany({ universityId: A }, { $set: { classes: [] } });
+  const before = (await counters()).courselists ?? 0;
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.code, 'synced');
+  assert.deepEqual(r.snapshot?.term, EVEN_2026);
+  assert.equal(((await counters()).courselists ?? 0) - before, 1, 'the shown term only, as before');
+});
+
+test('a trimester whose teaching weeks are all behind it asks about newer terms; one with weeks left does not', async () => {
+  await control({ knobs: { thirdTrimester: true } });
+  // Twelve weeks of classes, the last one yesterday: still "running" by date, but its teaching is done.
+  const day = (ago: number) => new Date(Date.now() + 330 * 60_000 - ago * 86_400_000).toISOString().slice(0, 10);
+  const twelveWeeks = Array.from({ length: 12 }, (_, w) => ({ date: day(1 + w * 7), code: '25CS2205E', period: '1', component: 'L', present: true }));
+  const program = { batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: null };
+  await db.collection('snapshots').updateMany({ universityId: C }, { $set: { classes: twelveWeeks.slice(0, 3), program } });
+  const before = (await counters()).courselists ?? 0;
+  const running = await sync.syncAccount({ user: (await users.getUser(GT))!, universityId: C, force: true });
+  assert.deepEqual(running.snapshot?.term, EVEN_2026, 'three teaching weeks in: the trimester is still on');
+  assert.equal(((await counters()).courselists ?? 0) - before, 1, 'only the running term');
+  await db.collection('snapshots').updateMany({ universityId: C }, { $set: { classes: twelveWeeks, program } });
+  const done = await sync.syncAccount({ user: (await users.getUser(GT))!, universityId: C, force: true });
+  assert.deepEqual([done.snapshot?.term.semesterid, done.snapshot?.term.semester], ['3', 'Summer Sem'], 'moved to the third trimester');
+  assert.equal(done.snapshot?.program?.term, 'T06');
+  assert.equal(done.snapshot?.program?.trimester, 6);
+  await control({ knobs: { thirdTrimester: false } });
+});
+
+test('class timings are saved per account, cleaned, and cleared with null', async () => {
+  const bad = await users.setAccountTimings(GT, '0000000000', [{ period: 1, start: '08:10', end: '09:00' }]);
+  assert.equal(bad, false, 'an account that isn’t linked');
+  assert.equal(
+    await users.setAccountTimings(GT, C, [
+      { period: 2, start: '9:00', end: '09:50' },
+      { period: 1, start: '08:10', end: '09:00' },
+      { period: 3, start: '11:00', end: '10:00' },
+      { period: 99, start: '08:00', end: '09:00' },
+    ] as never),
+    true,
+  );
+  const view = users.viewAccounts((await users.getUser(GT))!).find((a) => a.universityId === C)!;
+  assert.deepEqual(view.timings, [
+    { period: 1, start: '08:10', end: '09:00' },
+    { period: 2, start: '09:00', end: '09:50' },
+  ]);
+  // Re-entering the password keeps them.
+  await users.linkAccount({ googleId: GT, email: 't@example.com', name: 'T', universityId: C, password: 'trisem-pass-3' });
+  assert.equal(users.viewAccounts((await users.getUser(GT))!)[0].timings?.length, 2);
+  await users.setAccountTimings(GT, C, null);
+  assert.equal(users.viewAccounts((await users.getUser(GT))!)[0].timings, null);
+  assert.equal((await db.collection('users').findOne({ googleId: GT }))?.accounts[0].timings, undefined);
 });

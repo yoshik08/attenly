@@ -8,7 +8,7 @@ import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
 import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey } from '@/lib/math';
-import { clockOf, courseTitle, endOf, minutesOf, sortPeriods, startOf, WEEK } from '@/lib/insights';
+import { aheadToday, clockOf, courseTitle, endOf, minutesOf, sortPeriods, startOf, WEEK } from '@/lib/insights';
 import type { ClassRecord } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
@@ -50,11 +50,10 @@ export default function HistoryPage() {
 }
 
 function History() {
-  const { snapshot, holidays } = useStore();
+  const { snapshot, holidays, timetable } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const classes = useMemo(() => snapshot?.classes ?? [], [snapshot]);
-  const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
   const byCode = useMemo(
     () => new Map((snapshot?.attendance ?? []).map((s) => [s.code, { ...s, title: courseTitle(s.title, s.code) }])),
     [snapshot],
@@ -111,9 +110,11 @@ function History() {
     const inTerm = firstClassDate && day >= firstClassDate && date <= today && !holidayOn(holidays, day);
     const isToday = day === dayKey(today);
     const nowMin = today.getHours() * 60 + today.getMinutes();
+    // A period without a time is over once a later one's attendance is in today, or the day is done.
+    const marked = { latest: Math.max(0, ...records.map((r) => Number(r.period) || 0)) };
     const over = (p: (typeof slots)[number]) => {
       const end = minutesOf(endOf(p)) ?? minutesOf(startOf(p));
-      return end != null && end <= nowMin;
+      return end != null ? end <= nowMin : !aheadToday(p, nowMin, marked);
     };
     if (inTerm) {
       for (const p of slots) {

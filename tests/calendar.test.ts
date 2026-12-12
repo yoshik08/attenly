@@ -4,6 +4,7 @@ import { addDays, calendarClasses, defaultUntil, feedSpan, isDay, istToday, time
 import { courseFaculty, facultyOf } from '../lib/faculty';
 import type { TimetableDay, TimetablePeriod } from '../lib/erp/parsers';
 import type { CourseClass } from '../lib/erp/records-parse';
+import { applyTimings, timingsFor } from '../lib/timings';
 
 const P = (n: number, code: string, type: TimetablePeriod['type'], room = 'H-003', start = '', end = ''): TimetablePeriod => ({
   period: `P${n}`,
@@ -16,13 +17,19 @@ const P = (n: number, code: string, type: TimetablePeriod['type'], room = 'H-003
   type,
 });
 
-// Real ERP shape: untimed periods (the bell schedule fills them in), a two-period lab, and a P10 no one has a time for.
-const TIMETABLE: TimetableDay[] = [
+// Real ERP shape: untimed periods, a two-period lab, and a P10 no one has a time for.
+const RAW: TimetableDay[] = [
   { day: 'Mon', periods: [P(1, '24CS2201', 'L'), P(3, '24CS2201', 'P', 'Lab-4'), P(4, '24CS2201', 'P', 'Lab-4'), P(10, '24CS2203', 'L')] },
   { day: 'Wed', periods: [P(2, '24CS2202', 'T', 'C-301, Block 2', '9:00', '9:50')] },
 ];
+// As a Y25 B.Tech PBL student's timetable reaches the calendar: the batch's bell schedule applied.
+const TIMETABLE = applyTimings(RAW, timingsFor(null, { batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: null }));
 
 test('calendar classes: back-to-back periods of one class are one event, untimed ones are counted out', () => {
+  // A section with no class timings: only the period the ERP printed a time for goes in.
+  const none = calendarClasses(RAW);
+  assert.equal(none.untimed, 3);
+  assert.deepEqual(none.classes.map((c) => [c.day, c.code, c.start]), [['Wed', '24CS2202', 9 * 60]]);
   const { classes, untimed } = calendarClasses(TIMETABLE);
   assert.equal(untimed, 1);
   assert.deepEqual(

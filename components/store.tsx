@@ -18,10 +18,12 @@ import type { AccountView } from '@/lib/db/users';
 import type { Dataset } from '@/lib/erp/full-sync';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { keepFailed } from '@/lib/local-snapshot';
-import { termIsRunning } from '@/lib/terms';
+import { hintIsRunning } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
 import { localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
+import { applyTimings, cleanTimings, timingsFor, type PeriodTime, type Timings } from '@/lib/timings';
+import type { TimetableDay } from '@/lib/erp/parsers';
 
 /**
  * A freshly linked account, from the link form. `local` is set when the person signed
@@ -104,6 +106,14 @@ export interface Prefs {
 interface StoreValue extends StoreState {
   settings: Settings;
   activeAccount: AccountView | null;
+  /** The shown account's class timings in force (lib/timings.ts): saved, its programme's, or none. */
+  timings: Timings;
+  /**
+   * The shown term's timetable with those timings applied: every screen that shows or goes
+   * by a class's time reads this one, never `snapshot.timetable`. A period no one gave a
+   * time keeps none.
+   */
+  timetable: TimetableDay[];
   /** The cached counts the person last looked at, for change badges. */
   seen: SeenCounts | null;
   stale: boolean;
@@ -128,6 +138,8 @@ interface StoreValue extends StoreState {
   setHolidays: (list: Holiday[]) => Promise<{ ok: boolean; error?: string }>;
   /** Save the whole room changes list. */
   setRoomChanges: (list: RoomChange[]) => Promise<{ ok: boolean; error?: string }>;
+  /** Save when each period starts and ends for the shown account, or null to go back to the ERP's or the programme's. */
+  setTimings: (list: PeriodTime[] | null) => Promise<{ ok: boolean; error?: string }>;
   markSeen: (code?: string) => void;
   clearDevice: () => void;
   signOut: () => Promise<void>;
@@ -465,7 +477,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           prev && prev.attendance.length > 0
             ? { academicyear: prev.term.academicyear, semesterid: prev.term.semesterid, ...(prev.term.yearLabel ? { yearLabel: prev.term.yearLabel } : {}) }
             : null,
-        running: !!prev && prev.attendance.length > 0 && termIsRunning(prev.classes),
+        running: !!prev && prev.attendance.length > 0 && hintIsRunning(prev),
+        trimester: Boolean(prev?.program),
       });
       const d = await res.json().catch(() => ({}));
       const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
@@ -577,6 +590,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => state.accounts.find((a) => a.universityId === state.active) ?? null,
     [state.accounts, state.active],
   );
+  const timings = useMemo(() => timingsFor(activeAccount?.timings, state.snapshot?.program), [activeAccount, state.snapshot]);
+  const timetable = useMemo(() => applyTimings(state.snapshot?.timetable ?? [], timings), [state.snapshot, timings]);
 
   const ageOf = useCallback(
     (snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - new Date(snap.syncedAt).getTime() : Infinity),
@@ -735,6 +750,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           needsPassword: false,
           lastError: null,
           label: same?.label ?? null,
+          timings: same?.timings ?? [],
         };
         writeLocalAccount(account);
         enterLocal(account, synced);
@@ -867,6 +883,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [runSync],
   );
 
+  const setTimings = useCallback(async (list: PeriodTime[] | null) => {
+    const id = stateRef.current.active;
+    if (!id) return { ok: false, error: 'No ERP account is linked yet.' };
+    const clean = list ? cleanTimings(list) : [];
+    if (stateRef.current.local) {
+      const next = patchLocalAccount({ timings: clean });
+      if (!next) return { ok: false, error: 'This device couldn’t save that.' };
+      setState((p) => ({ ...p, accounts: [localAccountView(next)] }));
+      return { ok: true };
+    }
+    try {
+      const res = await fetch(api('/api/erp/accounts'), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ universityId: id, timings: clean.length > 0 ? clean : null }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: d.error ?? 'Could not save the timings.' };
+      if (Array.isArray(d.accounts)) {
+        const accounts = d.accounts as AccountView[];
+        setState((p) => ({ ...p, accounts }));
+        const cache = read<CacheShape>(CACHE_KEY);
+        if (cache) {
+          cache.accounts = accounts;
+          write(CACHE_KEY, cache);
+        }
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'You look offline. Try again.' };
+    }
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((s) => {
       const next = { ...s, ...patch };
@@ -969,6 +1018,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...state,
       settings,
       activeAccount,
+      timings,
+      timetable,
       seen,
       stale,
       refresh,
@@ -985,11 +1036,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLastInstructionDay,
       setHolidays,
       setRoomChanges,
+      setTimings,
       markSeen,
       clearDevice,
       signOut,
     }),
-    [state, settings, activeAccount, seen, stale, refresh, forceSync, persistSync, stopPersist, renameAccount, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, setHolidays, setRoomChanges, markSeen, clearDevice, signOut],
+    [state, settings, activeAccount, timings, timetable, seen, stale, refresh, forceSync, persistSync, stopPersist, renameAccount, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, setHolidays, setRoomChanges, setTimings, markSeen, clearDevice, signOut],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

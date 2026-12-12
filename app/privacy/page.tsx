@@ -21,7 +21,12 @@ export default function PrivacyPage() {
           open it.
         </li>
         <li>What each sync pulls from the ERP: attendance counts, timetable, internal marks, results and grades.</li>
-        <li>Your holidays and room changes, so every device you sign in on sees them.</li>
+        <li>Your holidays, room changes and class timings, so every device you sign in on sees them.</li>
+        <li>
+          For trimester (PBL) students: which trimester your courses are in. Attenly’s server reads KL’s public
+          programme-structure page for your batch (y25btech.klef.in, y26btech.klef.in) about once a day to work it out;
+          nothing about you is sent to it.
+        </li>
         <li>In your browser: a copy of the last sync, your settings, theme and saved calculator results.</li>
       </ul>
 
@@ -34,7 +39,7 @@ export default function PrivacyPage() {
           Sync, and forgets them after.
         </li>
         <li>
-          Everything Attenly reads from the ERP is kept in your browser too, with your holidays and room changes. Nothing
+          Everything Attenly reads from the ERP is kept in your browser too, with your holidays, room changes and class timings. Nothing
           syncs once every Attenly tab is closed.
         </li>
         <li>Signing out forgets all of it on that device.</li>

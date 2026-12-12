@@ -1,4 +1,5 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
+import { programOf, programRanker } from '@/lib/klef';
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
 import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot } from '@/lib/db/snapshots';
 import { findAccount, getUser, linkAccount } from '@/lib/db/users';
@@ -67,7 +68,9 @@ export async function POST(req: Request) {
     // Re-entering a password keeps the term chosen in Settings.
     const existing = await getUser(me.googleId);
     const chosen = existing ? findAccount(existing, universityId)?.term : null;
-    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true });
+    // A first sync already takes a while: reading a trimester batch's site may add a few seconds.
+    const programWait = { waitMs: 10_000 };
+    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true, rank: programRanker(programWait) });
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }
@@ -78,6 +81,7 @@ export async function POST(req: Request) {
       data,
       previous,
       termOptions: session.termOptions,
+      program: await programOf(data.attendance.map((c) => c.code), programWait),
     });
     await linkAccount({
       googleId: me.googleId,

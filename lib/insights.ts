@@ -251,30 +251,17 @@ export function periodOrder(p: TimetablePeriod): number {
 }
 
 /**
- * KLH's standard bell schedule, in the ERP's own 12-hour, no-am/pm format
- * (`minutesOf` reads 1–6 as afternoon). Lunch is not fixed here: it is whichever
- * period a section has free on every weekday, so this table has no gap for it.
+ * A period's start as the timetable has it: the ERP's printed time, or the one class
+ * timings filled in (lib/timings.ts applyTimings). '' when nothing knows it: the app then
+ * shows the period by number and never guesses a time.
  */
-export const PERIOD_TIMES: Record<number, { start: string; end: string }> = {
-  1: { start: '8:10', end: '9:00' },
-  2: { start: '9:00', end: '9:50' },
-  3: { start: '10:00', end: '10:50' },
-  4: { start: '10:50', end: '11:40' },
-  5: { start: '11:50', end: '12:40' },
-  6: { start: '12:40', end: '1:20' },
-  7: { start: '1:20', end: '2:10' },
-  8: { start: '2:10', end: '3:00' },
-  9: { start: '3:00', end: '3:50' },
-};
-
-/** A period's start: the ERP's time when it prints one, else the bell schedule's ('' when neither knows). */
 export function startOf(p: TimetablePeriod): string {
-  return p.start?.trim() ? p.start : (PERIOD_TIMES[periodOrder(p)]?.start ?? '');
+  return p.start?.trim() ?? '';
 }
 
-/** A period's end: the ERP's time when it prints one, else the bell schedule's ('' when neither knows). */
+/** A period's end, like startOf ('' when unknown). */
 export function endOf(p: TimetablePeriod): string {
-  return p.end?.trim() ? p.end : (PERIOD_TIMES[periodOrder(p)]?.end ?? '');
+  return p.end?.trim() ?? '';
 }
 
 export function sortPeriods(periods: TimetablePeriod[]): TimetablePeriod[] {
@@ -299,11 +286,47 @@ export type DayOff = (date: Date) => boolean;
 const MAX_LOOKAHEAD = 140;
 
 /**
- * The next scheduled class of a course, from `now`. Today's classes count only if their
- * start time (ERP or bell schedule) is known and ahead. Days `off` says are holidays are
- * skipped.
+ * Today's classes the registers already hold, as the class timings fallback reads them:
+ * a period with no time to go by is behind once its own or a later period's attendance is in.
  */
-export function nextClassOf(code: string, timetable: TimetableDay[], now = new Date(), off?: DayOff): NextClass | null {
+export interface Marked {
+  /** The highest period number recorded today; 0 when nothing is yet. */
+  latest: number;
+}
+
+/** What the registers show for the local day of `now` (records dated YYYY-MM-DD). */
+export function markedOn(classes: readonly { date: string; period: string; code?: string }[] | null | undefined, now: Date): Marked {
+  const day = localDayKey(now);
+  let latest = 0;
+  for (const c of classes ?? []) {
+    if (c.date !== day) continue;
+    const n = parseInt(String(c.period).replace(/\D/g, ''), 10);
+    if (Number.isFinite(n)) latest = Math.max(latest, n);
+  }
+  return { latest };
+}
+
+/** A period with no time at all counts as still ahead today until this time, if no attendance passes it first. */
+export const UNTIMED_DAY_ENDS = 17 * 60;
+
+/**
+ * Whether one of today's periods is still ahead. A timed period: its start is later than
+ * now. A period nobody gave a time: no attendance is marked yet for it or for any later
+ * period today, and the day isn't over (UNTIMED_DAY_ENDS). Each marked class moves it on.
+ */
+export function aheadToday(p: TimetablePeriod, nowMin: number, marked?: Marked): boolean {
+  const start = minutesOf(startOf(p));
+  if (start != null) return start > nowMin;
+  if (nowMin >= UNTIMED_DAY_ENDS) return false;
+  return periodOrder(p) > (marked?.latest ?? 0);
+}
+
+/**
+ * The next scheduled class of a course, from `now`. Today's classes count while they are
+ * still ahead (aheadToday: by their time, or for a period without one, by the attendance
+ * `marked` today). Days `off` says are holidays are skipped.
+ */
+export function nextClassOf(code: string, timetable: TimetableDay[], now = new Date(), off?: DayOff, marked?: Marked): NextClass | null {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   // Through the same weekday next week: a course that meets once a week, today, is next seen then.
   // A holiday on its day pushes it a week further (a semester break, several), so with holidays
@@ -315,10 +338,7 @@ export function nextClassOf(code: string, timetable: TimetableDay[], now = new D
     const day = WEEK[(now.getDay() + offset) % 7];
     const periods = sortPeriods(timetable.find((d) => d.day === day)?.periods ?? []).filter((p) => p.subjectCode === code);
     for (const p of periods) {
-      if (offset === 0) {
-        const start = minutesOf(startOf(p));
-        if (start == null || start <= nowMin) continue;
-      }
+      if (offset === 0 && !aheadToday(p, nowMin, marked)) continue;
       return { period: p, day, inDays: offset };
     }
   }
@@ -360,10 +380,11 @@ export interface Agenda {
   periods: TimetablePeriod[];
 }
 
-/** A period with no ERP time and no bell-schedule slot counts as still ahead today until this time. */
-export const UNTIMED_DAY_ENDS = 17 * 60;
-
-export function agendaOf(timetable: TimetableDay[], now = new Date(), off?: DayOff): Agenda | null {
+/**
+ * The first day with classes still ahead: today's that are (aheadToday), else the next
+ * day's. Days `off` says are holidays are skipped.
+ */
+export function agendaOf(timetable: TimetableDay[], now = new Date(), off?: DayOff, marked?: Marked): Agenda | null {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   // Through the same weekday next week, for a timetable whose only day of classes is today;
   // past any holidays in the way.
@@ -373,14 +394,7 @@ export function agendaOf(timetable: TimetableDay[], now = new Date(), off?: DayO
     if (off?.(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))) continue;
     const day = WEEK[(now.getDay() + offset) % 7];
     let periods = sortPeriods(timetable.find((d) => d.day === day)?.periods ?? []);
-    if (offset === 0) {
-      periods = periods.filter((p) => {
-        const start = minutesOf(startOf(p));
-        // Neither the ERP nor the bell schedule knows this period: assume the day runs until late afternoon.
-        if (start == null) return nowMin < UNTIMED_DAY_ENDS;
-        return start > nowMin;
-      });
-    }
+    if (offset === 0) periods = periods.filter((p) => aheadToday(p, nowMin, marked));
     if (periods.length > 0) {
       return { inDays: offset, day, date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset), periods };
     }

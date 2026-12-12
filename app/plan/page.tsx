@@ -42,10 +42,9 @@ function slotKey(day: string, p: TimetablePeriod) {
 }
 
 function PlanTheDay() {
-  const { snapshot, settings, holidays, roomChanges } = useStore();
+  const { snapshot, settings, holidays, roomChanges, timetable } = useStore();
   const now = useNow(60_000);
   const date = useMemo(() => new Date(now), [now]);
-  const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
   const days = useMemo(
     () => WEEK_ORDER.filter((d) => (timetable.find((t) => t.day === d)?.periods.length ?? 0) > 0),

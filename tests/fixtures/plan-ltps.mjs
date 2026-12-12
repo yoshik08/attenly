@@ -34,6 +34,8 @@ export function planLtpsData(now = Date.now()) {
         { day: 'Fri', periods: [period(1, 'SDG', 'L'), period(2, 'GL', 'S'), period(3, 'GL', null)] },
       ],
       internals: [], results: [], cgpaRows: [], cgpa: null, sgpaTerms: [], feeOrders: [], classes: [], termOptions: null, issues: {},
+      // A Y25 B.Tech CSE trimester (PBL) student in T05: the batch's bell schedule gives the untimed periods their times.
+      program: { batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: 'https://y25btech.klef.in/' },
     },
   };
 }

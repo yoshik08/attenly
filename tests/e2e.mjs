@@ -397,6 +397,75 @@ test('attendance: timetable-only lectures have 0/0 rows and working Attend / Ski
   }
 });
 
+/** The LTPS fixture as a student nobody knows the class times of: no programme, today's P1 and P2 marked. */
+function untimedData(now) {
+  const d = planLtpsData(now);
+  const day = new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+  d.snapshot.program = null;
+  d.snapshot.classes = [
+    { date: day, code: 'AOOP', period: '1', component: 'L', present: true },
+    { date: day, code: 'AOOP', period: '2', component: 'L', present: false },
+  ];
+  return d;
+}
+
+test('no class times known: Up next hides times, moves on as attendance is marked, and asks to add timings', async () => {
+  const { ctx, page } = await ctxFor(null, { timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' });
+  try {
+    // Monday 16 Nov 2026, 10:30: P1 and P2 are marked, so the next class is P3 whatever the clock says.
+    const now = new Date('2026-11-16T10:30:00+05:30').getTime();
+    await page.clock.install({ time: now });
+    await page.route('**/api/data**', (route) => route.fulfill({ json: untimedData(now) }));
+    await page.goto(st.app);
+    const card = page.getByRole('region', { name: 'Up next' });
+    await card.waitFor();
+    await card.getByText('Today, after period 2').waitFor();
+    await card.getByText('Period 3').first().waitFor();
+    await card.getByRole('heading', { name: 'Computer Networks and Network Programming' }).waitFor();
+    assert.doesNotMatch(await card.innerText(), /\d{1,2}:\d{2}\s?(am|pm)/i, 'no time is shown anywhere on the card');
+    assert.match(await card.getByTestId('untimed-note').innerText(), /Class times aren’t known for your section yet/);
+    // A course's next class says the period, not a guessed time.
+    const cn = page.getByRole('article', { name: 'Computer Networks and Network Programming', exact: true });
+    await cn.getByRole('link', { name: /Next class today, period 3/ }).waitFor();
+    await card.getByRole('link', { name: 'Add timings' }).click();
+    await page.waitForURL(/\/settings#timings$/);
+    const form = page.getByRole('form', { name: 'Class timings' });
+    await form.waitFor();
+    assert.match(await page.getByTestId('timings-status').innerText(), /Not set/);
+    // As many rows as the ERP timetable has periods (P1–P5), all blank.
+    assert.equal(await form.getByLabel(/^P\d+ starts$/).count(), 5);
+    assert.equal(await form.getByLabel('P3 starts').inputValue(), '');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('a Y25 B.Tech PBL student gets the batch’s bell times; a trimester’s last instruction day is estimated', async () => {
+  const { ctx, page } = await ctxFor(null, { timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' });
+  try {
+    const now = new Date('2026-11-16T10:30:00+05:30').getTime();
+    await page.clock.install({ time: now });
+    const data = planLtpsData(now);
+    // Classes in the weeks of 2, 9 and 16 Nov: three of twelve teaching weeks.
+    data.snapshot.classes = ['2026-11-02', '2026-11-09', '2026-11-16'].map((date) => ({ date, code: 'AOOP', period: '1', component: 'L', present: true }));
+    await page.route('**/api/data**', (route) => route.fulfill({ json: data }));
+    await page.goto(`${st.app}/settings#timings`);
+    assert.match(await page.getByTestId('timings-status').innerText(), /Using the Y25 B\.Tech PBL bell schedule/);
+    const form = page.getByRole('form', { name: 'Class timings' });
+    assert.equal(await form.getByLabel('P1 starts').inputValue(), '08:10');
+    assert.equal(await form.getByLabel('P5 ends').inputValue(), '12:40');
+    assert.match(await page.getByTestId('programme').innerText(), /Y25 B\.Tech PBL · CSE · Year 2 · Trimester 2 \(T05\)/);
+    await page.goto(`${st.app}/forecast`);
+    const trigger = page.getByRole('button', { name: /Last instruction day/ });
+    // Nine weeks to go after this one; the timetable's last day is Friday: Fri 22 Jan 2027.
+    assert.match(await trigger.innerText(), /~22 Jan 2027/);
+    assert.match(await page.getByTestId('instruction-estimate').innerText(), /trimester teaches for 12 weeks, and 3 have had classes so far/);
+    assert.equal(await page.getByText('Add your last instruction day').count(), 0, 'nothing to ask for');
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('force sync from the status pill finishes fast, reusing the ERP session', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(st.app);
@@ -967,6 +1036,8 @@ test('forecast: the last instruction day is picked on the calendar and saved to 
   await page.getByRole('heading', { name: 'Forecast' }).waitFor();
   const trigger = page.getByRole('button', { name: /Last instruction day/ });
   assert.match(await trigger.innerText(), /Month end/, 'unset by default');
+  // A semester student: Attenly can't know it, so it asks.
+  await page.getByText('Add your last instruction day').waitFor();
   const before = await page.locator('section[aria-label="Projected impact"]').innerText();
 
   await trigger.click();
@@ -980,6 +1051,7 @@ test('forecast: the last instruction day is picked on the calendar and saved to 
 
   const label = await trigger.innerText();
   assert.ok(!label.includes('Month end'), 'a date replaced the month end');
+  assert.equal(await page.getByText('Add your last instruction day').count(), 0, 'no longer asked for');
   const after = await page.locator('section[aria-label="Projected impact"]').innerText();
   assert.match(after, /through \d{1,2} \w{3} \d{4}/, 'the copy names the window end');
   assert.notEqual(after.replace(/\s+/g, ''), before.replace(/\s+/g, ''), 'the projection window grew');
@@ -999,6 +1071,47 @@ test('forecast: the last instruction day is picked on the calendar and saved to 
   const cleared = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
   assert.equal(cleared.lastInstructionDay, null);
   await ctx.close();
+});
+
+test('settings: class timings start from the ERP’s own, are saved to the account, and reset', async () => {
+  const { ctx, page } = await ctxFor('main');
+  try {
+    await page.goto(`${st.app}/settings#timings`);
+    const form = page.getByRole('form', { name: 'Class timings' });
+    await form.waitFor();
+    // The mock ERP prints P1 (09:00-09:50) … P5 (1:40-2:30), the afternoon on a 12-hour clock.
+    assert.match(await page.getByTestId('timings-status').innerText(), /From the times your ERP timetable prints/);
+    assert.equal(await form.getByLabel(/^P\d+ starts$/).count(), 6);
+    assert.equal(await form.getByLabel('P1 starts').inputValue(), '09:00');
+    assert.equal(await form.getByLabel('P5 starts').inputValue(), '13:40');
+    const save = form.getByRole('button', { name: 'Save timings' });
+    assert.equal(await save.isDisabled(), true, 'nothing changed yet');
+    // An end before its start is refused.
+    await form.getByLabel('P2 ends').fill('09:10');
+    await save.click();
+    await form.getByRole('alert').filter({ hasText: 'P2 has to end after it starts.' }).waitFor();
+    await form.getByLabel('P2 ends').fill('10:40');
+    await form.getByLabel('P1 starts').fill('08:30');
+    await save.click();
+    await page.getByTestId('timings-status').filter({ hasText: 'Saved for this account.' }).waitFor();
+    const doc = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
+    const timings = doc.accounts.find((a) => a.universityId === '9900000001').timings;
+    assert.deepEqual(timings[0], { period: 1, start: '08:30', end: '09:50' });
+    assert.equal(timings.length, 6);
+    // Every screen goes by them: the timetable's first Monday class starts at 8:30.
+    await page.goto(`${st.app}/timetable?day=Mon`);
+    await page.getByRole('heading', { name: 'Timetable' }).waitFor();
+    // On a phone the week grid is drawn but hidden; the time is in it either way.
+    await page.getByText('8:30 am').first().waitFor({ state: 'attached' });
+    // Reset: back to the ERP's own times.
+    await page.goto(`${st.app}/settings#timings`);
+    await page.getByRole('button', { name: 'Reset timings' }).click();
+    await page.getByTestId('timings-status').filter({ hasText: /From the times your ERP timetable prints/ }).waitFor();
+    const after = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
+    assert.equal(after.accounts.some((a) => a.timings), false);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('settings: the target (a preset, any figure, or a course’s own) drives every screen', async () => {

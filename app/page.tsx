@@ -13,7 +13,7 @@ import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
 import { BootScreen, LoadError } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
-import { deltaOf, nextClassOf, summarize, type CourseSummary } from '@/lib/insights';
+import { deltaOf, markedOn, nextClassOf, summarize, type CourseSummary } from '@/lib/insights';
 import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
 import { ago, useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
@@ -35,13 +35,12 @@ export default function AttendancePage() {
 }
 
 function Attendance() {
-  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges } = useStore();
+  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges, timetable, timings } = useStore();
   const now = useNow(60_000);
   const intro = useIntro();
   const [repairing, setRepairing] = useState(false);
 
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
-  const timetable = snapshot?.timetable;
   const summaries = useMemo(() => subjects.map((s) => summarize(s, settings, timetable)), [subjects, settings, timetable]);
   const byCode = useMemo(() => new Map<string, CourseSummary>(summaries.map((s) => [s.code, s])), [summaries]);
   const ownTargets = summaries.filter((s) => s.target !== settings.target || settings.courseTargets[s.code] != null).length;
@@ -50,6 +49,8 @@ function Attendance() {
   /** Saved holidays: Up next and each course's next class skip them. */
   const off = useCallback((d: Date) => holidayOn(holidays, dayOf(d)) != null, [holidays]);
   const todayHoliday = holidayOn(holidays, dayOf(new Date(now)));
+  /** Today's classes the registers hold: a period without a time is behind once they pass it. */
+  const marked = useMemo(() => markedOn(snapshot?.classes, new Date(now)), [snapshot, now]);
 
   // Arriving from the timetable or Up next: bring the course into view and mark it.
   useEffect(() => {
@@ -125,7 +126,9 @@ function Attendance() {
 
       {summaries.length > 0 && (
         <UpNext
-          timetable={snapshot.timetable}
+          timetable={timetable}
+          marked={marked}
+          timingsKnown={timings.source !== 'none'}
           subjects={subjects}
           summaries={byCode}
           settings={settings}
@@ -168,7 +171,7 @@ function Attendance() {
             </div>
             <div className="grid items-start gap-3 md:grid-cols-2 lg:gap-4">
               {subjects.map((s, i) => {
-                const next = nextClassOf(s.code, snapshot.timetable, new Date(now), off);
+                const next = nextClassOf(s.code, timetable, new Date(now), off, marked);
                 const nextDate = next ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate() + next.inDays) : null;
                 const nextRoom = next && nextDate ? roomOn(roomChanges, next.period.room) : null;
                 return (

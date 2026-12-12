@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
-import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, MapPin, XCircle } from '@phosphor-icons/react';
+import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, XCircle } from '@phosphor-icons/react';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
 import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
-import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type SkipCall } from '@/lib/insights';
+import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type Marked, type SkipCall } from '@/lib/insights';
 import { roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
 import type { FacultyMap } from '@/lib/faculty';
@@ -59,10 +59,11 @@ function callFor(call: SkipCall | null, k: ComponentKey, target: number): Call {
   };
 }
 
-function untilLabel(p: TimetablePeriod, inDays: number, day: string, now: Date, date: Date): string {
+function untilLabel(p: TimetablePeriod, inDays: number, day: string, now: Date, date: Date, marked?: Marked): string {
   if (inDays === 0) {
     const start = minutesOf(startOf(p));
-    if (start == null) return 'Today';
+    // No time for it: the last class marked today says where the day has got to.
+    if (start == null) return marked && marked.latest > 0 ? `Today, after period ${marked.latest}` : 'Today';
     const mins = start - (now.getHours() * 60 + now.getMinutes());
     if (mins < 60) return `Starts in ${mins} min`;
     const h = Math.floor(mins / 60);
@@ -98,7 +99,10 @@ export function UpNext({
   off,
   todayHoliday,
   roomChanges,
+  marked,
+  timingsKnown = true,
 }: {
+  /** The timetable with class timings applied (store.timetable). */
   timetable: TimetableDay[];
   subjects: SubjectAttendance[];
   summaries: Map<string, CourseSummary>;
@@ -111,9 +115,13 @@ export function UpNext({
   /** Today's holiday, said in a line of its own. */
   todayHoliday?: Holiday | null;
   roomChanges?: RoomChange[];
+  /** Today's classes the registers hold: a period without a time is behind once they pass it. */
+  marked?: Marked;
+  /** Whether the account has class timings (saved, or its programme's); false shows "Add timings". */
+  timingsKnown?: boolean;
 }) {
   const date = new Date(now);
-  const agenda = agendaOf(timetable, date, off);
+  const agenda = agendaOf(timetable, date, off, marked);
   if (!agenda) return null;
   const rows = agenda.periods.map((p) => {
     const k: ComponentKey = p.type ?? 'L';
@@ -125,6 +133,9 @@ export function UpNext({
     return { p, k, call, who, where, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };
   });
   const [first, ...rest] = rows;
+  /** A class on the card has no time: say how the card moves on, and where to add times. */
+  const untimed = rows.some((r) => !startOf(r.p));
+  const noneTimed = untimed && !timingsKnown && rows.every((r) => !startOf(r.p));
   const dayWord = agenda.inDays === 0 ? 'Today' : agenda.inDays === 1 ? 'Tomorrow' : FULL_DAY[agenda.day];
   const left = agenda.inDays === 0 ? `${rows.length} more ${rows.length === 1 ? 'class' : 'classes'}` : `${rows.length} ${rows.length === 1 ? 'class' : 'classes'}`;
 
@@ -140,8 +151,17 @@ export function UpNext({
           <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold text-fg-2">
             <span className="text-fg">Up next</span>
             <span aria-hidden>·</span>
-            <span>{untilLabel(first.p, agenda.inDays, agenda.day, date, agenda.date)}</span>
+            <span>{untilLabel(first.p, agenda.inDays, agenda.day, date, agenda.date, marked)}</span>
           </p>
+          {untimed && (
+            <p className="mt-2 text-[13px] leading-relaxed text-fg-2 pretty" data-testid="untimed-note">
+              <Clock size={14} aria-hidden className="mr-1.5 inline-block align-[-2px]" />
+              {noneTimed ? 'Class times aren’t known for your section yet.' : 'Some periods have no time yet.'} Up next moves on as each class’s attendance is marked.{' '}
+              <Link href="/settings#timings" className="link whitespace-nowrap font-semibold">
+                Add timings
+              </Link>
+            </p>
+          )}
           {todayHoliday && (
             <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-fg-2">
               <CalendarX size={14} aria-hidden /> Today is a holiday{todayHoliday.name ? `: ${todayHoliday.name}` : ''}.
