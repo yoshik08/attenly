@@ -10,7 +10,7 @@ import {
   UserCircle,
   Calculator,
   CalendarBlank,
-  CalendarCheck,
+  ClipboardText,
   CalendarX,
   CaretUpDown,
   ChartLineUp,
@@ -53,7 +53,7 @@ interface Section {
 const MAIN: Section[] = [
   { href: '/', label: 'Attendance', Icon: ChartDonut },
   { href: '/timetable', label: 'Timetable', Icon: CalendarBlank },
-  { href: '/plan', label: 'Plan the day', short: 'Plan', Icon: CalendarCheck },
+  { href: '/plan', label: 'Plan the day', short: 'Plan', Icon: ClipboardText },
   { href: '/forecast', label: 'Forecast', Icon: ChartLineUp },
   { href: '/holidays', label: 'Holidays', Icon: CalendarX, blurb: 'Days off, left out of the forecast' },
   { href: '/history', label: 'History', Icon: ClockCounterClockwise, blurb: 'Every class, day by day' },
@@ -227,7 +227,7 @@ function Dock() {
         <div className="dock-fade z-30" aria-hidden />
         <div className="dock z-40">
           <span ref={pill} className="dock-pill" aria-hidden />
-          <ul ref={list} className="relative grid h-full grid-cols-5 px-1">
+          <ul ref={list} className="relative grid h-full grid-cols-5 px-1.5">
             {DOCK.map(({ href, label, short, Icon }) => {
               const active = isActive(pathname, href);
               return (
@@ -236,12 +236,10 @@ function Dock() {
                     href={href}
                     aria-current={active ? 'page' : undefined}
                     aria-label={short ? label : undefined}
-                    className={cn(
-                      'press flex h-full flex-col items-center justify-center gap-[3px] text-[10.5px] font-semibold',
-                      active ? 'text-fg' : 'text-fg-2',
-                    )}
+                    data-on={active}
+                    className="dock-link press"
                   >
-                    <Icon size={23} weight={active ? 'fill' : 'regular'} aria-hidden />
+                    <Icon size={25} weight="fill" aria-hidden />
                     <span className="max-w-full truncate px-0.5">{short ?? label}</span>
                   </Link>
                 </li>
@@ -253,12 +251,10 @@ function Dock() {
                 onClick={() => setMore(true)}
                 aria-expanded={more}
                 aria-haspopup="dialog"
-                className={cn(
-                  'press flex h-full w-full flex-col items-center justify-center gap-[3px] text-[10.5px] font-semibold',
-                  moreActive ? 'text-fg' : 'text-fg-2',
-                )}
+                data-on={moreActive}
+                className="dock-link press"
               >
-                <DotsThreeCircle size={23} weight={moreActive ? 'fill' : 'regular'} aria-hidden />
+                <DotsThreeCircle size={25} weight="fill" aria-hidden />
                 More
               </button>
             </li>
