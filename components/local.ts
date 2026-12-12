@@ -33,6 +33,8 @@ export interface LocalAccount {
   roomChanges: RoomChange[];
   needsPassword: boolean;
   lastError: { code: string; message: string; at: string } | null;
+  /** A nickname for the account (Settings), or null. */
+  label?: string | null;
 }
 
 export function readLocalAccount(): LocalAccount | null {
@@ -52,6 +54,7 @@ export function readLocalAccount(): LocalAccount | null {
       roomChanges: cleanRoomChanges(a.roomChanges),
       needsPassword: Boolean(a.needsPassword),
       lastError: a.lastError ?? null,
+      label: typeof a.label === 'string' && a.label ? a.label.slice(0, 40) : null,
     };
   } catch {
     return null;
@@ -82,7 +85,7 @@ export function patchLocalAccount(patch: Partial<LocalAccount>): LocalAccount | 
 export function localAccountView(a: LocalAccount): AccountView {
   return {
     universityId: a.universityId,
-    label: null,
+    label: a.label ?? null,
     primary: true,
     needsPassword: a.needsPassword,
     lastError: a.lastError,

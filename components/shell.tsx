@@ -19,6 +19,7 @@ import {
   ClockCounterClockwise,
   Exam,
   IdentificationCard,
+  Lightning,
   Megaphone,
   DotsThreeCircle,
   GearSix,
@@ -26,11 +27,12 @@ import {
   Plus,
   Receipt,
   SignOut,
+  Stop,
   ChartDonut,
   WarningCircle,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
-import { LOCAL_AUTO_MS, useStore } from './store';
+import { LOCAL_AUTO_MS, PERSIST_MAX_TRIES, useStore, type PersistState } from './store';
 import { useThemeSync } from './theme';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
@@ -329,16 +331,34 @@ function syncMeaning(code: string | null): { text: string; tone: 'condonation' |
   }
 }
 
+/** How a finished Force sync went, in one line, or null when there is nothing to add. */
+function persistOutcome(done: NonNullable<PersistState['done']>): { text: string; tone: 'safe' | 'condonation' | 'detained' } {
+  const tries = `${done.tries} ${done.tries === 1 ? 'try' : 'tries'}`;
+  if (done.code === 'synced' || done.code === 'fresh') return { text: `Force sync worked on try ${done.tries}.`, tone: 'safe' };
+  if (done.stopped) return { text: `Force sync stopped after ${tries}.`, tone: 'condonation' };
+  if (done.code === 'rate_limited') return { text: `Force sync kept going for ${tries} until the ERP started rate-limiting. Give it a few minutes.`, tone: 'condonation' };
+  if (done.code === 'needs_password' || done.code === 'bad_credentials') return { text: 'Force sync stopped: the ERP wants your password again.', tone: 'detained' };
+  if (done.code === 'offline') return { text: `Force sync stopped after ${tries}: you look offline.`, tone: 'condonation' };
+  return { text: `Force sync gave up after ${tries}. The ERP never finished a sync.`, tone: 'detained' };
+}
+
 function useSyncView() {
   const store = useStore();
-  const { snapshot, sync, stale, activeAccount } = store;
+  const { snapshot, sync, stale, activeAccount, persist } = store;
   const now = useNow(20_000);
-  const failed = Boolean(!sync.running && sync.message && sync.code !== 'synced' && sync.code !== 'fresh');
+  /** Force sync is running: between its attempts the last result is shown as progress, not as a failure. */
+  const persisting = Boolean(persist && !persist.done);
+  const failed = Boolean(!persisting && !sync.running && sync.message && sync.code !== 'synced' && sync.code !== 'fresh');
   const needsPassword = Boolean(activeAccount?.needsPassword);
   const meaning = syncMeaning(sync.code);
+  // The last Force sync's summary, until a later sync replaces it.
+  const outcome = persist?.done && persist.done.at >= (sync.at ?? 0) ? persistOutcome(persist.done) : null;
   let tone: 'none' | 'safe' | 'condonation' | 'detained' | 'mark' = 'none';
   let text = snapshot ? `Synced ${ago(snapshot.syncedAt, now)}` : 'Not synced yet';
-  if (sync.running) {
+  if (persisting) {
+    tone = 'mark';
+    text = `Force sync · try ${persist!.attempt}`;
+  } else if (sync.running) {
     tone = 'mark';
     text = 'Syncing with ERP';
   } else if (needsPassword) {
@@ -350,7 +370,7 @@ function useSyncView() {
   } else if (snapshot && !stale) {
     tone = 'safe';
   }
-  return { ...store, now, failed, needsPassword, meaning, tone, text };
+  return { ...store, now, failed, needsPassword, meaning, tone, text, persisting, outcome };
 }
 
 function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
@@ -360,9 +380,9 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
   const label = (
     <>
       <span data-tone={v.tone} className={cn('dot', v.tone === 'safe' && 'dot-live')} aria-hidden />
-      {v.sync.running ? (
-        <span className="t-shimmer truncate" data-text="Syncing with ERP">
-          Syncing with ERP
+      {v.sync.running || v.persisting ? (
+        <span className="t-shimmer truncate" data-text={v.text}>
+          {v.text}
         </span>
       ) : (
         <span className="truncate">{v.text}</span>
@@ -387,7 +407,7 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
       >
         {label}
         {variant === 'side' && (
-          <ArrowsClockwise size={15} className={cn('ml-auto shrink-0 text-fg-3', v.sync.running && 'spin')} aria-hidden />
+          <ArrowsClockwise size={15} className={cn('ml-auto shrink-0 text-fg-3', (v.sync.running || v.persisting) && 'spin')} aria-hidden />
         )}
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Sync status" placement={variant === 'side' ? 'up' : 'down'}>
@@ -398,13 +418,15 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
 }
 
 function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: () => void }) {
-  const { snapshot, sync, failed, needsPassword, meaning, now, freshMs, activeAccount, forceSync, local } = v;
+  const { snapshot, sync, failed, needsPassword, meaning, now, freshMs, activeAccount, forceSync, persistSync, stopPersist, persist, persisting, outcome, local } = v;
+  const busy = sync.running || persisting;
+  const lastTry = persisting && sync.code && sync.code !== 'synced' && sync.code !== 'fresh' && persist!.attempt > 1 ? meaning.text : null;
   const minutes = Math.round((freshMs / 60000) * 2) / 2;
   return (
     <div className="p-4">
       <div className="flex items-center gap-3">
         <span data-tone={v.tone} className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tone/15">
-          <ArrowsClockwise size={18} className={cn('text-tone', sync.running && 'spin')} aria-hidden />
+          <ArrowsClockwise size={18} className={cn('text-tone', busy && 'spin')} aria-hidden />
         </span>
         <div className="min-w-0">
           {snapshot ? (
@@ -447,16 +469,59 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
           <span>{activeAccount?.lastError?.message ?? 'Enter your ERP password once to resume syncing.'}</span>
         </p>
       )}
-      <button
-        type="button"
-        data-autofocus
-        disabled={sync.running || needsPassword}
-        onClick={() => void forceSync()}
-        className="btn btn-primary press mt-4 w-full"
-      >
-        <ArrowsClockwise size={18} className={sync.running ? 'spin' : ''} aria-hidden />
-        {sync.running ? 'Syncing…' : failed ? 'Try again' : 'Sync now'}
-      </button>
+      {persisting ? (
+        <>
+          <div data-tone="mark" className="mt-3 rounded-[14px] bg-tone/10 p-3" role="status">
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-tone">
+              <Lightning size={16} weight="fill" className="shrink-0" aria-hidden />
+              <span className="tnum">
+                Force sync · try {persist!.attempt} of {persist!.max}
+              </span>
+            </p>
+            <p className="mt-1 pl-[24px] text-[13px] leading-relaxed text-fg-2 pretty">
+              {persist!.stopping
+                ? 'Stopping after this try.'
+                : lastTry
+                  ? `Last try: ${lastTry}. Trying again until the ERP answers or starts rate-limiting.`
+                  : 'Trying until the ERP answers or starts rate-limiting.'}
+            </p>
+          </div>
+          <button type="button" data-autofocus disabled={persist!.stopping} onClick={stopPersist} className="btn btn-secondary press mt-4 w-full">
+            <Stop size={17} weight="fill" aria-hidden />
+            {persist!.stopping ? 'Stopping…' : 'Stop'}
+          </button>
+        </>
+      ) : (
+        <>
+          {outcome && (
+            <p data-tone={outcome.tone} className="mt-3 flex gap-2 text-[13px] leading-relaxed text-fg-2 pretty">
+              <Lightning size={15} weight="fill" className="mt-[3px] shrink-0 text-tone" aria-hidden />
+              <span>{outcome.text}</span>
+            </p>
+          )}
+          <button
+            type="button"
+            data-autofocus
+            disabled={busy || needsPassword}
+            onClick={() => void forceSync()}
+            className="btn btn-primary press mt-4 w-full"
+          >
+            <ArrowsClockwise size={18} className={sync.running ? 'spin' : ''} aria-hidden />
+            {sync.running ? 'Syncing…' : failed ? 'Try again' : 'Sync now'}
+          </button>
+          {!needsPassword && (
+            <>
+              <button type="button" disabled={busy} onClick={() => void persistSync()} className="btn btn-secondary press mt-2 w-full">
+                <Lightning size={17} weight="fill" aria-hidden />
+                Force sync
+              </button>
+              <p className="mt-2 text-center text-[12px] leading-snug text-fg-3 pretty">
+                Keeps trying, up to {PERSIST_MAX_TRIES} times, until the ERP answers or starts rate-limiting.
+              </p>
+            </>
+          )}
+        </>
+      )}
       {needsPassword && (
         <Link href="/settings#accounts" onClick={onDone} className="btn btn-secondary press mt-2 w-full">
           Enter password
@@ -514,7 +579,7 @@ function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
             <span className="min-w-0 flex-1">
               <span className="sr-only">Account </span>
               <span className="block truncate text-[13.5px] font-semibold text-fg">{name}</span>
-              <span className="mono block truncate text-[11.5px] text-fg-3">
+              <span className={cn('block truncate text-[11.5px] text-fg-3', activeAccount && !activeAccount.label && 'mono')}>
                 {activeAccount ? (activeAccount.label ?? activeAccount.universityId) : 'No ERP account yet'}
               </span>
             </span>

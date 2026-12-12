@@ -52,7 +52,9 @@
   --raised: #161619;
   --raised-2: #212125;
   --sheet: #121214;
-  --pop: #161618;
+  /* Popovers (sync status, account menu) are solid black: nothing behind them shows through. */
+  --pop: #000000;
+  --pop-ring: rgba(255, 255, 255, 0.14);
   --line: rgba(255, 255, 255, 0.075);
   --line-2: rgba(255, 255, 255, 0.13);
   --fg: #f5f5f7;
@@ -109,6 +111,7 @@
   --raised-2: #dedee3;
   --sheet: #f7f7f8;
   --pop: #ffffff;
+  --pop-ring: rgba(0, 0, 0, 0.1);
   --line: rgba(0, 0, 0, 0.085);
   --line-2: rgba(0, 0, 0, 0.16);
   --fg: #0b0b0d;
@@ -145,6 +148,7 @@
   --raised-2: #121214;
   --sheet: #000000;
   --pop: #000000;
+  --pop-ring: rgba(255, 255, 255, 0.2);
   --line: rgba(255, 255, 255, 0.14);
   --line-2: rgba(255, 255, 255, 0.22);
   --fg: #ffffff;
@@ -378,6 +382,8 @@ button:disabled {
 .side {
   position: sticky;
   top: 0;
+  /* Above the page, so the sync and account popovers that open from its foot cover what they overlap. */
+  z-index: 30;
   height: 100dvh;
   box-shadow: inset -1px 0 0 var(--color-line);
 }
@@ -1187,6 +1193,52 @@ select optgroup {
   .hue-cell,
   .tt-row {
     transition: none !important;
+  }
+}
+
+/*
+ * Desktop week: each block shows as much of its course's name as its height allows. The rows
+ * share the window's height, so the block's size is the grid's, never its text's.
+ */
+.tt-block {
+  container-type: size;
+}
+/* One line: cut mid-word, so as much of the name shows as fits. */
+.tt-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tt-foot {
+  display: none;
+}
+@container (min-height: 52px) {
+  .tt-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+@container (min-height: 69px) {
+  .tt-title {
+    -webkit-line-clamp: 3;
+  }
+}
+@container (min-height: 92px) {
+  .tt-foot {
+    display: block;
+  }
+}
+@container (min-height: 110px) {
+  .tt-title {
+    -webkit-line-clamp: 4;
+  }
+}
+/* The course row stays one line; when it runs past the edge, it fades out there. */
+@media (min-width: 1024px) {
+  .tt-legend[data-more] {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
   }
 }
 

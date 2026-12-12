@@ -94,7 +94,7 @@ export function Popover({
       aria-label={label}
       data-side={placement}
       className={cn(
-        't-dropdown z-50 overflow-hidden rounded-[22px] bg-pop shadow-[inset_0_0_0_1px_var(--color-line),var(--pop-shadow)]',
+        't-dropdown z-50 overflow-hidden rounded-[22px] bg-pop shadow-[inset_0_0_0_1px_var(--pop-ring),var(--pop-shadow)]',
         placement === 'down'
           ? // Phones: full width under the bar (a narrow trigger can sit anywhere in it).
             'fixed inset-x-3 top-[calc(var(--bar-h)+var(--safe-t)+6px)] lg:absolute lg:inset-x-auto lg:right-0 lg:top-[calc(100%+8px)] lg:w-[340px]'

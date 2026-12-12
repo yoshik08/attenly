@@ -16,6 +16,11 @@ const LOCK_MS = 150_000;
  * instead of leaving the button spinning.
  */
 export const MANUAL_BUDGET_MS = 4_500;
+/**
+ * One attempt of Force sync (the button that keeps trying until the ERP answers or
+ * rate-limits): long enough for a slow ERP to finish a login and the whole pull.
+ */
+export const PERSIST_BUDGET_MS = 25_000;
 /** The app's background refresh logs in again once the saved session's login is this old. */
 const REFRESH_LOGIN_MS = 30 * 60_000;
 
@@ -35,7 +40,7 @@ const classify = classifySyncError;
 function withDeadline<T>(p: Promise<T>, at: number): Promise<T> {
   const ms = Math.max(1, at - Date.now());
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(coded('The ERP took longer than five seconds.', 'erp_slow')), ms);
+    const timer = setTimeout(() => reject(coded(`The ERP took longer than ${Math.round(ms / 1000)} seconds.`, 'erp_slow')), ms);
     p.then(
       (v) => {
         clearTimeout(timer);
@@ -75,13 +80,16 @@ export async function syncAccount(opts: {
    * job logs in every time: that is what notices a password changed on the ERP.
    */
   reuseSession?: boolean;
+  /** How long this run may wait on the ERP (Force sync's attempts); defaults to the button's budget, or the lock's. */
+  budgetMs?: number;
 }): Promise<SyncResult> {
   const { user } = opts;
   const account = findAccount(user, opts.universityId);
   if (!account) return { ok: false, code: 'no_account', message: MESSAGES.no_account, snapshot: null };
   const { universityId } = account;
   // Everything this run asks the ERP has to fit in the promise made to the button.
-  const deadline = Date.now() + (opts.manual ? MANUAL_BUDGET_MS : LOCK_MS);
+  const budget = opts.budgetMs ?? (opts.manual ? MANUAL_BUDGET_MS : null);
+  const deadline = Date.now() + (budget ?? LOCK_MS);
 
   const previous = await getLatestSnapshot(user.googleId, universityId);
   const prevView = previous ? toClientSnapshot(previous) : null;
@@ -129,7 +137,7 @@ export async function syncAccount(opts: {
           registers: true,
           hint: termHint(previous),
           hintRunning: termIsRunning(previous?.classes),
-          ...(opts.manual ? { registersBy: deadline - 500 } : {}),
+          ...(budget != null ? { registersBy: deadline - 500 } : {}),
         });
       };
 

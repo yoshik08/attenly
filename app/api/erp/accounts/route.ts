@@ -1,5 +1,6 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
-import { getUser, makePrimary, removeAccount, setAccountTerm, viewAccounts } from '@/lib/db/users';
+import { getUser, makePrimary, removeAccount, setAccountLabel, setAccountTerm, viewAccounts } from '@/lib/db/users';
+import { LABEL_MAX } from '@/lib/label';
 import { deleteSnapshots } from '@/lib/db/snapshots';
 import { clearErpSessions } from '@/lib/db/erp-session';
 import { deleteRecords } from '@/lib/db/records';
@@ -25,17 +26,25 @@ const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
  *   { universityId, primary: true }                       make an account the primary one
  *   { universityId, term: { academicyear, semesterid } }  sync that year and semester (ERP ids)
  *   { universityId, term: null }                          back to the newest term with attendance
+ *   { universityId, label: 'Sister' }                     give the account a nickname
+ *   { universityId, label: null }                         clear it (so does an empty string)
  */
 export async function PATCH(req: Request) {
   const me = await getGoogleUser();
   if (!me) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { universityId?: unknown; primary?: unknown; term?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { universityId?: unknown; primary?: unknown; term?: unknown; label?: unknown };
   if (typeof body.universityId !== 'string') {
     return Response.json({ ok: false, error: 'Say which account to change.' }, { status: 400 });
   }
   let found: boolean;
   if (body.primary === true) {
     found = await makePrimary(me.googleId, body.universityId);
+  } else if ('label' in body) {
+    const label = body.label;
+    if (label !== null && (typeof label !== 'string' || label.trim().length > LABEL_MAX)) {
+      return Response.json({ ok: false, error: `Keep the nickname to ${LABEL_MAX} characters.` }, { status: 400 });
+    }
+    found = await setAccountLabel(me.googleId, body.universityId, label);
   } else if ('term' in body) {
     const t = body.term as { academicyear?: unknown; semesterid?: unknown } | null;
     if (t !== null && !(typeof t?.academicyear === 'string' && TERM_ID.test(t.academicyear) && typeof t?.semesterid === 'string' && TERM_ID.test(t.semesterid))) {

@@ -460,6 +460,40 @@ test('a manual sync gives up inside five seconds and says the ERP is slow', asyn
 });
 
 
+test('a Force sync attempt waits out a slow ERP that the button gives up on', async () => {
+  // A login slower than the button's budget but well inside one Force sync attempt.
+  await control({ knobs: { loginDelayMs: 6_000 } });
+  await db.collection('erpSessions').deleteMany({});
+  const button = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, manual: true });
+  assert.equal(button.code, 'erp_slow');
+  await db.collection('erpSessions').deleteMany({});
+  const started = Date.now();
+  const attempt = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, reuseSession: true, budgetMs: sync.PERSIST_BUDGET_MS });
+  assert.equal(attempt.code, 'synced');
+  assert.ok(Date.now() - started >= 6_000, 'it waited for the slow login');
+  assert.equal(attempt.snapshot?.attendance.length, 6);
+  await resetKnobs();
+});
+
+test('a nickname is cleaned, saved on its own account, and cleared with null or an empty string', async () => {
+  assert.equal(await users.setAccountLabel(G, A, '  My \t  main\naccount  '), true);
+  let view = users.viewAccounts((await users.getUser(G))!);
+  assert.equal(view.find((a) => a.universityId === A)?.label, 'My main account');
+  // The password and the other account are untouched.
+  const doc = await userDoc();
+  const acc = (doc?.accounts as { universityId: string; creds?: string }[]).find((a) => a.universityId === A);
+  assert.match(String(acc?.creds), /^p1\./);
+  assert.equal(await users.setAccountLabel(G, A, '   '), true);
+  view = users.viewAccounts((await users.getUser(G))!);
+  assert.equal(view.find((a) => a.universityId === A)?.label, null);
+  await users.setAccountLabel(G, A, 'x'.repeat(60));
+  view = users.viewAccounts((await users.getUser(G))!);
+  assert.equal(view.find((a) => a.universityId === A)?.label?.length, 40);
+  assert.equal(await users.setAccountLabel(G, A, null), true);
+  assert.equal(users.viewAccounts((await users.getUser(G))!).find((a) => a.universityId === A)?.label, null);
+  assert.equal(await users.setAccountLabel(G, '1234567890', 'Nobody'), false, 'an account that is not linked');
+});
+
 test('a background sync also reads the fee orders and every course register', async () => {
   await resetKnobs();
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });

@@ -103,7 +103,10 @@ test('health check reports the database and the built-in captcha reader without 
   assert.equal(d.db, 'ok');
   assert.equal(typeof d.linkedUsers, 'number');
   assert.equal(d.solver, true);
-  assert.deepEqual(Object.keys(d).sort(), ['db', 'linkedUsers', 'ms', 'ok', 'solver']);
+  // Passwords are sealed with a key from SESSION_SECRET; the fingerprint lets both deployments be compared.
+  assert.equal(d.passwords, 'encrypted');
+  assert.match(d.passwordKey, /^[0-9a-f]+$/);
+  assert.deepEqual(Object.keys(d).sort(), ['db', 'linkedUsers', 'ms', 'ok', 'passwordKey', 'passwords', 'solver']);
 });
 
 test('signed out: the gate explains the app and starts Google sign-in', async () => {
@@ -249,7 +252,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
 test('privacy page says how credentials are stored', async () => {
   const { ctx, page } = await ctxFor(null);
   await page.goto(`${st.app}/privacy`);
-  await page.getByText('The password is encrypted before it’s sent to Attenly’s database').waitFor();
+  await page.getByText(/encrypts the\s+password \(AES-256-GCM\) before sending it to its MongoDB database/).waitFor();
   await ctx.close();
 });
 
@@ -486,6 +489,46 @@ test('timetable: Add to calendar subscribes Apple and Google Calendar to a live 
   assert.equal((await fetch(feed.replace(/\.([\w-]+)$/, '.AAAA$1'))).status, 401);
   assert.equal((await fetch(`${st.app}/api/calendar`)).status, 401);
   await ctx.close();
+});
+
+test('timetable: on desktop the week fills the window at full text size, and the sidebar menus cover it', async () => {
+  // A Saturday, so today's column is the last one (it once pushed the whole week down to 40% size).
+  for (const [width, height] of [[1278, 647], [1024, 700], [1920, 970]]) {
+    const { ctx, page } = await ctxFor('main', { viewport: { width, height }, deviceScaleFactor: 1.5 });
+    try {
+      await page.clock.setFixedTime(new Date('2026-12-12T10:30:00+05:30'));
+      await page.goto(`${st.app}/timetable`);
+      const grid = page.getByRole('region', { name: 'Weekly timetable' });
+      await grid.getByRole('link').first().waitFor();
+      const m = await page.evaluate(() => {
+        const scaled = [...document.querySelectorAll('*')].some((el) => /scale\((?!1\))/.test(el.style?.transform ?? ''));
+        const block = [...document.querySelectorAll('a.tt-block')].find((a) => a.getBoundingClientRect().width > 0);
+        const title = block?.querySelector('.tt-title');
+        return {
+          scaled,
+          title: title ? getComputedStyle(title).fontSize : null,
+          overflowX: document.documentElement.scrollWidth - innerWidth,
+          bottom: Math.max(...[...document.querySelectorAll('a.tt-block')].map((a) => a.getBoundingClientRect().bottom)),
+        };
+      });
+      assert.equal(m.scaled, false, `${width}px: nothing is scaled`);
+      assert.equal(m.title, '13px', `${width}px: course names keep their size`);
+      assert.ok(m.overflowX <= 0, `${width}px: no sideways scroll`);
+      assert.ok(m.bottom <= height, `${width}px: the whole week is on screen (last block ends at ${m.bottom})`);
+      // The account menu from the sidebar's foot covers the week where they overlap, on solid black.
+      await page.locator('aside').getByRole('button', { name: /Account/ }).click();
+      const menu = page.getByRole('dialog', { name: 'Account' });
+      await menu.waitFor();
+      await page.waitForTimeout(300);
+      const box = await menu.boundingBox();
+      const top = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[role="dialog"][aria-label="Account"]'), [box.x + box.width - 12, box.y + box.height / 2]);
+      assert.equal(top, true, `${width}px: the menu is drawn above the timetable`);
+      assert.equal(await menu.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 0, 0)');
+      await page.keyboard.press('Escape');
+    } finally {
+      await ctx.close();
+    }
+  }
 });
 
 test('plan the day: the strip answers each period as it is planned', async () => {
@@ -728,6 +771,55 @@ test('sync pill: a fast stop says what happened and offers a retry', async () =>
     await page.keyboard.press('Escape');
   } finally {
     await control({ knobs: { rateLimitLogins: false } });
+    await ctx.close();
+  }
+});
+
+test('force sync keeps trying until the ERP answers or starts rate-limiting, and can be stopped', async () => {
+  const { ctx, page } = await ctxFor('main');
+  try {
+    await page.goto(st.app);
+    await page.getByRole('article').first().waitFor();
+    let script = [];
+    let tries = 0;
+    await page.route('**/api/erp/hard-sync', async (route) => {
+      if (JSON.parse(route.request().postData() ?? '{}').mode !== 'persist') return route.continue();
+      tries++;
+      const next = script.shift();
+      if (!next || next === 'real') return route.continue();
+      await new Promise((r) => setTimeout(r, 300));
+      const error = next === 'rate_limited' ? 'The ERP is rate-limiting logins. Try again in a minute.' : 'The ERP is slow right now.';
+      await route.fulfill({ status: next === 'rate_limited' ? 429 : 504, json: { ok: false, code: next, error } });
+    });
+    await page.getByRole('button', { name: /^Sync status/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sync status' });
+
+    // Slow, slow, then rate-limited: three attempts, then it stops and says why.
+    script = ['erp_slow', 'erp_slow', 'rate_limited'];
+    await dialog.getByRole('button', { name: 'Force sync' }).click();
+    await dialog.getByText('Force sync · try 2 of 20').waitFor();
+    await dialog.getByText(/kept going for 3 tries until the ERP started rate-limiting/).waitFor({ timeout: 15_000 });
+    assert.equal(tries, 3);
+
+    // Slow once, then the real sync goes through.
+    tries = 0;
+    script = ['erp_slow', 'real'];
+    await dialog.getByRole('button', { name: 'Force sync' }).click();
+    await dialog.getByText('Force sync worked on try 2.').waitFor({ timeout: 30_000 });
+    assert.equal(tries, 2);
+
+    // Stop ends it after the attempt out now.
+    tries = 0;
+    script = Array(30).fill('erp_slow');
+    await dialog.getByRole('button', { name: 'Force sync' }).click();
+    await dialog.getByText('Force sync · try 2 of 20').waitFor();
+    await dialog.getByRole('button', { name: 'Stop' }).click();
+    const said = await dialog.getByText(/Force sync stopped after \d+ tries/).textContent({ timeout: 10_000 });
+    const n = Number(said.match(/after (\d+)/)[1]);
+    await page.waitForTimeout(2_500);
+    assert.equal(tries, n, 'no attempt after Stop');
+    await page.keyboard.press('Escape');
+  } finally {
     await ctx.close();
   }
 });
@@ -1000,6 +1092,38 @@ test('accounts: add, switch, make primary, remove', async () => {
   assert.equal(doc.erpUid, '9900000001');
   assert.equal(await mongo.db('skipwise').collection('snapshots').countDocuments({ googleId: st.users.main.sub, universityId: '9900000002' }), 0);
   await ctx.close();
+});
+
+test('accounts: a nickname is set and cleared in Settings, and names the account in the menu', async () => {
+  const { ctx, page } = await ctxFor('main', { viewport: { width: 1280, height: 900 } });
+  try {
+    await page.goto(`${st.app}/settings`);
+    const card = page.locator('#accounts li').filter({ hasText: '9900000001' });
+    await card.getByRole('button', { name: 'Add nickname for 9900000001' }).click();
+    const field = card.getByLabel('Nickname for 9900000001');
+    await field.fill('  Me \t again  ');
+    await field.press('Enter');
+    await card.getByText('Me again', { exact: true }).waitFor();
+    const doc = () => mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
+    assert.equal((await doc()).accounts.find((a) => a.universityId === '9900000001').label, 'Me again');
+    await page.locator('aside').getByRole('button', { name: /Account/ }).click();
+    await page.getByRole('dialog', { name: 'Account' }).getByText('Me again', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    // Kept on reload; Escape puts an edit back; empty clears it.
+    await page.reload();
+    await card.getByText('Me again', { exact: true }).waitFor();
+    await card.getByRole('button', { name: 'Rename Me again (9900000001)' }).click();
+    await field.fill('Nope');
+    await field.press('Escape');
+    await card.getByText('Me again', { exact: true }).waitFor();
+    await card.getByRole('button', { name: 'Rename Me again (9900000001)' }).click();
+    await field.fill('');
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await card.getByRole('button', { name: 'Add nickname for 9900000001' }).waitFor();
+    assert.equal((await doc()).accounts.find((a) => a.universityId === '9900000001').label, undefined);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('a password changed on the ERP pauses syncing until it is re-entered', async () => {

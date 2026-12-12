@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ArrowsClockwise, CaretDown, IdentificationCard, Minus, Plus, SignOut, Trash, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, CaretDown, IdentificationCard, Lightning, Minus, PencilSimple, Plus, SignOut, Stop, Trash, X } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
+import type { AccountView } from '@/lib/db/users';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
 import { BootScreen } from '@/components/states';
@@ -20,6 +21,7 @@ import { BASE_PATH } from '@/lib/api';
 import { useTheme } from '@/components/theme';
 import type { Theme } from '@/lib/theme';
 import { ROOM_MAX, roomKey, type RoomChange } from '@/lib/prefs';
+import { LABEL_MAX } from '@/lib/label';
 
 export default function SettingsPage() {
   const { phase } = useStore();
@@ -469,6 +471,62 @@ function RoomChangesSection() {
   );
 }
 
+/** An account's nickname, edited in place on its card: Enter saves, Escape puts it back, empty shows the ID. */
+function NicknameForm({ account, onDone }: { account: AccountView; onDone: () => void }) {
+  const { renameAccount } = useStore();
+  const [draft, setDraft] = useState(account.label ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = `nick-${account.universityId}`;
+  return (
+    <form
+      className="w-full"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await renameAccount(account.universityId, draft.trim() ? draft : null);
+        setBusy(false);
+        if (r.ok) onDone();
+        else setError(r.error ?? 'Could not save the nickname.');
+      }}
+    >
+      <label htmlFor={id} className="label !mb-1.5">
+        Nickname for <span className="mono">{account.universityId}</span>
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          id={id}
+          className="field !min-h-[40px] min-w-0 max-w-[280px] flex-1 !text-[15px]"
+          value={draft}
+          maxLength={LABEL_MAX}
+          placeholder="Me, Sister, Roommate…"
+          autoComplete="off"
+          autoFocus
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`${id}-note`}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              onDone();
+            }
+          }}
+        />
+        <button type="submit" className="btn btn-primary btn-sm press" disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm press" onClick={onDone} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+      <p id={`${id}-note`} className={cn('mt-1.5 text-[12.5px]', error ? 'text-det' : 'text-fg-3')} role={error ? 'alert' : undefined}>
+        {error ?? 'Shown in the account menu and here. Leave it empty to show the University ID.'}
+      </p>
+    </form>
+  );
+}
+
 function Settings() {
   const store = useStore();
   const { settings, updateSettings, accounts, active, user, snapshot, local } = store;
@@ -483,6 +541,9 @@ function Settings() {
     updateSettings({ courseTargets: next });
   };
   const [repair, setRepair] = useState<string | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const { persist, persistSync, stopPersist, sync } = store;
+  const persisting = Boolean(persist && !persist.done);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [accError, setAccError] = useState<string | null>(null);
@@ -521,21 +582,43 @@ function Settings() {
                     <IdentificationCard size={22} className="text-fg-2" aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">
-                      {a.label ?? <span className="mono">{a.universityId}</span>}
-                      {!local && a.primary && <span data-tone="none" className="chip !min-h-[22px] !text-[11px]">primary</span>}
-                      {!local && a.universityId === active && <span data-tone="safe" className="chip !min-h-[22px] !text-[11px]">showing</span>}
-                    </p>
-                    {a.label && <p className="mono text-[12.5px] text-fg-3">{a.universityId}</p>}
-                    <p className={cn('mt-1 text-[13px]', a.needsPassword ? 'text-cond' : a.lastError ? 'text-det' : 'text-fg-2')}>
-                      {a.needsPassword
-                        ? (a.lastError?.message ?? 'Syncing is paused until you enter the ERP password again.')
-                        : a.lastError
-                          ? `Last sync didn’t finish: ${a.lastError.message}`
-                          : a.lastSyncAt
-                            ? `Synced ${ago(a.lastSyncAt, now)}`
-                            : 'Not synced yet'}
-                    </p>
+                    {naming === a.universityId ? (
+                      <NicknameForm account={a} onDone={() => setNaming(null)} />
+                    ) : (
+                      <>
+                        <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">
+                          <span className="min-w-0 break-words">{a.label ?? <span className="mono">{a.universityId}</span>}</span>
+                          {!local && a.primary && <span data-tone="none" className="chip !min-h-[22px] !text-[11px]">primary</span>}
+                          {!local && a.universityId === active && <span data-tone="safe" className="chip !min-h-[22px] !text-[11px]">showing</span>}
+                          <button
+                            type="button"
+                            className="press -my-1 inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12.5px] font-medium text-fg-3 hover:bg-raised hover:text-fg"
+                            onClick={() => setNaming(a.universityId)}
+                            aria-label={a.label ? `Rename ${a.label} (${a.universityId})` : `Add nickname for ${a.universityId}`}
+                          >
+                            <PencilSimple size={14} aria-hidden />
+                            {a.label ? 'Rename' : 'Add nickname'}
+                          </button>
+                        </p>
+                        {a.label && <p className="mono text-[12.5px] text-fg-3">{a.universityId}</p>}
+                      </>
+                    )}
+                    {a.universityId === active && persisting ? (
+                      <p className="mt-1 text-[13px] text-fg-2 tnum" role="status">
+                        Force sync · try {persist!.attempt} of {persist!.max}
+                        {persist!.attempt > 1 && sync.message ? `. Last try: ${sync.message}` : ''}
+                      </p>
+                    ) : (
+                      <p className={cn('mt-1 text-[13px]', a.needsPassword ? 'text-cond' : a.lastError ? 'text-det' : 'text-fg-2')}>
+                        {a.needsPassword
+                          ? (a.lastError?.message ?? 'Syncing is paused until you enter the ERP password again.')
+                          : a.lastError
+                            ? `Last sync didn’t finish: ${a.lastError.message}`
+                            : a.lastSyncAt
+                              ? `Synced ${ago(a.lastSyncAt, now)}`
+                              : 'Not synced yet'}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 hair-t pt-4">
@@ -564,6 +647,24 @@ function Settings() {
                     <button type="button" className={cn('btn btn-sm press', a.needsPassword ? 'btn-primary' : 'btn-secondary')} onClick={() => setRepair(a.universityId)}>
                       {a.needsPassword ? 'Enter password' : 'Change password'}
                     </button>
+                    {a.universityId === active && !a.needsPassword &&
+                      (persisting ? (
+                        <button type="button" className="btn btn-secondary btn-sm press" onClick={stopPersist} disabled={persist!.stopping}>
+                          <Stop size={14} weight="fill" aria-hidden />
+                          {persist!.stopping ? 'Stopping…' : 'Stop force sync'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm press"
+                          onClick={() => void persistSync()}
+                          disabled={sync.running}
+                          title="Keeps trying until the ERP answers or starts rate-limiting"
+                        >
+                          <Lightning size={14} weight="fill" aria-hidden />
+                          Force sync
+                        </button>
+                      ))}
                   </div>
                   {!local && (
                     <ConfirmButton

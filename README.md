@@ -32,8 +32,8 @@ The ERP's login captcha is read by a model that runs inside the app, so you neve
   <tr><td><b>Where</b></td><td>On the web at <a href="https://attenly-kl.vercel.app">attenly-kl.vercel.app</a> and <a href="https://yoshik.xyz/attenly">yoshik.xyz/attenly</a> (the same app), plus an Android build, <code>attenly.apk</code>, on the <a href="https://github.com/yoshik08/attenly/releases/tag/android-latest">android-latest release</a></td></tr>
   <tr><td><b>Price</b></td><td>Free. No ads</td></tr>
   <tr><td><b>Needs</b></td><td>A Google account to sign in, and your KL ERP University ID and password</td></tr>
-  <tr><td><b>Sync</b></td><td>In the background every 10 minutes, whenever you open the app and the data is older than about 5.5 minutes, or when you press sync</td></tr>
-  <tr><td><b>Accounts</b></td><td>Link several ERP accounts to one Google sign-in</td></tr>
+  <tr><td><b>Sync</b></td><td>In the background every 10 minutes, whenever you open the app and the data is older than about 5.5 minutes, or when you press sync. When the ERP is struggling, <b>Force sync</b> keeps trying (up to 20 times) until it answers or starts rate-limiting</td></tr>
+  <tr><td><b>Accounts</b></td><td>Link several ERP accounts to one Google sign-in, each with a nickname you can change in Settings</td></tr>
 </table>
 
 ## Features
@@ -45,7 +45,7 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 ### Everything else from the ERP
 
 - **Marks** and **CGPA**
-- **Timetable**, also as a calendar feed you can subscribe to
+- **Timetable**: on a computer the whole week fits the window at full text size, also as a calendar feed you can subscribe to
 - **Forecast** to the last instruction day, and an attendance **calculator**
 - **Holidays**: days off you add, left out of the forecast, Up next, Plan the day, History and the calendar feed
 - **Room changes**: a class moved to another room for a few days, shown on the timetable and in Up next

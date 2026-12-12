@@ -9,7 +9,7 @@ import { DataGate } from '@/components/states';
 import { defaultDayOf, FULL_DAY, WEEK_ORDER } from '@/components/day-strip';
 import { Empty, PageHeader, TermLine } from '@/components/page';
 import { CalendarButton } from '@/components/calendar-export';
-import { FitScreen } from '@/components/fit-screen';
+import { FillWindow } from '@/components/fill-window';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey, type Status } from '@/lib/math';
 import { clockOf, courseTitle, endOf, minutesOf, periodOrder, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
@@ -255,9 +255,12 @@ function Timetable() {
         />
       </div>
 
-      {/* Desktop: the whole week on one screen, scaled to the window and the browser zoom. */}
-      <FitScreen className="hidden lg:block">
-        <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} className="lg:!pt-2" />
+      {/*
+        Desktop: the whole week on one screen. The rows share the window's height, so it fits
+        without scrolling at any window size or zoom; text never shrinks to get there.
+      */}
+      <FillWindow className="hidden lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]">
+        <PageHeader title="Timetable" sub={<TermLine term={term} />} actions={<CalendarButton />} className="lg:!pt-4" />
         <Legend
           courses={courses}
           lit={lit}
@@ -277,7 +280,7 @@ function Timetable() {
           holidays={holidays}
           roomChanges={roomChanges}
         />
-      </FitScreen>
+      </FillWindow>
     </div>
   );
 }
@@ -299,9 +302,40 @@ function Legend({
   onHover: (c: string | null) => void;
   onPin: (c: string) => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // One line at every width (the week below gets the height); a mouse wheel scrolls it sideways.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    // The far edge fades only while there are more courses past it.
+    const mark = () => {
+      const more = el.scrollLeft < el.scrollWidth - el.clientWidth - 1;
+      if (more) el.dataset.more = '';
+      else delete el.dataset.more;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if (max <= 0) return;
+      const next = Math.min(max, Math.max(0, el.scrollLeft + e.deltaY));
+      if (next === el.scrollLeft) return;
+      e.preventDefault();
+      el.scrollLeft = next;
+    };
+    mark();
+    const ro = new ResizeObserver(mark);
+    ro.observe(el);
+    el.addEventListener('scroll', mark, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', mark);
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, []);
   return (
     <section aria-label="Courses this week" className="mt-6 lg:mt-3">
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-bar sm:mx-0 sm:px-0 lg:flex-wrap">
+      <ul ref={list} className="tt-legend -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-bar sm:mx-0 sm:px-0">
         {courses.map((c) => {
           const on = lit === c.code;
           return (
@@ -315,6 +349,7 @@ function Legend({
                 onFocus={() => onHover(c.code)}
                 onBlur={() => onHover(null)}
                 onClick={() => onPin(c.code)}
+                title="Light it up across the week; click to keep it lit"
                 style={{ '--h': c.hue } as CSSProperties}
                 className={cn(
                   'tt-row press flex items-center gap-2.5 rounded-[14px] bg-surface py-2 pl-3 pr-3.5 text-left hair hover:bg-raised',
@@ -334,7 +369,6 @@ function Legend({
           );
         })}
       </ul>
-      <p className="mt-2 hidden text-[12px] text-fg-3 lg:block">Point at a course to light it up across the week; click to keep it lit.</p>
     </section>
   );
 }
@@ -370,13 +404,14 @@ function WeekGrid({
   rows.forEach((r, i) => {
     if (r.kind === 'period') lineOf.set(r.n, i + 2);
   });
-  const template = ['auto', ...rows.map((r) => (r.kind === 'gap' ? '18px' : 'minmax(80px, 1fr)'))].join(' ');
+  // Period rows share the height the window leaves; below 48px each the page scrolls instead.
+  const template = ['auto', ...rows.map((r) => (r.kind === 'gap' ? '10px' : 'minmax(48px, 1fr)'))].join(' ');
   const todayCol = days.indexOf(today);
   const todayDate = dates.get(today);
 
   return (
-    <section aria-label="Weekly timetable" className="mt-3 flex flex-1 flex-col pb-2">
-      <div className="relative grid flex-1 gap-x-2 gap-y-2" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}>
+    <section aria-label="Weekly timetable" className="mt-1.5 flex flex-col pb-1.5">
+      <div className="relative grid flex-1 gap-x-2 gap-y-1.5" style={{ gridTemplateColumns: `48px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}>
         {todayCol >= 0 && (
           <div
             aria-hidden
@@ -391,9 +426,12 @@ function WeekGrid({
           const past = !!todayDate && dt < todayDate && !isToday;
           const off = holidayOn(holidays, dayOf(dt));
           return (
-            <div key={d} className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1 pt-3" style={{ gridColumn: i + 2, gridRow: 1 }}>
-              <span className={cn('figure text-[26px]', past ? 'text-fg-3' : 'text-fg')}>{dt.getDate()}</span>
-              <span className={cn('text-[13px] font-semibold', isToday ? 'text-fg' : past ? 'text-fg-3' : 'text-fg-2')}>{FULL_DAY[d]}</span>
+            <div key={d} className="flex min-w-0 flex-wrap items-baseline gap-x-2 px-1.5 pb-0.5 pt-1" style={{ gridColumn: i + 2, gridRow: 1 }}>
+              <span className={cn('figure text-[21px]', past ? 'text-fg-3' : 'text-fg')}>{dt.getDate()}</span>
+              <span className={cn('text-[13.5px] font-semibold', isToday ? 'text-fg' : past ? 'text-fg-3' : 'text-fg-2')}>
+                <span className="min-[1180px]:hidden">{d}</span>
+                <span className="hidden min-[1180px]:inline">{FULL_DAY[d]}</span>
+              </span>
               {off && (
                 <span className="hatch mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px] font-semibold text-fg-2 hair" title={off.name || 'Holiday'}>
                   <CalendarX size={11} aria-hidden className="shrink-0" />
@@ -412,9 +450,9 @@ function WeekGrid({
 
         {rows.map((r, i) =>
           r.kind === 'period' ? (
-            <div key={`h${r.n}`} className="flex flex-col items-end pr-1 pt-2.5" style={{ gridColumn: 1, gridRow: i + 2 }}>
-              <span className="figure text-[17px] text-fg-2">{r.n}</span>
-              {startOf(r.sample) && <span className="mono mt-1 text-[10.5px] text-fg-3">{clockOf(startOf(r.sample))}</span>}
+            <div key={`h${r.n}`} className="flex flex-col items-end pr-1 pt-1.5" style={{ gridColumn: 1, gridRow: i + 2 }}>
+              <span className="figure text-[16px] text-fg-2">{r.n}</span>
+              {startOf(r.sample) && <span className="mono mt-0.5 whitespace-nowrap text-[11px] text-fg-3">{clockOf(startOf(r.sample))}</span>}
             </div>
           ) : (
             <div key={`g${r.after}`} aria-hidden className="flex items-center" style={{ gridColumn: '2 / -1', gridRow: i + 2 }}>
@@ -439,8 +477,9 @@ function WeekGrid({
                 data-slots={b.periods.map((p) => slotId(d, p)).join(' ')}
                 data-on={lit === b.code || undefined}
                 href={`/#course-${b.code}`}
+                title={c?.title}
                 className={cn(
-                  'hue-block press z-10 flex min-w-0 flex-col rounded-[16px] p-3',
+                  'tt-block hue-block press z-10 flex min-w-0 flex-col rounded-[14px] px-2.5 py-1.5',
                   live && '!shadow-[inset_0_0_0_2px_rgb(var(--ink)/0.85)]',
                   off && 'opacity-75 grayscale',
                 )}
@@ -449,10 +488,9 @@ function WeekGrid({
                 <span className="sr-only">
                   {FULL_DAY[d]}, period {range(b)}:{' '}
                 </span>
-                <span className={cn('hue-ink text-[13.5px] font-semibold leading-snug', b.to > b.from ? 'line-clamp-4' : 'line-clamp-2')}>
-                  {c?.title ?? b.code}
-                </span>
-                <span className="hue-meta mt-1 truncate text-[12px]">
+                <span className="tt-title hue-ink text-[13px] font-semibold leading-[17px]">{c?.title ?? b.code}</span>
+                <span className="hue-meta mt-0.5 truncate text-[12px] leading-4">
+                  {live && <span className="mr-1.5 inline-block rounded-full bg-fg px-1.5 align-[1px] text-[10px] font-bold leading-[15px] text-black">Now</span>}
                   {typeLabel(b.type)}
                   {where.room ? (
                     <>
@@ -464,9 +502,8 @@ function WeekGrid({
                   {off && <span className="sr-only">, holiday</span>}
                 </span>
                 {b.to > b.from && (
-                  <span className="hue-meta mt-auto pt-2 text-[11px] font-semibold opacity-75">{b.to - b.from + 1} periods</span>
+                  <span className="tt-foot hue-meta mt-auto pt-1 text-[11px] font-semibold opacity-75">{b.to - b.from + 1} periods</span>
                 )}
-                {live && <span className="absolute right-2 top-2 rounded-full bg-fg px-1.5 py-px text-[10px] font-bold text-black">Now</span>}
               </Link>
             );
           });

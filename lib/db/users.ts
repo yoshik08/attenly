@@ -2,6 +2,7 @@ import type { WithId } from 'mongodb';
 import { getDb } from './mongo';
 import { canSealPasswords, isCurrentSeal, openPassword, sealPassword } from './password-seal';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '../prefs';
+import { cleanLabel } from '../label';
 
 /**
  * Attenly user, keyed by Google account id.
@@ -257,6 +258,23 @@ export async function makePrimary(googleId: string, universityId: string): Promi
     if (i <= 0) return null;
     const [a] = accounts.splice(i, 1);
     return [a, ...accounts];
+  });
+  return found;
+}
+
+/** Give an account a nickname, or clear it with null or an empty string. */
+export async function setAccountLabel(googleId: string, universityId: string, label: string | null): Promise<boolean> {
+  let found = false;
+  const clean = label == null ? '' : cleanLabel(label);
+  await mutateAccounts(googleId, (accounts) => {
+    const i = accounts.findIndex((a) => a.universityId === universityId);
+    found = i >= 0;
+    if (i < 0) return null;
+    const a = { ...accounts[i] };
+    if (clean) a.label = clean;
+    else delete a.label;
+    accounts[i] = a;
+    return accounts;
   });
   return found;
 }
