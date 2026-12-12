@@ -277,8 +277,7 @@ function Holidays() {
       </div>
 
       <Footnote>
-        Sundays are always off. {local ? 'Signed in without Google, holidays are kept in this browser only.' : 'Holidays are saved to your Google account, so every device you sign in on sees them.'}{' '}
-        Up next and Plan the day skip a holiday; Forecast counts it for neither side, like a Sunday.
+        Sundays are always off. {local ? 'Kept in this browser only.' : 'Saved to your account.'}
       </Footnote>
     </div>
   );

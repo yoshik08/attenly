@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { WarningCircle, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { cn } from './cn';
 import { TermChange } from './term-picker';
@@ -69,8 +69,7 @@ export function Notice({
     <div
       role={role}
       data-tone={tone}
-      className={cn('card glow rounded-[20px] p-4', className)}
-      style={{ '--gs': '280px', '--gx': '-130px', '--gy': '-150px' } as CSSProperties}
+      className={cn('card rounded-[20px] p-4', className)}
     >
       <div className="flex gap-3">
         <WarningCircle size={20} weight="fill" className="mt-px shrink-0 text-tone" aria-hidden />
@@ -100,11 +99,7 @@ export function Empty({
 }) {
   return (
     <div className={cn('card mt-8 flex flex-col items-start p-6 lg:p-8', className)}>
-      {Icon && (
-        <span className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-raised hair">
-          <Icon size={24} className="text-fg-2" aria-hidden />
-        </span>
-      )}
+      {Icon && <Icon size={22} className="mb-3 text-fg-3" aria-hidden />}
       <p className="text-[17px] font-semibold">{title}</p>
       {children && <div className="mt-1.5 max-w-[56ch] text-[14px] leading-relaxed text-fg-2 pretty">{children}</div>}
       {action && <div className="mt-5">{action}</div>}

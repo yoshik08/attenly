@@ -196,8 +196,7 @@ function Answer({
   return (
     <div
       data-tone={status ?? 'none'}
-      className="card glow p-5 sm:p-6"
-      style={{ '--gs': '420px', '--gx': '-170px', '--gy': '-200px' } as React.CSSProperties}
+      className="card p-5 sm:p-6"
       aria-live="polite"
     >
       <div className="flex items-center gap-5">

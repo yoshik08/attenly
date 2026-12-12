@@ -24,3 +24,9 @@ npm-debug.log*
 
 # local test stack
 tests/.stack.json
+
+# editor and agent files
+AGENTS.md
+CLAUDE.md
+.claude/
+.agents/

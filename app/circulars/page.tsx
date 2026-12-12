@@ -115,7 +115,7 @@ function Circulars() {
       )}
 
       <Footnote>
-        From the registrar&rsquo;s office on the ERP. A circular&rsquo;s document is read from the ERP when you open it.
+        From the registrar&rsquo;s office.
       </Footnote>
     </div>
   );

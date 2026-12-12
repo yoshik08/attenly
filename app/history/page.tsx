@@ -296,7 +296,6 @@ function History() {
                     </span>
                   </span>
                   <span className="chip shrink-0">
-                    <span className="dot" aria-hidden />
                     {STATE[r.state].label}
                   </span>
                 </li>
@@ -304,8 +303,7 @@ function History() {
             </ol>
           )}
           <Footnote className="mt-5">
-            Read from the ERP&rsquo;s class registers. &ldquo;Not taken&rdquo; is a timetable period the register never
-            recorded, so the class did not happen.
+            &ldquo;Not taken&rdquo; means the register has no entry for that period.
           </Footnote>
         </section>
       </div>

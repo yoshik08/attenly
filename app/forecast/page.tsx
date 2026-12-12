@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarX, Sparkle, Target } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Target } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
@@ -243,9 +243,9 @@ function Forecast() {
                 setBunkTarget(null);
                 setBunkOpen(true);
               }}
-              className="btn btn-primary btn-sm press !h-10"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-fg px-3.5 text-[13px] font-semibold text-black hover:opacity-90"
             >
-              <Sparkle size={16} weight="fill" aria-hidden />
+              <CalendarMinus size={16} aria-hidden />
               Estimate bunk days
             </button>
             <Link
@@ -427,16 +427,14 @@ function Forecast() {
             })}
           </ul>
           <Footnote className="mt-5">
-            Bands: safe 85% and up, condonation 75–85, medical certificate and condonation 65–75, detained under 65.
-            Holidays (Sundays and the days on the Holidays tab) count for neither side.
+            Safe 85%+, condonation 75 to 85, medical 65 to 75, detained below 65.
           </Footnote>
         </section>
       </div>
 
       <Sheet open={bunkOpen} onClose={() => setBunkOpen(false)} title="Estimate bunk days">
         <p className="text-[14px] text-fg-2 pretty">
-          Pick the attendance you want to finish on. Attenly finds the most whole days you can skip from today to {endLabel}, going to every other
-          class, with every course still at or above it by the ERP&rsquo;s own rounding.
+          The most full days you can skip until {endLabel} and still finish every course at or above your target.
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-raised/60 px-4 py-3 hair">
           <span id="bunk-target-label" className="text-[15px] font-medium">
@@ -446,7 +444,7 @@ function Forecast() {
         </div>
         {end.source === 'none' && (
           <p className="mt-3 text-[13px] text-fg-2 pretty">
-            No last instruction day yet, so this only runs to {endLabel}.{' '}
+            Only counts up to {endLabel} for now.{' '}
             <button
               type="button"
               className="link"
@@ -455,9 +453,9 @@ function Forecast() {
                 openPicker();
               }}
             >
-              Add it
+              Set the last instruction day
             </button>{' '}
-            for the whole semester.
+            to cover the whole semester.
           </p>
         )}
         {bunk && (
@@ -484,7 +482,7 @@ function Forecast() {
                 {bunk.classDays === 0
                   ? 'No classes are left in this window.'
                   : bunk.tightest.length > 0
-                    ? `Skipping any whole day drops ${bunk.tightest.map((c) => byCode.get(c)?.title ?? c).join(', ')} under ${goal}%. Try a lower figure, or plan single classes on Plan the day.`
+                    ? `Any full day off drops ${bunk.tightest.map((c) => byCode.get(c)?.title ?? c).join(', ')} under ${goal}%. Try a lower target, or skip single classes on Plan the day.`
                     : `Every day left has a course that needs it to stay at ${goal}%.`}
               </p>
             ) : (
@@ -527,8 +525,7 @@ function Forecast() {
           </div>
         )}
         <p className="mt-4 text-[12px] leading-relaxed text-fg-3 pretty">
-          An estimate from your timetable: it assumes every class on it is held, and that you go to every class not on this list. Holidays you
-          saved or marked here stay off. When two days cost the same, the later one goes first so you build a cushion before you use it.
+          Assumes every timetabled class happens and you go to all the others. Holidays are left out.
         </p>
         <div className="mt-5 flex items-center justify-between gap-3 hair-t pt-4">
           <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setBunkOpen(false)}>

@@ -34,8 +34,7 @@ export function Band({ status, className }: { status: Status | null; className?:
     );
   }
   return (
-    <span data-tone={status} className={cn('band inline-flex items-center gap-1.5 text-tone', className)}>
-      <span className="dot" aria-hidden />
+    <span data-tone={status} className={cn('band inline-flex items-center text-tone', className)}>
       {STATUS_LABEL[status]}
     </span>
   );
@@ -183,12 +182,6 @@ export function CourseRow({
       style={{ '--i': index } as CSSProperties}
       aria-label={summary.title}
     >
-      {/* The light sits behind the ring, top right. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-24 -top-28 -z-10 h-[300px] w-[300px]"
-        style={{ background: 'radial-gradient(closest-side, color-mix(in oklab, var(--tone) 22%, transparent), transparent)' }}
-      />
       {/* The whole head toggles the plan for a pointer; keyboards use the Plan button. */}
       <div
         onClick={() => setOpen((o) => !o)}
@@ -207,9 +200,9 @@ export function CourseRow({
       </div>
 
       {summary.components.length > 0 ? (
-        <ul className="mt-4 flex flex-col gap-1" aria-label={`${summary.title}: classes by type`}>
+        <ul className="mt-3 divide-y divide-line" aria-label={`${summary.title}: classes by type`}>
           {summary.components.map((c) => (
-            <li key={c.k} className="flex items-center justify-between gap-3 rounded-[12px] bg-white/[0.035] px-3 py-[7px] text-[13px]">
+            <li key={c.k} className="flex items-center justify-between gap-3 py-2 text-[13px]">
               <span className="min-w-0">
                 <span className="block text-fg-2">{c.label}</span>
                 {faculty?.[c.k] && (
@@ -298,7 +291,7 @@ export function CourseRow({
                   const d = delta.find((x) => x.k === c.k);
                   const pre = tcbr?.[c.k] ?? 0;
                   return (
-                    <div key={c.k} className="rounded-[16px] bg-white/[0.035] p-3.5">
+                    <div key={c.k} className="rounded-[10px] bg-raised/60 p-3.5">
                       <p className="flex items-baseline justify-between text-[13px] text-fg-2">
                         <span>{c.label}</span>
                         <span className="tnum font-semibold text-fg">

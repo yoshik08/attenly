@@ -125,8 +125,7 @@ function Marks() {
       </Link>
 
       <Footnote>
-        Read from the ERP when you open this screen, at most every 20 minutes. Weighted marks are what count toward the internal
-        total; the raw score is out of each component&rsquo;s own maximum.
+        Weighted marks are what count toward the internal total.
       </Footnote>
     </div>
   );
@@ -235,7 +234,7 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
 function ExamRooms({ seating }: { seating: { date: string; examType: string; slot: string; courseCode: string; room: string }[] }) {
   return (
     <section aria-label="Exam rooms" className="mt-7">
-      <div data-tone="mark" className="card glow p-5 lg:p-6" style={{ '--gs': '360px', '--gx': '-150px', '--gy': '-190px' } as CSSProperties}>
+      <div data-tone="mark" className="card p-5 lg:p-6">
         <p className="flex items-center gap-2 text-[13px] font-semibold text-fg-2">
           <MapPin size={16} weight="fill" aria-hidden /> Exam rooms
         </p>

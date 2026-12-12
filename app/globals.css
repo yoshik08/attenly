@@ -1,11 +1,6 @@
 @import "tailwindcss";
 
-/* ------------------------------------------------------------------ */
-/* Attenly — an instrument on true black.                              */
-/* Neutral greys carry the structure; colour only ever means a band.   */
-/* A band's colour shows up as light (a glow behind a ring or a card), */
-/* never as decoration.                                                */
-/* ------------------------------------------------------------------ */
+/* Attenly: greys for structure; colour only ever means an attendance band. */
 
 /* Every colour is a variable, so a theme (Settings → Theme) swaps the palette at run time:
    dark (the default), light (dark inverted) and OLED (true black everywhere, white text).
@@ -13,9 +8,9 @@
    hairlines, hover tints) and black is the paper, so `bg-white/[0.05]` stays a faint wash
    and `text-black` on a filled `bg-fg` chip stays readable in every theme. */
 @theme inline {
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-archivo), var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -76,7 +71,6 @@
   --pill: #3a3a3f;
   --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --switch-off: #39393d;
-  --sheen: rgba(255, 255, 255, 0.035);
   --skel-a: #0f0f12;
   --skel-b: #17171b;
   --scroll: #2a2a2e;
@@ -133,7 +127,6 @@
   --pill: #ffffff;
   --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --switch-off: #d5d5da;
-  --sheen: rgba(255, 255, 255, 0.6);
   --skel-a: #ececef;
   --skel-b: #f6f6f8;
   --scroll: #c9c9ce;
@@ -163,7 +156,6 @@
   --track: #000000;
   --pill: #2a2a2e;
   --switch-off: #2c2c30;
-  --sheen: transparent;
   --skel-a: #0a0a0b;
   --skel-b: #151517;
   --scroll: #2a2a2e;
@@ -320,35 +312,12 @@ button:disabled {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: 16px;
   background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
-/* A sheen along the top edge: the material catching light. */
-.card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(180deg, var(--sheen), transparent 38%);
-}
-/* The band as light behind the content. */
-.glow::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  width: var(--gs, 360px);
-  height: var(--gs, 360px);
-  left: var(--gx, -150px);
-  top: var(--gy, -170px);
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--tone) 24%, transparent), transparent);
-  transition: background 400ms ease;
-}
 .inset {
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--color-raised);
 }
 .hair-b {
@@ -644,10 +613,6 @@ select optgroup {
   flex: none;
   background: var(--tone);
 }
-.dot-live {
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone) 22%, transparent), 0 0 10px color-mix(in oklab, var(--tone) 70%, transparent);
-}
-
 /* iOS-style switch */
 .switch {
   position: relative;
@@ -809,10 +774,6 @@ select optgroup {
 
 .ring-arc {
   transition: stroke-dashoffset 300ms var(--ease-in-out);
-  filter: drop-shadow(0 0 5px color-mix(in oklab, var(--tone) 55%, transparent));
-}
-.ring-arc[data-small="true"] {
-  filter: drop-shadow(0 0 3px color-mix(in oklab, var(--tone) 45%, transparent));
 }
 /* The first paint's sweep from zero (count-up) takes its time; later changes answer at once. */
 .ring-arc[data-sweep] {
@@ -889,37 +850,6 @@ select optgroup {
   background: rgb(var(--ink) / 0.22);
 }
 
-/* ------------------------------------------------------------------ */
-/* Sync in progress: a light passing across the words                  */
-/* ------------------------------------------------------------------ */
-
-.t-shimmer {
-  position: relative;
-  display: inline-block;
-  color: var(--color-fg-3);
-}
-.t-shimmer::before {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: linear-gradient(90deg, transparent 0%, transparent 40%, var(--fg-strong) 50%, transparent 60%, transparent 100%);
-  background-size: 250% 100%;
-  background-repeat: no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  animation: t-shimmer 1.6s linear infinite;
-}
-@keyframes t-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: 0% 0;
-  }
-}
 
 /* Figures that just changed: only the new digits pop in. */
 @keyframes t-digit-pop-in {
@@ -991,20 +921,9 @@ select optgroup {
     transform: none;
   }
 }
-/* Siblings arriving one after another (capped, so a long list never waits). */
+/* Lists arrive with the page: one quick fade, no stagger. */
 .rise {
-  animation: rise 300ms var(--ease-out) both;
-  animation-delay: calc(min(var(--i, 0), 8) * 24ms);
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  animation: fade 180ms var(--ease-out) both;
 }
 
 /* A course that was just jumped to. */
@@ -1064,9 +983,6 @@ select optgroup {
 @media (prefers-reduced-motion: reduce) {
   /* Movement goes; colour and opacity stay (the .flash highlight, the accordion's fade). */
   .skel {
-    animation: none !important;
-  }
-  .t-shimmer::before {
     animation: none !important;
   }
   .t-digit-group.is-animating .t-digit {
@@ -1151,15 +1067,14 @@ select optgroup {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: radial-gradient(130% 90% at 0% 0%, oklch(0.66 0.13 var(--h) / 0.3), transparent 60%),
-    linear-gradient(160deg, oklch(0.42 0.095 var(--h) / 0.78), oklch(0.29 0.065 var(--h) / 0.62) 78%);
-  box-shadow: inset 0 0 0 1px oklch(0.8 0.1 var(--h) / 0.24), inset 0 1px 0 oklch(0.97 0.04 var(--h) / 0.14);
+  background: oklch(0.33 0.07 var(--h) / 0.72);
+  box-shadow: inset 0 0 0 1px oklch(0.8 0.1 var(--h) / 0.2);
   transition: opacity 220ms var(--ease-smooth), filter 220ms var(--ease-smooth), box-shadow 220ms var(--ease-smooth),
     transform 160ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .hue-block:hover {
-    box-shadow: inset 0 0 0 1px oklch(0.85 0.1 var(--h) / 0.45), inset 0 1px 0 oklch(0.96 0.04 var(--h) / 0.14);
+    box-shadow: inset 0 0 0 1px oklch(0.85 0.1 var(--h) / 0.45);
   }
 }
 .hue-ink {
@@ -1182,7 +1097,7 @@ select optgroup {
   filter: saturate(0.3);
 }
 [data-focus] .hue-block[data-on] {
-  box-shadow: inset 0 0 0 1.5px oklch(0.88 0.11 var(--h) / 0.8), 0 0 28px oklch(0.7 0.12 var(--h) / 0.35);
+  box-shadow: inset 0 0 0 1.5px oklch(0.88 0.11 var(--h) / 0.8);
 }
 .hue-cell,
 .tt-row {
@@ -1244,8 +1159,7 @@ select optgroup {
 
 /* Course hues on a light page: pale tints with dark ink, the same hue per course. */
 [data-theme="light"] .hue-block {
-  background: radial-gradient(130% 90% at 0% 0%, oklch(0.93 0.06 var(--h) / 0.9), transparent 60%),
-    linear-gradient(160deg, oklch(0.9 0.07 var(--h)), oklch(0.94 0.04 var(--h)) 78%);
+  background: oklch(0.93 0.05 var(--h));
   box-shadow: inset 0 0 0 1px oklch(0.6 0.1 var(--h) / 0.28);
 }
 @media (hover: hover) and (pointer: fine) {

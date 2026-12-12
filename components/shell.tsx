@@ -313,9 +313,9 @@ function Dock() {
 function syncMeaning(code: string | null): { text: string; tone: 'condonation' | 'detained' } {
   switch (code) {
     case 'erp_slow':
-      return { text: 'ERP slow — showing last sync', tone: 'condonation' };
+      return { text: 'ERP slow, showing last sync', tone: 'condonation' };
     case 'rate_limited':
-      return { text: 'ERP busy — showing last sync', tone: 'condonation' };
+      return { text: 'ERP busy, showing last sync', tone: 'condonation' };
     case 'offline':
       return { text: 'You’re offline', tone: 'condonation' };
     case 'solver_unavailable':
@@ -334,13 +334,13 @@ function syncMeaning(code: string | null): { text: string; tone: 'condonation' |
 /** How a finished Force sync went, in one line. */
 function persistOutcome(done: NonNullable<PersistState['done']>): { text: string; tone: 'safe' | 'condonation' | 'detained' } {
   const took = stopwatch(done.tookMs);
-  if (done.code === 'synced' || done.code === 'fresh') return { text: `Force sync got through: the ERP answered in ${took}.`, tone: 'safe' };
-  if (done.stopped) return { text: `Stopped waiting after ${took}. Whatever the ERP sends back is still saved and shows on your next visit.`, tone: 'condonation' };
-  if (done.code === 'rate_limited') return { text: 'The ERP started rate-limiting logins. Give it a few minutes before you press Force sync again.', tone: 'condonation' };
-  if (done.code === 'needs_password' || done.code === 'bad_credentials') return { text: 'Force sync stopped: the ERP wants your password again.', tone: 'detained' };
-  if (done.code === 'offline') return { text: `Force sync stopped after ${took}: you look offline.`, tone: 'condonation' };
-  if (done.code === 'erp_slow') return { text: `Waited ${took} and the ERP still hadn’t finished. The background sync keeps trying.`, tone: 'detained' };
-  return { text: `Force sync stopped after ${took} without new data.`, tone: 'detained' };
+  if (done.code === 'synced' || done.code === 'fresh') return { text: `Synced. The ERP took ${took}.`, tone: 'safe' };
+  if (done.stopped) return { text: `Stopped waiting after ${took}. If the ERP answers later, it still gets saved.`, tone: 'condonation' };
+  if (done.code === 'rate_limited') return { text: 'The ERP is rate-limiting logins. Give it a few minutes.', tone: 'condonation' };
+  if (done.code === 'needs_password' || done.code === 'bad_credentials') return { text: 'The ERP wants your password again.', tone: 'detained' };
+  if (done.code === 'offline') return { text: `Stopped after ${took}: you look offline.`, tone: 'condonation' };
+  if (done.code === 'erp_slow') return { text: `Waited ${took}, the ERP still hadn’t finished. The background sync will keep trying.`, tone: 'detained' };
+  return { text: `Stopped after ${took} without new data.`, tone: 'detained' };
 }
 
 function useSyncView() {
@@ -382,14 +382,8 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
   const btn = useRef<HTMLButtonElement>(null);
   const label = (
     <>
-      <span data-tone={v.tone} className={cn('dot', v.tone === 'safe' && 'dot-live')} aria-hidden />
-      {v.sync.running || v.persisting ? (
-        <span className="t-shimmer truncate" data-text={v.text}>
-          {v.text}
-        </span>
-      ) : (
-        <span className="truncate">{v.text}</span>
-      )}
+      <span data-tone={v.tone} className="dot" aria-hidden />
+      <span className="truncate">{v.text}</span>
     </>
   );
   return (
@@ -445,13 +439,11 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
       </div>
       {local ? (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Signed in without Google, so Attenly’s server keeps nothing. While this app is open, even in a background tab,
-          it quietly pulls fresh numbers from the ERP straight to this browser every {Math.round(LOCAL_AUTO_MS / 60000)} minutes.
+          Syncs to this browser every {Math.round(LOCAL_AUTO_MS / 60000)} minutes while a tab is open. Nothing is kept on the server.
         </p>
       ) : (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Attenly signs into the ERP for you whenever your data is older than {minutes} minutes and this app is open, and on
-          its own in the background.
+          Syncs every {minutes} minutes while the app is open, and every 10 in the background.
         </p>
       )}
       {failed && !needsPassword && (
@@ -484,7 +476,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
             <p className="mt-1 pl-[24px] text-[13px] leading-relaxed text-fg-2 pretty">
               {persist!.stopping
                 ? 'Stopping…'
-                : `A busy ERP takes 30–45 seconds a page, but it answers. Attenly waits for each page instead of asking again, for up to ${patience} minutes.`}
+                : `Waiting for the ERP to answer, up to ${patience} min. Nothing is asked twice.`}
             </p>
           </div>
           <button type="button" data-autofocus disabled={persist!.stopping} onClick={stopPersist} className="btn btn-secondary press mt-4 w-full">
@@ -517,7 +509,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
                 Force sync
               </button>
               <p className="mt-2 text-center text-[12px] leading-snug text-fg-3 pretty">
-                For a slow ERP: waits for every page to load, up to {patience} minutes, without reloading anything.
+                When the ERP is slow. Waits up to {patience} min instead of giving up.
               </p>
             </>
           )}

@@ -138,7 +138,7 @@ function SemesterSection() {
     <Section
       id="semester"
       title="Semester"
-      note="Attenly shows the newest semester you have courses in on the ERP, and a trimester (PBL) student’s next trimester as soon as it starts. Pick one yourself to look back at an earlier semester."
+      note="Automatic follows your newest semester (or trimester). Choose one to look back at an older one."
     >
       <div className="card p-4 sm:p-5">
       <Segmented
@@ -166,8 +166,8 @@ function SemesterSection() {
               </span>
               {programTermLabel(program) ? ` · ${programTermLabel(program)}` : ''}.{' '}
               {program.source
-                ? 'Read from KL’s programme structure. Attenly moves on to the next trimester’s semester by itself.'
-                : 'A trimester batch: Attenly moves on to the next trimester’s semester by itself.'}
+                ? 'From KL’s programme structure. Moves to the next trimester on its own.'
+                : 'Moves to the next trimester on its own.'}
             </p>
           )}
         </>
@@ -296,7 +296,7 @@ function WidgetSection() {
   return (
     <Section
       title="iPhone widget"
-      note="Copies a script for the Scriptable app: a 4×2 grid of your courses. In Scriptable, tap +, paste, then add a Medium Scriptable widget and pick the script. It updates itself after every sync on the website (Google sign-in only). Copy again if you change your target or class weights."
+      note="A 4×2 grid of your courses for the Scriptable app. Paste it as a new script, then add a Medium widget. Copy it again after changing your target or weights."
     >
       <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
         <p className="text-[15px] font-semibold">Scriptable widget</p>
@@ -379,7 +379,7 @@ function TimingsSection() {
     <Section
       id="timings"
       title="Class timings"
-      note="When each period of your day starts and ends. Up next, the timetable, Plan the day, History and the calendar use them."
+      note="Start and end of each period."
     >
       {count === 0 ? (
         <p className="text-[14px] text-fg-2">Timings can be set once your timetable has synced.</p>
@@ -445,16 +445,16 @@ function TimingsSection() {
 }
 
 const THEME_NOTES: Record<Theme, string> = {
-  dark: 'The default: near-black surfaces on a black page.',
-  light: 'Dark inverted: dark text on white, bands deepened so they read in daylight.',
-  oled: 'True black everywhere with white text. Saves battery on OLED phones.',
+  dark: 'Default.',
+  light: 'Easier to read in daylight.',
+  oled: 'Pure black. Saves battery on OLED screens.',
 };
 
 /** Dark (the default), light or OLED, for this device. */
 function ThemeSection() {
   const [theme, setTheme] = useTheme();
   return (
-    <Section id="theme" title="Theme" note="How Attenly looks on this device.">
+    <Section id="theme" title="Theme" note="On this device.">
       <div className="card p-4 sm:p-5">
         <Segmented
           label="Theme"
@@ -528,7 +528,7 @@ function RoomChangesSection() {
     <Section
       id="room-changes"
       title="Room changes"
-      note="A room moved or renamed? Type the room it is now next to the one on your timetable. Every page and the calendar export then show the updated room. Leave a row blank to keep it as it is."
+      note="Class moved? Type the new room next to the old one. Leave blank to keep it."
     >
       {rooms.length === 0 ? (
         <p className="text-[14px] text-fg-2">Rooms can be changed once your timetable has synced.</p>
@@ -677,8 +677,8 @@ function Settings() {
         title={local ? 'ERP account' : 'ERP accounts'}
         note={
           local
-            ? 'Signed in without Google: this account and its data live in this browser only. It re-syncs every 3 minutes while Attenly is open in a tab, even in the background.'
-            : 'Each linked account syncs on its own. The primary one opens first.'
+            ? 'Signed in without Google, so everything stays in this browser.'
+            : 'The primary account opens first.'
         }
       >
         {accounts.length === 0 ? (
@@ -811,7 +811,7 @@ function Settings() {
 
       <ThemeSection />
 
-      <Section id="up-next" title="Up next" note="The bar at the top of Attendance with your next class and whether to go. On this device only.">
+      <Section id="up-next" title="Up next" note="The next-class card at the top of Attendance. On this device.">
         <div className="grouped">
           <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
             <span id="hide-up-next-label" className="text-[15px] font-medium">
@@ -843,7 +843,7 @@ function Settings() {
       <Section
         id="target"
         title="Target attendance"
-        note="One figure for the whole app: the budgets on every course, the rings, the verdicts, Up next, the calculator, Plan the day, Forecast and the timetable. Pick 75%, 85% or any figure from 50 to 100. The college's bands themselves (85 safe, 75 condonation, 65 medical, below that detained) do not move."
+        note="Every budget, ring and verdict in the app aims at this. The college's bands (85, 75, 65) don't change."
       >
         <div className="card p-4 sm:p-5">
         <Segmented
@@ -892,7 +892,7 @@ function Settings() {
       <Section
         id="course-targets"
         title="Targets per course"
-        note="Give a course its own target, say a tougher one for a subject you can’t afford to slip in. Its card, ring, verdicts, Up next, Plan the day, Forecast and the timetable all use it; every other course keeps the target above."
+        note="A different target for one course. Everything else keeps the one above."
       >
         <div className="grouped">
           {(snapshot?.attendance ?? []).length === 0 && (
@@ -940,7 +940,7 @@ function Settings() {
         )}
       </Section>
 
-      <Section title="Class weights" note="How much each class type counts. The ERP uses lecture 100, tutorial 100, practical 50, skilling 25.">
+      <Section title="Class weights" note="The ERP uses 100 / 100 / 50 / 25.">
         <div className="card p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {COMPONENT_ORDER.map((k: ComponentKey) => (
@@ -953,7 +953,7 @@ function Settings() {
         </div>
       </Section>
 
-      <Section title="Late-joiner fix" note="Joined a course late? The ERP drops classes held before you registered. Tell Attenly how many, per course, so the figures match.">
+      <Section title="Late-joiner fix" note="Joined late? Leave out the classes held before you registered, per course.">
         <div className="grouped">
           <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
             <span id="tcbr-label" className="text-[15px] font-medium">Leave out classes held before I registered</span>
@@ -996,7 +996,7 @@ function Settings() {
       <WidgetSection />
 
       {local ? (
-        <Section title="Signed in without Google" note="Your login and everything Attenly read from the ERP live in this browser only. Signing out forgets both.">
+        <Section title="Signed in without Google" note="Your login and data stay in this browser. Signing out clears them.">
           <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
             <p className="min-w-0 text-[15px] font-semibold">
               <span className="mono">{active}</span>
@@ -1020,7 +1020,7 @@ function Settings() {
             </div>
           </Section>
 
-          <Section title="This device" note="Attenly keeps a copy of your last sync, your settings and saved calculator results in this browser so the app opens instantly.">
+          <Section title="This device" note="A copy of your last sync and settings, so the app opens instantly.">
             {cleared ? (
               <p className="text-[14px] text-safe">Cleared. The next load pulls everything from the cloud again.</p>
             ) : (

@@ -136,7 +136,7 @@ function TermPanel({ id, shown, onClose }: { id: string; shown: string; onClose:
         <div className="min-w-0">
           <p className="text-[15px] font-semibold">Show another semester</p>
           <p className="mt-0.5 text-[13px] text-fg-2 pretty">
-            {pinned ? `Kept on ${shown || 'the one you picked'} until you reset it.` : `Automatic: the newest semester you have courses in${shown ? `, now ${shown}` : ''}.`}
+            {pinned ? `Stays on ${shown || 'this one'} until you reset it.` : `Automatic: the newest semester you have courses in${shown ? `, now ${shown}` : ''}.`}
           </p>
         </div>
         <button type="button" className="icon-btn press -mr-1 -mt-1 !h-9 !w-9 shrink-0" onClick={onClose} aria-label="Close">
@@ -162,12 +162,12 @@ function TermPanel({ id, shown, onClose }: { id: string; shown: string; onClose:
       )}
       <p className="mt-3 text-[12.5px] text-fg-3 pretty" aria-live="polite">
         {busy
-          ? 'Pulling that semester from the ERP. When it’s slow this takes a minute or more; Attenly waits for it.'
+          ? 'Getting it from the ERP. Can take a minute when the ERP is slow.'
           : late
-            ? `Saved. The ERP didn’t send ${label || 'it'} yet (${sync.message ?? 'it was too slow'}); the background sync keeps trying.`
+            ? `Saved, but the ERP hasn’t sent ${label || 'it'} yet. The background sync will keep trying.`
             : local
-              ? 'Saved in this browser, so it stays after a reload.'
-              : 'Saved with your account, so it stays after a reload, on every device.'}{' '}
+              ? 'Saved in this browser.'
+              : 'Saved to your account.'}{' '}
         {!busy && (
           <Link href="/settings#semester" className="link">
             More in Settings

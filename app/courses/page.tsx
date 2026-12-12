@@ -185,7 +185,7 @@ function Courses() {
         </>
       )}
 
-      <Footnote>From the Courses tab of your ERP profile, read when you open this screen. L-T-P-S hours come from your synced timetable; credits from your results, or worked out from those hours (≈) until a result is out.</Footnote>
+      <Footnote>Credits marked ≈ are worked out from L-T-P-S hours until results are out.</Footnote>
     </div>
   );
 }

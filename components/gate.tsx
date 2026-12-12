@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { ArrowsClockwise, Calculator, GoogleLogo, IdentificationCard, Key } from '@phosphor-icons/react';
+import { GoogleLogo, IdentificationCard } from '@phosphor-icons/react';
 import { CANONICAL_ORIGIN, HOME } from '@/lib/api';
 import { LinkForm } from './link-form';
 import { Sheet } from './overlay';
@@ -44,10 +44,6 @@ function HeroRings({ className }: { className?: string }) {
   const a = 0.85 * 2 * Math.PI;
   return (
     <div className={cn('relative aspect-square', className)} aria-hidden>
-      <div
-        className="absolute inset-[8%] rounded-full opacity-70 blur-3xl"
-        style={{ background: 'conic-gradient(from 0deg, rgba(52,212,122,0.28), rgba(255,178,62,0.2), rgba(106,168,255,0.24), rgba(52,212,122,0.28))' }}
-      />
       <svg viewBox="0 0 300 300" className="relative h-full w-full -rotate-90 overflow-visible">
         {rings.map((ring, i) => (
           <g key={ring.r} data-tone={ring.tone}>
@@ -73,12 +69,6 @@ function HeroRings({ className }: { className?: string }) {
     </div>
   );
 }
-
-const POINTS = [
-  { Icon: Key, title: 'Signs in for you', body: 'It reads the ERP captcha itself. You type your password once.' },
-  { Icon: ArrowsClockwise, title: 'Syncs on its own', body: 'Attendance, timetable and grades stay fresh in the background.' },
-  { Icon: Calculator, title: 'Says what you can skip', body: 'Per course and class type, by the ERP’s own weighted formula.' },
-];
 
 export function SignIn() {
   const { onLinked } = useStore();
@@ -121,9 +111,9 @@ export function SignIn() {
       <HeroRings className="mx-auto w-[min(76vw,300px)] lg:order-2 lg:w-full lg:max-w-[460px]" />
       <div className="lg:order-1">
         <h1 className="display balance !text-[42px] !leading-[1.02] sm:!text-[54px] lg:!text-[64px]">Your KL attendance, without the ERP.</h1>
-        <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-fg-2 pretty">
-          Attenly signs into the ERP for you, keeps your attendance synced on its own, and tells you how many classes you can
-          still skip before 85%.
+        <p className="mt-5 max-w-[42ch] text-[17px] leading-relaxed text-fg-2 pretty">
+          Link your ERP account once. Attendance, timetable and grades stay synced, and every course tells you how many classes
+          you can still skip.
         </p>
         {error && (
           <p role="alert" data-tone="detained" className="mt-6 rounded-[14px] bg-tone/12 px-4 py-3 text-[14px] text-fg">
@@ -153,19 +143,6 @@ export function SignIn() {
             Sign in without Google
           </button>
         </div>
-        <ul className="mt-10 grid gap-5 sm:grid-cols-3 sm:gap-4">
-          {POINTS.map(({ Icon, title, body }) => (
-            <li key={title} className="flex gap-3 sm:flex-col sm:gap-2.5">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-raised hair">
-                <Icon size={18} className="text-fg" aria-hidden />
-              </span>
-              <span>
-                <span className="block text-[14px] font-semibold">{title}</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-fg-2">{body}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
         <p className="mt-10 text-[12.5px] text-fg-3">
           Unofficial student project, not affiliated with KL University.{' '}
           <Link href="/privacy" className="link">
@@ -177,8 +154,8 @@ export function SignIn() {
         {withoutGoogle && (
           <>
             <p className="mb-5 text-[14px] leading-relaxed text-fg-2 pretty">
-              Sign in with your ERP login alone. Your data stays in this browser: Attenly’s server keeps nothing. It syncs
-              every few minutes while Attenly is open in a tab, and stops once every tab is closed.
+              Just your ERP login. Everything stays in this browser and nothing is kept on the server. It only syncs while a tab
+              is open.
             </p>
             <LinkForm
               mode="local"
@@ -201,7 +178,7 @@ export function FirstLink() {
       <h1 className="display balance">Link your ERP account</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-fg-2 pretty">
         {user?.name ? `Signed in as ${user.name}. ` : ''}
-        Log in to the KL ERP here once. From then on Attenly signs in and syncs for you.
+        Log in to the KL ERP once. After that, syncing happens on its own.
       </p>
       <div className="card mt-8 p-5 lg:p-6">
         <LinkForm mode="first" onLinked={(linked) => void onLinked(linked)} />

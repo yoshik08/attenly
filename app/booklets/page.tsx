@@ -82,8 +82,7 @@ function Booklets() {
       )}
 
       <Footnote>
-        From the ERP&rsquo;s In Sem Answer Scripts, read when you open this screen. A scan is read from the ERP when you open it;
-        evaluator names are left out.
+        From In Sem Answer Scripts on the ERP. Evaluator names are hidden.
       </Footnote>
     </div>
   );

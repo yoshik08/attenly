@@ -175,7 +175,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   // Sync now refreshes through the sealed login.
   await page.getByRole('button', { name: /Synced|Not synced/ }).click();
   const status = page.getByRole('dialog', { name: 'Sync status' });
-  await status.getByText('it quietly pulls fresh numbers from the ERP', { exact: false }).waitFor();
+  await status.getByText('Syncs to this browser every 3 minutes while a tab is open', { exact: false }).waitFor();
   const synced = page.waitForResponse((r) => r.url().endsWith('/api/local/sync'));
   await status.getByRole('button', { name: 'Sync now' }).click();
   assert.equal((await (await synced).json()).code, 'synced');
@@ -864,7 +864,7 @@ test('sync pill: a fast stop says what happened and offers a retry', async () =>
     const dialog = page.getByRole('dialog', { name: 'Sync status' });
     await dialog.getByRole('button', { name: /Sync now|Try again/ }).click();
     // Not a bare "failed": the pill names the cause, and the last data is still shown.
-    await page.getByRole('button', { name: /ERP busy — showing last sync/ }).waitFor({ timeout: 25_000 });
+    await page.getByRole('button', { name: /ERP busy, showing last sync/ }).waitFor({ timeout: 25_000 });
     await dialog.getByRole('button', { name: 'Try again' }).waitFor();
     await dialog.getByText(/rate-limiting logins/).waitFor();
     await page.keyboard.press('Escape');
@@ -896,13 +896,13 @@ test('force sync is one patient wait: a timer, no second request, and it can be 
     });
     await page.getByRole('button', { name: /^Sync status/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Sync status' });
-    await dialog.getByText(/up to 4\.5 minutes, without reloading anything/).waitFor();
+    await dialog.getByText(/Waits up to 4\.5 min instead of giving up/).waitFor();
     assert.equal(await dialog.getByText(/up to 20 times/).count(), 0, 'no more 20 tries');
 
     // It waits, with a running timer, and goes through on the one request.
     await dialog.getByRole('button', { name: 'Force sync' }).click();
     await dialog.getByText(/Force sync · waiting 0:0[1-9]/).waitFor({ timeout: 5_000 });
-    await dialog.getByText(/Force sync got through: the ERP answered in 0:0\d/).waitFor({ timeout: 30_000 });
+    await dialog.getByText(/Synced\. The ERP took 0:0\d/).waitFor({ timeout: 30_000 });
     assert.equal(tries, 1);
 
     // A wait that runs out says so, and is not asked again.

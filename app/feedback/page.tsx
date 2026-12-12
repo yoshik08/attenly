@@ -160,14 +160,14 @@ function Feedback() {
             </label>
           ))}
         </div>
-        <p className="mt-2 text-[12.5px] text-fg-3 pretty">The ERP&rsquo;s own five options, best first. Forms already filed keep what they have.</p>
+        <p className="mt-2 text-[12.5px] text-fg-3 pretty">Forms you already filed aren&rsquo;t changed.</p>
       </fieldset>
 
       <div aria-live="polite" className="contents">
         {busy && (
           <p className="mt-6 text-[14px] text-fg-2">
-            <span className="t-shimmer" data-text="Opening each faculty’s form on the ERP and filing it. This takes about half a minute, longer when the ERP is slow.">
-              Opening each faculty&rsquo;s form on the ERP and filing it. This takes about half a minute, longer when the ERP is slow.
+            <span>
+              Filing each form on the ERP. Usually about half a minute.
             </span>
           </p>
         )}
@@ -208,14 +208,12 @@ function Feedback() {
 
       {!run && !busy && !failure && (
         <Empty icon={ClockCounterClockwise} title="Nothing submitted from this device yet.">
-          Force submit signs into the ERP, opens Feedback → Submit, and files every faculty form listed there with &ldquo;{answer}&rdquo; for each
-          question. Forms already filed this term are skipped.
+          Force submit files every pending form under Feedback → Submit with &ldquo;{answer}&rdquo; for each question. Forms already filed are skipped.
         </Empty>
       )}
 
       <Footnote>
-        This is the one screen where Attenly writes to the ERP, and only when you press the button. Afterwards it reads the ERP&rsquo;s own feedback
-        results back, so &ldquo;Submitted&rdquo; means the ERP has the answers on file.
+        The only screen that writes to the ERP. &ldquo;Submitted&rdquo; means the answers showed up in the ERP&rsquo;s results afterwards.
       </Footnote>
     </div>
   );
@@ -223,7 +221,7 @@ function Feedback() {
 
 function Banner({ tone, Icon, title, children }: { tone: string; Icon: typeof CheckCircle; title: string; children?: React.ReactNode }) {
   return (
-    <div role="status" data-tone={tone} className="card glow rounded-[20px] p-4" style={{ '--gs': '280px', '--gx': '-130px', '--gy': '-150px' } as CSSProperties}>
+    <div role="status" data-tone={tone} className="card rounded-[20px] p-4">
       <div className="flex gap-3">
         <Icon size={20} weight="fill" className="mt-px shrink-0 text-tone" aria-hidden />
         <div className="min-w-0 flex-1">

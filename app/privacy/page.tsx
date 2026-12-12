@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 export const metadata = {
-  title: 'Privacy — Attenly',
+  title: 'Privacy · Attenly',
 };
 
 export default function PrivacyPage() {
@@ -50,6 +50,7 @@ export default function PrivacyPage() {
         <li>It never stores your password unencrypted, shows it back to you, or sends it anywhere except the KL ERP login.</li>
         <li>It never shares, sells or rents your data, and never uses it for advertising.</li>
         <li>It only shows your data to your own Google account.</li>
+        <li>It never changes anything on the ERP, except the feedback forms you submit yourself from the Feedback screen.</li>
       </ul>
 
       <h2 className="h2 mt-12">Removing your data</h2>

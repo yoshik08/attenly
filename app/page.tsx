@@ -88,7 +88,7 @@ function Attendance() {
             icon={ArrowsClockwise}
             title={
               sync.running ? (
-                <span className="t-shimmer" data-text="Signing into the ERP and pulling your data">
+                <span>
                   Signing into the ERP and pulling your data
                 </span>
               ) : (
@@ -191,9 +191,7 @@ function Attendance() {
               })}
             </div>
             <Footnote>
-              Figures follow the ERP’s weighted formula (lecture and tutorial 100, practical 50, skilling 25), rounded up. Each
-              class type is counted on its own: skipping one type assumes you attend the rest. Faculty names come from the
-              Courses tab of your ERP profile. Double-check the ERP before making the call.
+              Weighted like the ERP (lecture and tutorial 100, practical 50, skilling 25) and rounded up. Check the ERP before you skip.
             </Footnote>
           </>
         )}

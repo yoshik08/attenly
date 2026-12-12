@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo } from 'react';
 import { ArrowsClockwise, GraduationCap } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -80,8 +80,7 @@ function Cgpa() {
 
       <section
         data-tone="mark"
-        className="card glow mt-7 grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-end lg:gap-12"
-        style={{ '--gs': '520px', '--gx': '-200px', '--gy': '-260px' } as CSSProperties}
+        className="card mt-7 grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-end lg:gap-12"
         aria-label="CGPA and SGPA by semester"
       >
         <div>
@@ -133,9 +132,7 @@ function Cgpa() {
       </div>
 
       <Footnote>
-        Each semester&rsquo;s SGPA uses only its own courses: grade points × credits, divided by its credits, to 2 decimals. 0-credit
-        courses don&rsquo;t count either way; an F counts its credits with 0 points; results not yet declared wait until they are.
-        The CGPA does the same over every course.
+        SGPA is grade points × credits ÷ credits for that semester. 0-credit courses don&rsquo;t count; an F counts with 0 points.
       </Footnote>
     </div>
   );

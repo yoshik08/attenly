@@ -329,9 +329,7 @@ function PlanTheDay() {
       </ol>
 
       <Footnote>
-        A planner only: attended, bunked and not-conducted periods change the percentages above, never your recorded
-        attendance. “Not conducted” counts for neither side. Today&rsquo;s periods the ERP has already recorded are in
-        the figures and can&rsquo;t be planned again.
+        Planning here never touches your real attendance. Periods already on the ERP today are counted and locked.
       </Footnote>
     </div>
   );

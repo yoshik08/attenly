@@ -91,8 +91,7 @@ function Profile() {
       </section>
 
       <Footnote>
-        Read from the ERP when you open this screen, at most every few hours. Attenly leaves out your birth date and contact
-        details on purpose.
+        Birth date and contact details are left out.
       </Footnote>
     </div>
   );
@@ -104,9 +103,9 @@ function BusCard({ seat }: { seat: BusSeat }) {
   return (
     <section
       data-tone="mark"
-      className="card glow rise p-5 lg:p-6"
+      className="card rise p-5 lg:p-6"
       aria-label="Bus"
-      style={{ '--i': 1, '--gs': '320px', '--gx': '-140px', '--gy': '-170px' } as CSSProperties}
+      style={{ '--i': 1 } as CSSProperties}
     >
       <p className="flex items-center gap-2 text-[13px] font-semibold text-fg-2">
         <Bus size={17} weight="fill" aria-hidden /> Bus · {seat.academicYear}

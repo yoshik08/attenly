@@ -113,7 +113,7 @@ function Payments() {
       <>
       <h2 className="h2 mt-12">Online payments</h2>
 
-      <div data-tone="safe" className="card glow mt-4 p-5 lg:p-7" style={{ '--gs': '420px', '--gx': '-160px', '--gy': '-220px' } as React.CSSProperties}>
+      <div data-tone="safe" className="card mt-4 p-5 lg:p-7">
         <p className="text-[13px] font-semibold text-fg-2">Paid online</p>
         <p className="figure mt-2 text-[44px] lg:text-[56px]">{money(total)}</p>
         <p className="mt-2 text-[13px] text-fg-3 tnum">
@@ -142,7 +142,6 @@ function Payments() {
                 </p>
                 <div className="flex items-center gap-2">
                   <span data-tone={st.tone} className="chip">
-                    <span className="dot" aria-hidden />
                     {st.label}
                   </span>
                   <button type="button" className="btn btn-secondary btn-sm press" onClick={() => void openReceipt(o)}>
@@ -159,8 +158,7 @@ function Payments() {
       )}
 
       <Footnote>
-        Semester fees come from the ERP&rsquo;s fee structure, read when you open this screen. Online payments come from its fee
-        orders, read on every sync; a receipt is read when you open it.
+        Fees from the ERP&rsquo;s fee structure; payments from its online fee orders.
       </Footnote>
 
       <Sheet open={open !== null} onClose={() => setOpen(null)} title="Online payment receipt" wide bare>
@@ -261,7 +259,6 @@ function FeeLedger({ ledger }: { ledger: LedgerRow[] }) {
                   <p className="mt-0.5 text-[12.5px] text-fg-3 tnum">{r.academicYear}</p>
                 </div>
                 <span data-tone={tone} className="chip">
-                  <span className="dot" aria-hidden />
                   {label}
                 </span>
               </div>

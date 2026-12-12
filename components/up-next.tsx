@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import type { CSSProperties } from 'react';
 import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, XCircle } from '@phosphor-icons/react';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
@@ -143,8 +142,7 @@ export function UpNext({
     <section
       aria-label="Up next"
       data-tone={first.call.tone}
-      className="card glow rise mt-7 lg:mt-9"
-      style={{ '--gs': '620px', '--gx': '-240px', '--gy': '-330px' } as CSSProperties}
+      className="card rise mt-7 lg:mt-9"
     >
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="p-5 lg:p-7">
@@ -230,7 +228,6 @@ export function UpNext({
                   </span>
                 </span>
                 <span className="chip shrink-0">
-                  <span className="dot" aria-hidden />
                   {r.call.chip}
                 </span>
               </li>

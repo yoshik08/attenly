@@ -159,22 +159,14 @@ function LiveExport() {
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>
-      <ul className="mt-5 flex flex-col gap-2.5 text-[13px] leading-relaxed text-fg-2 pretty">
+      <ul className="mt-5 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-relaxed text-fg-2 pretty">
+        <li>It updates after every sync. Apple checks every few hours, Google about twice a day.</li>
+        <li>On an iPhone or Mac, pick iCloud when you subscribe so it shows on all your devices.</li>
         <li>
-          <span className="font-semibold text-fg">It stays up to date.</span> Both buttons subscribe to a live copy: when the ERP
-          changes your timetable, the calendar follows after Attenly’s next sync. Apple checks every few hours, Google about
-          twice a day.
+          If the Google Calendar app opens instead of the website, open the link in a browser, or paste it under Other calendars → From
+          URL.
         </li>
-        <li>
-          <span className="font-semibold text-fg">Apple Calendar</span> opens on an iPhone, iPad or Mac: tap Subscribe, then pick
-          iCloud as the account so it shows on all your Apple devices.
-        </li>
-        <li>
-          <span className="font-semibold text-fg">Google Calendar</span> adds it on the web, then it appears in the Google
-          Calendar app too. On a phone, if the app opens instead, open the link in your browser (or on a computer). You can
-          also paste the copied link under Other calendars → From URL.
-        </li>
-        <li className="text-fg-3">Anyone with this link can see your timetable, so keep it to yourself.</li>
+        <li className="text-fg-3">Anyone with this link can see your timetable.</li>
       </ul>
     </>
   );

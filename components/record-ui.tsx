@@ -52,7 +52,7 @@ export function RecordLine({
       {children}
       <span className="text-fg-3">
         {loading ? (
-          <span className="t-shimmer" data-text="Reading the ERP">
+          <span>
             Reading the ERP
           </span>
         ) : fetchedAt ? (
