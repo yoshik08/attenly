@@ -36,10 +36,12 @@ function typeLabel(p: TimetablePeriod) {
   return p.type ? COMPONENT_LABELS[p.type] : 'Class';
 }
 
-/** A decision belongs to one period of one day. */
-function slotKey(day: string, p: TimetablePeriod) {
-  return `${day}|${p.period}|${p.subjectCode}`;
+/** A decision belongs to one period of one date (YYYY-MM-DD): next week's Monday is another day. */
+function slotKey(date: string, p: TimetablePeriod) {
+  return `${date}|${p.period}|${p.subjectCode}`;
 }
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function PlanTheDay() {
   const { snapshot, settings, holidays, roomChanges, timetable } = useStore();
@@ -56,16 +58,27 @@ function PlanTheDay() {
     return m;
   }, [subjects, settings]);
 
-  const today = WEEK[date.getDay()];
   const [picked, setPicked] = useState<string | null>(null);
+  /** A date asked for by Up next (?date=), which can be a week or more past the weekday's next one. */
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
   const day = picked && days.includes(picked) ? picked : defaultDayOf(days, date);
+  const todayKey = localDayKey(date);
+  const dayDate = useMemo(() => {
+    const asked = pickedDate && pickedDate >= todayKey ? new Date(`${pickedDate}T00:00:00`) : null;
+    return asked && WEEK[asked.getDay()] === day ? asked : nextDateOf(day, date);
+  }, [pickedDate, todayKey, day, date]);
+  const dayKeyOf = useMemo(() => dayOf(dayDate), [dayDate]);
+  const isToday = dayKeyOf === todayKey;
 
-  // Opened from Up next for a given day: ?day=Fri
+  // Opened from Up next for a given day: ?day=Fri, and the date it means: &date=2026-12-21
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get('day');
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get('day');
+    const d = params.get('date');
     // Read once after hydration; the server render can't see the query.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (q && WEEK_ORDER.includes(q)) setPicked(q);
+    if (d && DATE_RE.test(d)) setPickedDate(d);
   }, []);
 
   const periods = useMemo(() => sortPeriods(timetable.find((t) => t.day === day)?.periods ?? []), [timetable, day]);
@@ -75,13 +88,12 @@ function PlanTheDay() {
    * Planning today: the periods the registers already recorded are in the counts, so they
    * show what was recorded and stay out of the plan instead of being counted twice.
    */
-  const todayKey = localDayKey(date);
   const recorded = useMemo(() => {
     const m = new Map<string, boolean>();
-    if (day !== today) return m;
+    if (!isToday) return m;
     for (const c of snapshot?.classes ?? []) if (c.date === todayKey && c.period) m.set(slotKeyOf(c.code, c.period), c.present);
     return m;
-  }, [snapshot, day, today, todayKey]);
+  }, [snapshot, isToday, todayKey]);
   const recordedOf = (p: TimetablePeriod) => recorded.get(slotKeyOf(p.subjectCode, p.period));
   const open = periods.filter((p) => recordedOf(p) === undefined);
 
@@ -90,7 +102,7 @@ function PlanTheDay() {
     const m = new Map<string, SandboxPlan>();
     for (const p of periods) {
       if (recorded.has(slotKeyOf(p.subjectCode, p.period))) continue;
-      const d = decisions[slotKey(day, p)];
+      const d = decisions[slotKey(dayKeyOf, p)];
       if (!d || d === 'not-conducted') continue;
       const plan = m.get(p.subjectCode) ?? emptyPlan();
       const k: ComponentKey = p.type ?? 'L';
@@ -99,7 +111,7 @@ function PlanTheDay() {
       m.set(p.subjectCode, plan);
     }
     return m;
-  }, [periods, decisions, day, recorded]);
+  }, [periods, decisions, dayKeyOf, recorded]);
 
   /** The course's percentage once the day's plan is applied. */
   const afterFor = (code: string): number | null => {
@@ -111,16 +123,16 @@ function PlanTheDay() {
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
 
-  const decided = open.filter((p) => decisions[slotKey(day, p)]).length;
+  const decided = open.filter((p) => decisions[slotKey(dayKeyOf, p)]).length;
   const resetDay = () =>
-    setDecisions((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`${day}|`))));
+    setDecisions((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`${dayKeyOf}|`))));
   /** The whole day at once; pressed again when every period already has it, it clears the day. */
-  const allSame = (v: Decision) => open.length > 0 && open.every((p) => decisions[slotKey(day, p)] === v);
+  const allSame = (v: Decision) => open.length > 0 && open.every((p) => decisions[slotKey(dayKeyOf, p)] === v);
   const setDay = (v: Decision) => {
     if (allSame(v)) return resetDay();
     setDecisions((d) => {
       const next = { ...d };
-      for (const p of open) next[slotKey(day, p)] = v;
+      for (const p of open) next[slotKey(dayKeyOf, p)] = v;
       return next;
     });
   };
@@ -140,8 +152,6 @@ function PlanTheDay() {
     );
   }
 
-  const dayDate = nextDateOf(day, date);
-  const dayKeyOf = dayOf(dayDate);
   const holiday = holidayOn(holidays, dayKeyOf);
 
   return (
@@ -152,7 +162,10 @@ function PlanTheDay() {
         label="Day to plan"
         days={days}
         value={day}
-        onChange={setPicked}
+        onChange={(d) => {
+          setPicked(d);
+          setPickedDate(null);
+        }}
         now={date}
         off={(d) => holidayOn(holidays, dayOf(d)) != null}
       />
@@ -210,7 +223,7 @@ function PlanTheDay() {
           {FULL_DAY[day]}{' '}
           <span className="font-sans text-[15px] font-medium tracking-normal text-fg-3">
             {dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-            {day === today ? ' · today' : ''}
+            {isToday ? ' · today' : ''}
           </span>
         </h2>
         <p className="flex items-center gap-3 text-[13px] text-fg-3 tnum">
@@ -252,7 +265,7 @@ function PlanTheDay() {
 
       <ol className="mt-3 flex flex-col gap-2">
         {periods.map((p, i) => {
-          const key = slotKey(day, p);
+          const key = slotKey(dayKeyOf, p);
           const done = recordedOf(p);
           const choice = done === undefined ? decisions[key] : undefined;
           const summary = byCode.get(p.subjectCode);

@@ -23,14 +23,17 @@ export function scriptableWidget(
   syncedAt: number | null,
   url: string,
   live: string | null,
+  /** The account the script is for: each account's widget keeps its last good copy in a file of its own. */
+  account: string | null = null,
 ): string {
   const courses = widgetCourses(summaries);
+  const cacheFile = `attenly-widget${account ? `-${fileTag(account)}` : ''}.json`;
   return `// Attenly widget for Scriptable. Add a Medium or Large Scriptable widget and pick this script.
 ${live ? '// Updates itself from Attenly after each sync. Keep this link private.' : '// Figures are from your last sync; copy the script again from Attenly Settings to update.'}
 const LIVE = ${JSON.stringify(live)};
 let DATA = ${JSON.stringify({ courses, target, syncedAt })};
 const fm = FileManager.local();
-const cache = fm.joinPath(fm.documentsDirectory(), 'attenly-widget.json');
+const cache = fm.joinPath(fm.documentsDirectory(), ${JSON.stringify(cacheFile)});
 if (LIVE) {
   try {
     const r = new Request(LIVE);
@@ -126,4 +129,11 @@ function shortName(title: string, code: string): string {
   if (t.length <= 12) return t;
   const initials = t.split(/[\s&-]+/).filter((x) => /^[A-Za-z]/.test(x) && !/^(and|of|the|for|in|to)$/i.test(x)).map((x) => x[0].toUpperCase()).join('');
   return initials.length >= 2 ? initials : code;
+}
+
+/** A short, stable tag for an account id (FNV-1a), so the file name doesn't spell the id out. */
+function fileTag(id: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
 }

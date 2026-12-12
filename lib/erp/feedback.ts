@@ -326,9 +326,29 @@ export async function submitAllFeedback(session: AuthedSession, answer: string =
       } else if (r.posted && r.form) {
         const have = new Set(rows.map((x) => norm(x.question)));
         const missing = r.form.questions.filter((q) => !have.has(norm(q.text)));
+        // What was posted for each question (its option's value and label), to hold against what the ERP filed.
+        const { fields, picked } = answeredFields(r.form, answer);
+        const label = (x: FiledAnswer) => norm(OPTION_LABELS[Number(x.option)] || x.option);
+        const differ = r.form.questions.filter((q, qi) => {
+          const filed = rows.filter((x) => norm(x.question) === norm(q.text));
+          if (filed.length === 0) return false;
+          const value = [...fields].reverse().find(([k]) => k === q.field)?.[1];
+          const want = norm(picked[qi]?.answer ?? '');
+          // The ERP's radios carry "question:::option"; its list files the option number alone.
+          const posted = value?.split(':::').pop();
+          return !filed.some((x) => (posted != null && posted !== '' && x.option === posted) || label(x) === want);
+        });
         if (missing.length) {
           r.status = 'failed';
           r.error = `Attenly posted this form but the ERP has no record of ${missing.length} of its answers.`;
+        } else if (differ.length) {
+          r.status = 'failed';
+          r.error = `Attenly posted this form but the ERP has a different answer on file for ${differ.length} of its questions.`;
+          // Show what the ERP actually filed, not what was asked for.
+          r.questions = r.questions.map((q) => {
+            const filed = rows.find((x) => norm(x.question) === norm(q.text));
+            return filed ? { ...q, answer: OPTION_LABELS[Number(filed.option)] || filed.option } : q;
+          });
         }
       }
     }

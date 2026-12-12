@@ -1,7 +1,7 @@
 import { getLatestSnapshot } from '@/lib/db/snapshots';
 import { findAccount, getUser, prefsOf } from '@/lib/db/users';
 import { applyTimings, timingsFor } from '@/lib/timings';
-import { cleanProgram, instructionEnd, lastTeachingWeekday } from '@/lib/program';
+import { cleanProgram, instructionEnd, lastTeachingWeekday, teachingWeekdays } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges } from '@/lib/prefs';
 import { getRecord } from '@/lib/db/records';
 import { verifyCalendar } from '@/lib/calendar-token';
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     const timetable = applyTimings(snap.timetable ?? [], timingsFor(findAccount(user, claims.u)?.timings, program));
     const classDates = (snap.classes ?? []).map((c) => c.date);
     // The picked last instruction day, else a trimester's estimate.
-    const end = instructionEnd({ saved: user.lastInstructionDay, program, classDates, today, holidays, lastWeekday: lastTeachingWeekday(timetable) });
+    const end = instructionEnd({ saved: user.lastInstructionDay, program, classDates, today, holidays, lastWeekday: lastTeachingWeekday(timetable), weekdays: teachingWeekdays(timetable) });
     const span = feedSpan({ today, classDates, lastInstructionDay: end.day });
     const { ics } = timetableIcs({
       holidays,
@@ -69,6 +69,9 @@ export async function GET(req: Request) {
       titles,
       faculty,
       ...span,
+      // The weeks behind are what the registers recorded, not today's timetable laid over them.
+      seriesFrom: today,
+      past: snap.classes ?? [],
       name: NAME,
       seed: `${claims.g}|${claims.u}`,
       refreshHours: REFRESH_HOURS,

@@ -14,9 +14,20 @@ const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46]; // %PDF
 export async function scanResponse(scan: { body: ReadableStream<Uint8Array>; length: number | null } | null, key: PaperKey): Promise<Response> {
   if (!scan) return new Response('The ERP has no scan for that paper.', { status: 404 });
   const reader = scan.body.getReader();
-  const first = await reader.read();
-  const head = first.value ?? new Uint8Array();
-  if (first.done || !PDF_MAGIC.every((b, i) => head[i] === b)) {
+  // The signature can arrive split over chunks: read until there are enough bytes to check it.
+  let head = new Uint8Array();
+  let done = false;
+  while (head.length < PDF_MAGIC.length && !done) {
+    const next = await reader.read();
+    done = next.done;
+    if (next.value?.length) {
+      const joined = new Uint8Array(head.length + next.value.length);
+      joined.set(head);
+      joined.set(next.value, head.length);
+      head = joined;
+    }
+  }
+  if (head.length < PDF_MAGIC.length || !PDF_MAGIC.every((b, i) => head[i] === b)) {
     await reader.cancel().catch(() => undefined);
     return new Response('The ERP didn’t hand over a readable scan for that paper.', { status: 502 });
   }

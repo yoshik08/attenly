@@ -67,6 +67,14 @@ export function termKey(term: { academicyear?: string; semesterid?: string; seme
   return [term.academicyear ?? '', term.semesterid ?? '', term.semester ?? ''].join('::');
 }
 
+/**
+ * Two terms are the same term when the ERP's year and semester ids are: the semester's
+ * label ("Odd Sem", "Odd Semester") is only how the ERP words it that day.
+ */
+function sameIds(a: { academicyear?: string; semesterid?: string } | null | undefined, b: { academicyear?: string; semesterid?: string }): boolean {
+  return Boolean(a && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
+}
+
 let indexed = false;
 const snapshots = async () => {
   const col = (await getDb()).collection<SnapshotDoc>('snapshots');
@@ -117,9 +125,19 @@ export async function getLatestSnapshot(googleId: string, universityId: string):
     .next();
 }
 
+/** The latest snapshot of one term (by its ERP ids) for an account, whatever its label said. */
+export async function getTermSnapshot(googleId: string, universityId: string, term: { academicyear: string; semesterid: string }): Promise<SnapshotDoc | null> {
+  return (await snapshots())
+    .find({ googleId, universityId, 'term.academicyear': term.academicyear, 'term.semesterid': term.semesterid }, { projection: { creds: 0 } })
+    .sort({ syncedAt: -1 })
+    .limit(1)
+    .next();
+}
+
 /**
- * Persist a sync. Datasets that failed this run keep the values from the
- * previous snapshot so a flaky ERP page never blanks out good data.
+ * Persist a sync. Datasets that failed this run keep the values from the last
+ * snapshot of the same term (the latest one, or the term's own saved copy when
+ * the sync is for another term), so a flaky ERP page never blanks out good data.
  */
 export async function saveFullSnapshot(input: {
   universityId: string;
@@ -129,13 +147,23 @@ export async function saveFullSnapshot(input: {
   termOptions?: SnapshotDoc['termOptions'];
   program?: ProgramInfo | null;
 }): Promise<SnapshotDoc> {
-  const { data, previous } = input;
-  const sameTerm = !!previous && termKey(previous.term) === termKey(data.term);
+  const { data, previous: latest } = input;
+  // The term's own last copy: the latest snapshot when it is this term, else the one saved for it.
+  const previous = sameIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
+  const sameTerm = !!previous;
+  /** Account-wide sets fall back to the latest snapshot, whichever term it was. */
+  const anyPrevious = previous ?? latest ?? null;
   // CGPA and fee orders belong to the account, not the term: a failed read keeps the last
   // good copy even when the term changed (a new semester, or another one picked in Settings).
   const accountWide = (dataset: FullSyncData['failed'][number]) => dataset === 'cgpa' || dataset === 'fees';
-  const keep = <K extends keyof SnapshotDoc>(dataset: FullSyncData['failed'][number], key: K, fresh: SnapshotDoc[K]) =>
-    data.failed.includes(dataset) && previous && (sameTerm || accountWide(dataset)) ? (previous[key] ?? fresh) : fresh;
+  const keep = <K extends keyof SnapshotDoc>(dataset: FullSyncData['failed'][number], key: K, fresh: SnapshotDoc[K]) => {
+    const from = accountWide(dataset) ? anyPrevious : previous;
+    if (!data.failed.includes(dataset) || !from) return fresh;
+    const old = from[key];
+    // An empty old copy (nothing read before) never wins over what this sync did read.
+    if (Array.isArray(old) && old.length === 0 && Array.isArray(fresh) && fresh.length > 0) return fresh;
+    return old ?? fresh;
+  };
   // Kept attendance is only as new as the sync that last read it.
   const attendanceSyncedAt = !data.failed.includes('attendance')
     ? new Date(data.syncedAt)
@@ -157,8 +185,8 @@ export async function saveFullSnapshot(input: {
     internals: keep('internals', 'internals', data.internals),
     results: keep('results', 'results', data.results),
     cgpaRows,
-    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (previous?.cgpa ?? null),
-    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (previous?.sgpaTerms ?? []),
+    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (anyPrevious?.cgpa ?? null),
+    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (anyPrevious?.sgpaTerms ?? []),
     feeOrders: keep('fees', 'feeOrders', data.feeOrders),
     classes: keep('registers', 'classes', data.classes),
     ...(input.termOptions ? { termOptions: input.termOptions } : {}),
@@ -168,8 +196,11 @@ export async function saveFullSnapshot(input: {
   };
   // Keyed by the Google user too: the same ERP account under two Google
   // accounts must never overwrite (or, on removal, delete) the other's data.
+  // One document per term: the one saved for these ids (under whichever label it had), else a new one.
   await (await snapshots()).updateOne(
-    { googleId: doc.googleId, universityId: doc.universityId, termKey: doc.termKey },
+    previous && (previous as { _id?: unknown })._id != null
+      ? { _id: (previous as { _id?: unknown })._id as never }
+      : { googleId: doc.googleId, universityId: doc.universityId, termKey: doc.termKey },
     { $set: doc, $unset: { creds: '' } },
     { upsert: true },
   );

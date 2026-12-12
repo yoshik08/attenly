@@ -254,7 +254,10 @@ export function teachingWeeks(dates: readonly string[], upTo?: string): Set<stri
   return weeks;
 }
 
-/** A trimester's teaching weeks are all behind it (the term's registers have `weeks` weeks with classes). */
+/**
+ * A trimester's registers have all `weeks` of its teaching weeks with classes (the last of
+ * them may still be running): from then on newer terms are worth asking about.
+ */
 export function teachingDone(program: ProgramInfo | null | undefined, dates: readonly string[] | null | undefined, today: string): boolean {
   if (!program || program.trimester == null || !dates?.length) return false;
   return teachingWeeks(dates, today).size >= program.weeks;
@@ -266,6 +269,14 @@ export function lastTeachingWeekday(days: readonly { day: string; periods: reado
   let last = 0;
   for (const d of days ?? []) if (d.periods.length > 0) last = Math.max(last, order.indexOf(d.day) + 1);
   return last || 6;
+}
+
+/** The weekdays a timetable has classes on, Monday = 1 … Saturday = 6 (empty when it has none). */
+export function teachingWeekdays(days: readonly { day: string; periods: readonly unknown[] }[] | null | undefined): number[] {
+  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const out = new Set<number>();
+  for (const d of days ?? []) if (d.periods.length > 0 && order.includes(d.day)) out.add(order.indexOf(d.day) + 1);
+  return [...out].sort((a, b) => a - b);
 }
 
 export interface TrimesterEnd {
@@ -283,7 +294,7 @@ export interface TrimesterEnd {
  * When a trimester's teaching should end, from its own registers: a trimester teaches for
  * `program.weeks` weeks (the structure's plans run week 1 to 12), so the weeks that held a
  * class so far are counted and the rest are laid after them. A week whose every teaching
- * day is a saved holiday doesn't count. Weeks without classes that nobody saved (sem-in
+ * day (each weekday the timetable has classes on) is a saved holiday doesn't count. Weeks without classes that nobody saved (sem-in
  * exams, an unannounced break) only show once they are past, so the estimate moves later
  * as the trimester goes on. Null for anyone who isn't in a trimester, a summer term, or a
  * term with no class recorded yet.
@@ -292,27 +303,33 @@ export function trimesterEnd(
   program: ProgramInfo | null | undefined,
   dates: readonly string[] | null | undefined,
   today: string,
-  opts: { holidays?: readonly Holiday[]; lastWeekday?: number } = {},
+  opts: { holidays?: readonly Holiday[]; lastWeekday?: number; weekdays?: readonly number[] } = {},
 ): TrimesterEnd | null {
   if (!program || program.trimester == null || !dates?.length || !DAY_RE.test(today)) return null;
   const weeks = teachingWeeks(dates, today);
   if (weeks.size === 0) return null;
   const lastWeekday = Math.min(6, Math.max(1, Math.round(opts.lastWeekday ?? 6)));
   const done = weeks.size;
+  const thisMonday = mondayOf(today);
   if (done >= program.weeks) {
+    // The last teaching week is the one running now: it ends with its last teaching day, not today.
+    const thisWeekEnds = plusDays(thisMonday, lastWeekday - 1);
+    if (weeks.has(thisMonday) && thisWeekEnds >= today) return { day: thisWeekEnds, done, weeks: program.weeks, over: false };
     let last = '';
     for (const d of dates) if (DAY_RE.test(d) && d <= today && d > last) last = d;
     return { day: last, done, weeks: program.weeks, over: true };
   }
+  // The days that would have held classes: the timetable's teaching weekdays, else Monday to the last one.
+  const teaching = opts.weekdays?.filter((n) => Number.isInteger(n) && n >= 1 && n <= lastWeekday) ?? [];
+  const offsets = teaching.length > 0 ? teaching.map((n) => n - 1) : Array.from({ length: lastWeekday }, (_, i) => i);
   const offAll = (monday: string) => {
-    for (let i = 0; i < lastWeekday; i++) {
+    for (const i of offsets) {
       const day = plusDays(monday, i);
       if (!opts.holidays?.some((h) => h.from <= day && day <= h.to)) return false;
     }
     return true;
   };
   // This week is still a teaching week to come if nothing is marked in it yet and its last teaching day is ahead.
-  const thisMonday = mondayOf(today);
   let monday = !weeks.has(thisMonday) && plusDays(thisMonday, lastWeekday - 1) >= today ? thisMonday : plusDays(thisMonday, 7);
   let left = program.weeks - done;
   let end = '';
@@ -367,8 +384,10 @@ export function instructionEnd(opts: {
   today: string;
   holidays?: readonly Holiday[];
   lastWeekday?: number;
+  /** The weekdays the timetable has classes on (teachingWeekdays). */
+  weekdays?: readonly number[];
 }): InstructionEnd {
-  const estimate = trimesterEnd(opts.program, opts.classDates, opts.today, { holidays: opts.holidays, lastWeekday: opts.lastWeekday });
+  const estimate = trimesterEnd(opts.program, opts.classDates, opts.today, { holidays: opts.holidays, lastWeekday: opts.lastWeekday, weekdays: opts.weekdays });
   const saved = opts.saved && DAY_RE.test(opts.saved) ? opts.saved : null;
   if (saved && saved >= opts.today) return { day: saved, source: 'saved', estimate, expired: null };
   const expired = saved && saved < opts.today ? saved : null;

@@ -114,13 +114,30 @@ test('the end of a trimester: its twelve teaching weeks, counted from the regist
 test('the end of a trimester whose teaching weeks are all behind it is its last class', () => {
   const mondays = Array.from({ length: 12 }, (_, i) => new Date(Date.parse('2026-11-02T00:00:00Z') + i * 7 * 86_400_000).toISOString().slice(0, 10));
   const dates = weeksFrom(mondays);
-  const e = trimesterEnd(T05, dates, '2027-01-30')!;
+  const e = trimesterEnd(T05, dates, '2027-01-31')!;
   assert.equal(e.over, true);
   assert.equal(e.done, 12);
   assert.equal(e.day, dates[dates.length - 1]);
-  assert.equal(teachingDone(T05, dates, '2027-01-30'), true);
-  assert.equal(teachingDone(T05, dates.slice(0, 30), '2027-01-30'), false);
-  assert.equal(teachingDone(null, dates, '2027-01-30'), false, 'a semester student never is');
+  assert.equal(teachingDone(T05, dates, '2027-01-31'), true);
+  assert.equal(teachingDone(T05, dates.slice(0, 30), '2027-01-31'), false);
+  assert.equal(teachingDone(null, dates, '2027-01-31'), false, 'a semester student never is');
+});
+
+test('the twelfth week is still teaching while it runs: its first class doesn’t end the trimester', () => {
+  const mondays = Array.from({ length: 12 }, (_, i) => new Date(Date.parse('2026-11-02T00:00:00Z') + i * 7 * 86_400_000).toISOString().slice(0, 10));
+  // Week 12 (Mon 25 Jan) has only its Monday recorded, and it is Monday.
+  const dates = [...weeksFrom(mondays.slice(0, 11)), '2027-01-25'];
+  const e = trimesterEnd(T05, dates, '2027-01-25')!;
+  assert.deepEqual(e, { day: '2027-01-30', done: 12, weeks: 12, over: false });
+  assert.equal(trimesterEnd(T05, dates, '2027-01-25', { lastWeekday: 5 })!.day, '2027-01-29');
+});
+
+test('a week whose every class day is a holiday doesn’t count, even with class-free weekdays not saved', () => {
+  const dates = weeksFrom(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-12-07']);
+  // Classes on Mon, Wed, Sat only; Mon, Wed and Sat of the week of 28 Dec are saved holidays.
+  const off = ['2026-12-28', '2026-12-30', '2027-01-02'].map((d, i) => ({ id: `h${i}`, from: d, to: d, name: 'Off' }));
+  assert.equal(trimesterEnd(T05, dates, '2026-12-12', { holidays: off })!.day, '2027-01-30', 'Tue/Thu/Fri unsaved: counts without the timetable');
+  assert.equal(trimesterEnd(T05, dates, '2026-12-12', { holidays: off, weekdays: [1, 3, 6] })!.day, '2027-02-06');
 });
 
 test('no estimate for a semester student, a summer term, or a term with no class yet', () => {

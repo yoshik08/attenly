@@ -1,5 +1,5 @@
-import { findAccount, OLD_BUILD_UNREADABLE, recordSync, resolvePassword, type UserDoc } from './db/users';
-import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
+import { findAccount, getUser, OLD_BUILD_UNREADABLE, recordSync, resolvePassword, type UserDoc } from './db/users';
+import { deleteSnapshots, getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
 import { waitForLock, withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
@@ -58,6 +58,25 @@ export interface SyncResult {
 }
 
 const MESSAGES = SYNC_MESSAGES;
+
+/** The account was unlinked while its sync was running: nothing it pulled is kept. */
+class Unlinked extends Error {}
+
+/** Whether the account is still linked to the Google user (it can be unlinked while a sync waits on the ERP). */
+async function stillLinked(googleId: string, universityId: string): Promise<boolean> {
+  const now = await getUser(googleId);
+  return Boolean(now && findAccount(now, universityId));
+}
+
+/**
+ * When a snapshot's data was last all read: its sync, or for a sync that couldn't read the
+ * attendance, the last sync that did (a partial sync doesn't make stale attendance fresh).
+ */
+function freshAt(doc: SnapshotDoc): number {
+  const synced = new Date(doc.syncedAt).getTime();
+  if (doc.attendanceSyncedAt === undefined) return synced;
+  return Math.min(synced, doc.attendanceSyncedAt ? new Date(doc.attendanceSyncedAt).getTime() : 0);
+}
 const classify = classifySyncError;
 
 /** Resolve `p`, or give up at `at` with a coded, readable timeout. */
@@ -145,7 +164,7 @@ export async function syncAccount(opts: {
   // followed it didn't get through.
   const syncedAt = previous ? new Date(previous.syncedAt).getTime() : 0;
   const choiceChanged = account.termChangedAt != null && new Date(account.termChangedAt).getTime() > syncedAt;
-  if (!opts.force && previous && !choiceChanged && Date.now() - syncedAt < FRESH_MS) {
+  if (!opts.force && previous && !choiceChanged && Date.now() - freshAt(previous) < FRESH_MS) {
     return { ok: true, code: 'fresh', snapshot: prevView };
   }
 
@@ -219,6 +238,8 @@ export async function syncAccount(opts: {
       { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
     );
     const program = sameTerm ? betterProgram(found, previous?.program) : found;
+    // Unlinked while the ERP was answering: unlinking deleted everything, so nothing is saved back.
+    if (!(await stillLinked(user.googleId, universityId))) throw new Unlinked();
     const saved = await saveFullSnapshot({
       universityId,
       googleId: user.googleId,
@@ -227,6 +248,11 @@ export async function syncAccount(opts: {
       termOptions: session.termOptions,
       program,
     });
+    // Unlinked between the check and the save: take the save back.
+    if (!(await stillLinked(user.googleId, universityId))) {
+      await deleteSnapshots(user.googleId, universityId);
+      throw new Unlinked();
+    }
     await saveErpSession(universityId, session).catch(() => undefined);
     // Writing the outcome also seals a password an earlier build left in plain text.
     await recordSync(user.googleId, universityId, { ok: true });
@@ -239,6 +265,7 @@ export async function syncAccount(opts: {
       try {
         return await run();
       } catch (e) {
+        if (e instanceof Unlinked) throw e;
         const code = classify(e);
         if (!opts.patient || !PATIENT_RETRY.has(code) || deadline - Date.now() < PATIENT_RETRY_MIN_MS) throw e;
         console.warn(`[sync] …${universityId.slice(-3)} force sync: ${code}, starting over`);
@@ -265,6 +292,7 @@ export async function syncAccount(opts: {
     if (!held.acquired) return { ok: false, code: 'busy', message: MESSAGES.busy, snapshot: prevView };
     return { ok: true, code: 'synced', snapshot: toClientSnapshot(held.value) };
   } catch (e) {
+    if (e instanceof Unlinked) return { ok: false, code: 'no_account', message: MESSAGES.no_account, snapshot: null };
     const code = classify(e);
     const message = code === 'erp_slow' ? slowMessage(opts) : MESSAGES[code];
     console.error(`[sync] …${universityId.slice(-3)} ${code} after ${Math.round((Date.now() - started) / 1000)}s:`, e instanceof Error ? e.message : e);

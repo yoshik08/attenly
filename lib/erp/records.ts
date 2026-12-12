@@ -8,7 +8,7 @@
  * Everything here only reads: GET pages, and search forms posted back to their own
  * page with a year and semester. No database: the session comes from the caller.
  */
-import { erpDocument, erpPage, erpSearch, erpStream, type AuthedSession } from './client';
+import { erpDocument, erpPage, erpSearch, erpStream, ErpRateLimited, isSessionExpiredError, type AuthedSession } from './client';
 import type { RecordSet } from '../record-sets';
 import {
   circularDocumentHref,
@@ -108,10 +108,16 @@ async function pool<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): P
 const sameTerm = (t: FormTerm, ay?: string, sem?: string) => Boolean(ay && sem && t.academicyear === ay && t.semesterid === sem);
 
 async function readMarks(session: AuthedSession, want: { ay?: string; sem?: string }): Promise<MarksData> {
-  const [form, seatingPage] = await Promise.all([erpPage(session, ROUTES.internals), erpPage(session, ROUTES.seating)]);
+  // Exam seating is a page of its own: when it fails, the marks still show (without seats).
+  const seatingRead = erpPage(session, ROUTES.seating).catch((e: unknown) => {
+    if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
+    console.warn('[records] seating page failed:', e instanceof Error ? e.message : e);
+    return null;
+  });
+  const [form, seatingPage] = await Promise.all([erpPage(session, ROUTES.internals), seatingRead]);
   const terms = parseFormTerms(form.html);
   const term = terms.find((t) => sameTerm(t, want.ay, want.sem)) ?? terms.find((t) => !/term\s*3|summer/i.test(t.semester)) ?? terms[0] ?? null;
-  const seating = parseSeating(seatingPage.html);
+  const seating = seatingPage ? parseSeating(seatingPage.html) : [];
   if (!term) return { terms, term: null, courses: [], seating };
   const list = await erpSearch(
     session,
@@ -156,7 +162,9 @@ async function readFees(session: AuthedSession): Promise<FeesData> {
   const href = feeLedgerHref(dues.html);
   if (!href) return { ledger: [], dues: parseDues(dues.html) };
   const ledger = await erpPage(session, href);
-  return { ledger: parseFeeLedger(ledger.html), dues: parseDues(ledger.html) };
+  // The ledger page may leave out the dues summary: then the dues page's own stand.
+  const ledgerDues = parseDues(ledger.html);
+  return { ledger: parseFeeLedger(ledger.html), dues: ledgerDues.length > 0 ? ledgerDues : parseDues(dues.html) };
 }
 
 /** The Courses tab, every page of it (the ERP serves at most 50 rows a page). */

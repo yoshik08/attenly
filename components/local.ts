@@ -76,13 +76,12 @@ export function writeLocalAccount(account: LocalAccount | null): boolean {
   }
 }
 
-/** Changes some fields of the stored account; null when there is none. */
+/** Changes some fields of the stored account; null when there is none, or the browser refused to save the change. */
 export function patchLocalAccount(patch: Partial<LocalAccount>): LocalAccount | null {
   const current = readLocalAccount();
   if (!current) return null;
   const next = { ...current, ...patch };
-  writeLocalAccount(next);
-  return next;
+  return writeLocalAccount(next) ? next : null;
 }
 
 /** The account as the rest of the app sees every account. */

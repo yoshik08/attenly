@@ -67,7 +67,11 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, error: 'Database unavailable.' }, { status: 503 });
   }
 
-  const jobs = users.flatMap((user) => accountsOf(user).map((account) => ({ user, universityId: account.universityId })));
+  // The longest-waiting accounts first: a run that runs out of time leaves the freshest ones
+  // for the next run, so no account sits at the back of the queue run after run.
+  const jobs = users
+    .flatMap((user) => accountsOf(user).map((account) => ({ user, universityId: account.universityId, last: account.lastSyncAt ? new Date(account.lastSyncAt).getTime() : 0 })))
+    .sort((a, b) => a.last - b.last);
   const results: { account: string; code: SyncCode | 'skipped_budget' }[] = new Array(jobs.length);
   let rateLimited = false;
   let next = 0;

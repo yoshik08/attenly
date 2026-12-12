@@ -70,6 +70,9 @@ export function useRecord<S extends RecordSet>(
   const load = useCallback(
     async (fresh: boolean) => {
       if (!active || !enabled) return;
+      // A newer load (another term, another account) takes over even when it answers from
+      // this device's copy: an older request still out must not paint over it.
+      const mine = ++seq.current;
       if ((local || cacheFirst) && !fresh) {
         const copy = readLocal<T>(key);
         if (copy && Date.now() - Date.parse(copy.fetchedAt) < RECORD_MAX_AGE[set]) return;
@@ -78,7 +81,6 @@ export function useRecord<S extends RecordSet>(
         setState((s) => ({ ...s, loading: false, error: 'The ERP rejected the saved password. Enter your current ERP password on the Attendance tab.', code: 'needs_password' }));
         return;
       }
-      const mine = ++seq.current;
       setState((s) => ({ ...s, loading: true, error: null, code: null }));
       const q = new URLSearchParams({ set, account: active });
       if (ay && sem) {
@@ -104,7 +106,10 @@ export function useRecord<S extends RecordSet>(
           return;
         }
         const fetchedAt = d.fetchedAt ?? new Date().toISOString();
-        writeLocal(key, { data: d.data, fetchedAt });
+        // Marks for a term the ERP didn't have come back for another one: not kept under the term asked for.
+        const got = (d.data as { term?: { academicyear?: string; semesterid?: string } | null }).term;
+        const otherTerm = set === 'marks' && ay && sem && got != null && (got.academicyear !== ay || got.semesterid !== sem);
+        if (!otherTerm) writeLocal(key, { data: d.data, fetchedAt });
         setState({ data: d.data, fetchedAt, loading: false, error: d.stale ? (d.error ?? null) : null, code: null, stale: Boolean(d.stale) });
       } catch {
         if (mine !== seq.current) return;

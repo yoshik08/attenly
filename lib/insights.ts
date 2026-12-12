@@ -235,13 +235,18 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
 
 export const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
-/** "9:50" → 590. KLU prints afternoon periods on a 12-hour clock (1:00 = 13:00). */
+/**
+ * "9:50" → 590. KLU prints afternoon periods on a 12-hour clock without a leading zero
+ * (1:00 = 13:00). Times Attenly stores are 24-hour with two digits ("06:30", lib/timings.ts):
+ * a leading zero means the morning.
+ */
 export function minutesOf(hhmm: string): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   if (!m) return null;
   let h = Number(m[1]);
   const min = Number(m[2]);
-  if (h >= 1 && h <= 6) h += 12;
+  if (h > 23 || min > 59) return null;
+  if (h >= 1 && h <= 6 && m[1].length === 1) h += 12;
   return h * 60 + min;
 }
 
@@ -415,10 +420,15 @@ export interface SkipCall {
   target: Target;
 }
 
-export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: ComponentKey): SkipCall {
+/**
+ * `sameDay`: the course's other classes that day, by type. They count as attended, so the
+ * call is where the course stands at the end of the day with only this class missed.
+ */
+export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: ComponentKey, sameDay?: Partial<Record<ComponentKey, number>>): SkipCall {
   const tcbr = courseTcbr(subj.code, settings.tcbr);
   const now = weightedPct(subj, settings.weights, tcbr);
   const plan = emptyPlan();
+  for (const x of COMPONENT_ORDER) plan[x].attend = Math.max(0, Math.floor(sameDay?.[x] ?? 0));
   plan[k].skip = 1;
   const after = sandboxPct(subj, settings.weights, plan, tcbr);
   const target = targetOf(settings, subj.code);

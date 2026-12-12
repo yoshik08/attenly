@@ -39,9 +39,10 @@ export function gradePointOf(row: Pick<GradeRow, 'grade' | 'gradePoint'>): numbe
 
 /** points / credits to 2 decimals, half up, without float drift (8.125 → 8.13). */
 export function roundGpa(points: number, credits: number): number {
-  // Grade points are whole and credits come in halves at worst, so ×4 makes both integers.
-  const p = Math.round(points * 4);
-  const c = Math.round(credits * 4);
+  // The ERP prints grade points to two decimals (8.10) and credits come in halves at worst,
+  // so points are whole thousandths and ×1000 makes both integers.
+  const p = Math.round(points * 1000);
+  const c = Math.round(credits * 1000);
   return Math.floor((p * 200 + c) / (2 * c)) / 100;
 }
 

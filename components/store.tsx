@@ -20,7 +20,7 @@ import { countsOf, type SeenCounts } from '@/lib/insights';
 import { keepFailed } from '@/lib/local-snapshot';
 import { hintIsRunning } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
-import { localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
+import { LOCAL_KEY, localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
 import { applyTimings, cleanTimings, timingsFor, type PeriodTime, type Timings } from '@/lib/timings';
 import type { TimetableDay } from '@/lib/erp/parsers';
@@ -154,6 +154,17 @@ const LEGACY_KEY = 'skipwise:v1';
 const ACTIVE_KEY = 'attenly-active-account';
 const CACHE_KEY = 'attenly:cache:v2';
 const SEEN_KEY = 'attenly:seen:v1';
+/** Set by /api/data (lib/owner.ts): a hash naming the Google user this browser is signed in as. */
+const OWNER_COOKIE = 'attenly-owner';
+
+function ownerCookie(): string | null {
+  try {
+    const m = new RegExp(`(?:^|;\\s*)${OWNER_COOKIE}=([0-9a-f]+)`).exec(document.cookie);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
 const AUTO_RETRY_MS = 3 * 60 * 1000;
 /** Signed in without Google, an open tab (shown or hidden) re-syncs when its data is this old. */
 export const LOCAL_AUTO_MS = 3 * 60 * 1000;
@@ -193,8 +204,9 @@ function write(key: string, value: unknown) {
  * Google, the account's pick otherwise. Two syncs for the same term need not both run.
  */
 function termOf(s: Pick<StoreState, 'local' | 'accounts' | 'active'>): string {
-  if (s.local) return JSON.stringify(readLocalAccount()?.term ?? '');
-  return JSON.stringify(s.accounts.find((a) => a.universityId === s.active)?.term ?? '');
+  // The account is part of it: two accounts both on automatic are still two different syncs.
+  if (s.local) return JSON.stringify([s.active, readLocalAccount()?.term ?? '']);
+  return JSON.stringify([s.active, s.accounts.find((a) => a.universityId === s.active)?.term ?? '']);
 }
 
 /** On-demand ERP sets this device keeps (components/records.tsx): dropped with the rest of the device's data. */
@@ -244,6 +256,8 @@ function loadSettings(): Settings {
 }
 
 interface CacheShape {
+  /** The Google user the copy belongs to (lib/owner.ts); the cache paints only for that user. */
+  owner?: string;
   user: StoreState['user'];
   accounts: AccountView[];
   snapshots: Record<string, ClientSnapshot>;
@@ -272,6 +286,14 @@ function takeEarlyData(account: string | null): Promise<Loaded> | null {
   window.__attenlyEarly = undefined;
   if (!early || early.account !== account || Date.now() - early.at > 15_000) return null;
   return early.res;
+}
+
+/** When a snapshot's data was last all read: its sync, or the older read of attendance a partial sync kept. */
+function freshAt(snap: ClientSnapshot): number {
+  const synced = new Date(snap.syncedAt).getTime();
+  if (snap.attendanceSyncedAt === undefined) return synced;
+  const att = snap.attendanceSyncedAt ? new Date(snap.attendanceSyncedAt).getTime() : 0;
+  return Math.min(synced, att);
 }
 
 const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
@@ -321,6 +343,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const persisting = useRef<{ stop: boolean; abort: AbortController; wake: () => void } | null>(null);
   const shown = useRef(false);
   const lastAuto = useRef<Record<string, number>>({});
+  /** Each load's turn: an answer that arrives after a newer load started (another account picked) is dropped. */
+  const loadSeq = useRef(0);
   useEffect(() => {
     stateRef.current = state;
   });
@@ -374,6 +398,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       const wanted = account ?? readActive() ?? null;
+      const mine = ++loadSeq.current;
+      const current = () => mine === loadSeq.current;
       try {
         // The response started before hydration if it is there; a failed early request is
         // simply made again.
@@ -383,6 +409,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const r = await fetch(api(`/api/data${wanted ? `?account=${encodeURIComponent(wanted)}` : ''}`), { cache: 'no-store' });
           got = { ok: r.ok, d: await r.json() };
         }
+        if (!current()) return;
         const { ok, d } = got;
         if (!d.signedIn) {
           write(CACHE_KEY, null);
@@ -395,7 +422,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const active: string | null = d.active ?? null;
         if (active) write(ACTIVE_KEY, active);
-        const cache = read<CacheShape>(CACHE_KEY) ?? { user: null, accounts: [], snapshots: {} };
+        const stored = read<CacheShape>(CACHE_KEY);
+        // Another Google user's copy is dropped, not merged into.
+        const cache: CacheShape = stored && stored.owner === d.owner ? stored : { user: null, accounts: [], snapshots: {} };
+        cache.owner = typeof d.owner === 'string' ? d.owner : undefined;
         cache.user = d.user;
         cache.accounts = d.accounts;
         cache.lastInstructionDay = d.lastInstructionDay ?? null;
@@ -420,6 +450,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           loadError: null,
         }));
       } catch {
+        if (!current()) return;
         setState((s) => ({ ...s, phase: s.snapshot ? 'ready' : 'error', loadError: 'You look offline. Showing what this device last saw.' }));
       }
     },
@@ -439,7 +470,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       enterLocal(loc);
       return;
     }
-    const cache = read<CacheShape>(CACHE_KEY);
+    const stored = read<CacheShape>(CACHE_KEY);
+    // Only a copy that belongs to the Google user signed in now paints before the network answers.
+    const owner = ownerCookie();
+    const cache = stored?.owner && owner === stored.owner ? stored : null;
     const active = readActive();
     const cachedId = active && cache?.snapshots[active] ? active : (cache?.accounts[0]?.universityId ?? null);
     if (cache?.user && cachedId) {
@@ -483,6 +517,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         running: !!prev && prev.attendance.length > 0 && hintIsRunning(prev),
         trimester: Boolean(prev?.program),
         patient: mode === 'patient',
+        manual: mode === 'force',
       }, signal);
       const d = await res.json().catch(() => ({}));
       const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
@@ -608,8 +643,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const timings = useMemo(() => timingsFor(activeAccount?.timings, state.snapshot?.program), [activeAccount, state.snapshot]);
   const timetable = useMemo(() => applyTimings(state.snapshot?.timetable ?? [], timings), [state.snapshot, timings]);
 
+  /** How old the data is: a sync that couldn't read attendance leaves it as old as the last one that did. */
   const ageOf = useCallback(
-    (snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - new Date(snap.syncedAt).getTime() : Infinity),
+    (snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - freshAt(snap) : Infinity),
     [],
   );
 
@@ -649,9 +685,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (state.phase !== 'ready' || !state.active || !state.local) return;
     const tick = () => {
       const s = stateRef.current;
-      if (syncing.current || persisting.current || !navigator.onLine) return;
       const loc = readLocalAccount();
-      if (!loc || loc.universityId !== s.active || loc.needsPassword) return;
+      if (!loc || loc.universityId !== s.active) {
+        // Signed out (or someone else signed in) in another tab: this one follows, and shows nothing of the old account meanwhile.
+        setState((p) => ({ ...p, phase: 'signed-out', local: false, user: null, accounts: [], active: null, snapshot: null, lastInstructionDay: null, holidays: [], roomChanges: [], sync: IDLE_SYNC }));
+        void load(null);
+        return;
+      }
+      if (syncing.current || persisting.current || !navigator.onLine || loc.needsPassword) return;
       // Another tab may have synced meanwhile: show its copy instead of pulling again.
       const stored = loc.snapshot ? new Date(loc.snapshot.syncedAt).getTime() : 0;
       if (stored > (s.snapshot ? new Date(s.snapshot.syncedAt).getTime() : 0)) {
@@ -675,16 +716,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const onVis = () => {
       if (document.visibilityState === 'visible') tick();
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_KEY || e.key === null) tick();
+    };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('online', tick);
     window.addEventListener('pageshow', tick);
+    window.addEventListener('storage', onStorage);
     return () => {
       window.clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('online', tick);
       window.removeEventListener('pageshow', tick);
+      window.removeEventListener('storage', onStorage);
     };
-  }, [state.phase, state.active, state.local, ageOf, runSync]);
+  }, [state.phase, state.active, state.local, ageOf, runSync, load]);
 
   const forceSync = useCallback(async () => {
     await runSync('force');
@@ -1039,7 +1085,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [signOutLocal]);
 
   const refresh = useCallback(() => load(stateRef.current.active), [load]);
-  const stale = state.snapshot ? clockNow + state.skew - new Date(state.snapshot.syncedAt).getTime() >= state.freshMs : true;
+  const stale = state.snapshot ? clockNow + state.skew - freshAt(state.snapshot) >= state.freshMs : true;
 
   // One object per real change. The 30-second clock only matters when it flips `stale`,
   // so its ticks no longer re-render every screen that reads the store.

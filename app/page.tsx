@@ -15,6 +15,7 @@ import { BootScreen, LoadError } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
 import { deltaOf, markedOn, nextClassOf, summarize, type CourseSummary } from '@/lib/insights';
 import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
+import { instructionEnd, lastTeachingWeekday, teachingWeekdays } from '@/lib/program';
 import { ago, useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
 
@@ -35,7 +36,7 @@ export default function AttendancePage() {
 }
 
 function Attendance() {
-  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges, timetable, timings } = useStore();
+  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges, timetable, timings, lastInstructionDay } = useStore();
   const now = useNow(60_000);
   const intro = useIntro();
   const [repairing, setRepairing] = useState(false);
@@ -46,8 +47,23 @@ function Attendance() {
   const ownTargets = summaries.filter((s) => s.target !== settings.target || settings.courseTargets[s.code] != null).length;
   const onSeen = useCallback((code: string) => markSeen(code), [markSeen]);
   const faculty = useFaculty();
-  /** Saved holidays: Up next and each course's next class skip them. */
-  const off = useCallback((d: Date) => holidayOn(holidays, dayOf(d)) != null, [holidays]);
+  /** The last instruction day in use (picked on Forecast, or a trimester's estimate): no classes after it. */
+  const todayKey = dayOf(new Date(now));
+  const lastDay = useMemo(
+    () =>
+      instructionEnd({
+        saved: lastInstructionDay,
+        program: snapshot?.program,
+        classDates: snapshot?.classes?.map((c) => c.date),
+        today: todayKey,
+        holidays,
+        lastWeekday: lastTeachingWeekday(timetable),
+        weekdays: teachingWeekdays(timetable),
+      }).day,
+    [lastInstructionDay, snapshot, todayKey, holidays, timetable],
+  );
+  /** Saved holidays and the days after the last instruction day: Up next and each course's next class skip them. */
+  const off = useCallback((d: Date) => holidayOn(holidays, dayOf(d)) != null || (lastDay != null && dayOf(d) > lastDay), [holidays, lastDay]);
   const todayHoliday = holidayOn(holidays, dayOf(new Date(now)));
   /** Today's classes the registers hold: a period without a time is behind once they pass it. */
   const marked = useMemo(() => markedOn(snapshot?.classes, new Date(now)), [snapshot, now]);

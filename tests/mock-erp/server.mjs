@@ -33,6 +33,10 @@ const knobs = {
   attendanceDbDown: false,
   // Student C's third trimester (T06) has started: Summer Sem 2026-2027 has courses.
   thirdTrimester: false,
+  // The course list answers a plain 200 maintenance page, with no table at all.
+  maintenanceAttendance: false,
+  // Terms ("30:2") whose course list answers 503.
+  failTerms: [],
 };
 
 const students = new Map(
@@ -480,7 +484,10 @@ const server = http.createServer(async (req, res) => {
     if (failing('attendance')) return send(res, 500, 'Internal Server Error');
     const form = new URLSearchParams(await body(req));
     counters.courselists = (counters.courselists ?? 0) + 1;
-    const term = st.terms[`${form.get('DynamicModel[academicyear]')}:${form.get('DynamicModel[semesterid]')}`];
+    const asked = `${form.get('DynamicModel[academicyear]')}:${form.get('DynamicModel[semesterid]')}`;
+    if (knobs.maintenanceAttendance) return send(res, 200, '<html><body><h1>The site is under maintenance. Please check back soon.</h1></body></html>');
+    if ((knobs.failTerms ?? []).includes(asked)) return send(res, 503, 'Service Unavailable');
+    const term = st.terms[asked];
     if (knobs.attendanceDbDown && term) {
       return send(
         res,

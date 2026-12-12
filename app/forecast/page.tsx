@@ -14,10 +14,10 @@ import { cn } from '@/components/cn';
 import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { planBunkDays } from '@/lib/bunk';
 import { TargetStepper } from '@/components/target-stepper';
-import { localDayKey, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import { aheadToday, localDayKey, markedOn, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { useNow } from '@/lib/time';
 import { holidayOn, type Holiday } from '@/lib/prefs';
-import { instructionEnd, lastTeachingWeekday, programName } from '@/lib/program';
+import { instructionEnd, lastTeachingWeekday, programName, teachingWeekdays } from '@/lib/program';
 
 type DayMark = 'absent' | 'holiday';
 
@@ -30,10 +30,9 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
-  const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [marks, setMarks] = useState<Record<string, DayMark>>({});
@@ -43,23 +42,37 @@ function Forecast() {
   /** Estimate bunk days: open, and the attendance to finish on (the app's target to start with). */
   const [bunkOpen, setBunkOpen] = useState(false);
   const [bunkTarget, setBunkTarget] = useState<number | null>(null);
+  /**
+   * Without a last instruction day the window ends with the month shown. Days a bunk plan
+   * marked stay inside it even when the calendar is moved back to show the first of them.
+   */
+  const [horizon, setHorizon] = useState<Date | null>(null);
   const byCode = useMemo(() => {
     const m = new Map<string, CourseSummary>();
     for (const s of subjects) m.set(s.code, summarize(s, settings));
     return m;
   }, [subjects, settings]);
   const startOfToday = useMemo(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()), [today]);
-  /** Today's periods the registers already hold: they are in the counts, so the window leaves them out. */
+  /**
+   * Today's periods the registers already hold are in the counts, so the window leaves them
+   * out; so does a period of today that is already over (its attendance is on its way).
+   */
   const todayKey = localDayKey(today);
   const recordedToday = useMemo(() => recordedOn(snapshot?.classes, todayKey), [snapshot, todayKey]);
-  /** The periods of one date that are still to come: all of them, except today's already recorded. */
+  const markedToday = useMemo(() => markedOn(snapshot?.classes, today), [snapshot, today]);
+  const nowMin = today.getHours() * 60 + today.getMinutes();
+  /** The periods of one date that are still to come: all of them, except today's already recorded or over. */
   const periodsOn = useCallback(
     (date: Date) => {
       const periods = timetable.find((t) => t.day === WEEK[date.getDay()])?.periods ?? [];
-      return dayKey(date) === todayKey ? periods.filter((p) => !recordedToday.has(slotKeyOf(p.subjectCode, p.period))) : periods;
+      return dayKey(date) === todayKey
+        ? periods.filter((p) => !recordedToday.has(slotKeyOf(p.subjectCode, p.period)) && aheadToday(p, nowMin, markedToday))
+        : periods;
     },
-    [timetable, todayKey, recordedToday],
+    [timetable, todayKey, recordedToday, markedToday, nowMin],
   );
+  /** Sundays are holidays, unless the timetable has classes on them. */
+  const sundayOff = useMemo(() => !timetable.some((t) => t.day === 'Sun' && t.periods.length > 0), [timetable]);
 
   /**
    * The last instruction day in use: the one picked here while it is ahead, else a
@@ -75,6 +88,7 @@ function Forecast() {
         today: todayKey,
         holidays,
         lastWeekday: lastTeachingWeekday(timetable),
+        weekdays: teachingWeekdays(timetable),
       }),
     [lastInstructionDay, program, snapshot, todayKey, holidays, timetable],
   );
@@ -88,8 +102,9 @@ function Forecast() {
     if (lastDay) return new Date(`${lastDay}T00:00:00`);
     const shown = new Date(month.getFullYear(), month.getMonth() + 1, 0);
     const thisMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    return shown < thisMonth ? thisMonth : shown;
-  }, [lastDay, month, today]);
+    const end = shown < thisMonth ? thisMonth : shown;
+    return horizon && horizon > end ? horizon : end;
+  }, [lastDay, month, today, horizon]);
 
   /**
    * Every day the projection covers: today through the window's end. Sundays and the
@@ -101,13 +116,13 @@ function Forecast() {
     for (let d = new Date(startOfToday); d <= windowEnd; d.setDate(d.getDate() + 1)) {
       const date = new Date(d);
       const key = dayKey(date);
-      const sunday = date.getDay() === 0;
+      const sunday = date.getDay() === 0 && sundayOff;
       const saved = holidayOn(holidays, key);
       const fixed = sunday || !!saved;
       out.push({ date, key, sunday, saved, fixed, state: fixed ? 'holiday' : (marks[key] ?? 'present') });
     }
     return out;
-  }, [startOfToday, windowEnd, marks, holidays]);
+  }, [startOfToday, windowEnd, marks, holidays, sundayOff]);
   /** Saved holidays inside the window, for the line under the calendar. */
   const savedInWindow = useMemo(() => {
     const seen = new Map<string, Holiday>();
@@ -158,6 +173,8 @@ function Forecast() {
       return next;
     });
     if (bunk.skip[0]) {
+      // The window the plan was made for stays, wherever the calendar goes to show its first day.
+      if (!lastDay) setHorizon(windowEnd);
       const first = new Date(`${bunk.skip[0]}T00:00:00`);
       setMonth(new Date(first.getFullYear(), first.getMonth(), 1));
     }
@@ -195,6 +212,11 @@ function Forecast() {
 
   const pickDay = async (key: string) => {
     setPickError(null);
+    // A day already behind ends nothing: the forecast would go on ignoring it.
+    if (key < todayKey) {
+      setPickError('Pick today or a day after it.');
+      return;
+    }
     const res = await setLastInstructionDay(key);
     if (!res.ok) setPickError(res.error ?? 'Could not save that date.');
     else setPicking(false);
@@ -292,7 +314,7 @@ function Forecast() {
             label={`Days of ${MONTHS[month.getMonth()]}`}
             renderDay={(date) => {
               const key = dayKey(date);
-              const sunday = date.getDay() === 0;
+              const sunday = date.getDay() === 0 && sundayOff;
               const saved = holidayOn(holidays, key);
               const fixed = sunday || !!saved;
               const state = (fixed ? 'holiday' : (marks[key] ?? 'present')) as DayMark | 'present';
@@ -345,7 +367,14 @@ function Forecast() {
             <button type="button" className="btn btn-secondary btn-sm press" onClick={() => markAll('holiday')}>
               Mark holiday
             </button>
-            <button type="button" className="btn btn-ghost btn-sm press" onClick={() => setMarks({})}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm press"
+              onClick={() => {
+                setMarks({});
+                setHorizon(null);
+              }}
+            >
               <ArrowCounterClockwise size={14} aria-hidden /> Reset
             </button>
           </div>
@@ -551,17 +580,19 @@ function Forecast() {
             const key = dayKey(date);
             const picked = key === lastInstructionDay;
             const isToday = key === dayKey(today);
+            const gone = date < startOfToday;
             return (
               <button
                 key={key}
                 type="button"
                 aria-pressed={picked}
-                aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}`}
+                aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}${gone ? ', already passed' : ''}`}
+                disabled={gone}
                 onClick={() => void pickDay(key)}
                 className={cn(
                   dayCellClass,
                   picked ? 'bg-fg text-black' : 'text-fg hover:bg-raised',
-                  !picked && date < startOfToday && 'text-fg-3',
+                  !picked && gone && 'text-fg-3 opacity-50',
                   isToday && !picked && 'shadow-[inset_0_0_0_2px_var(--color-fg)]',
                 )}
               >

@@ -8,9 +8,15 @@
  * the budget of every course on it. Days are taken one at a time, always the one that
  * spends the least of the budgets it touches, measured against how much each has left, so
  * a day full of a course with room to spare goes before a day with the one course that is
- * tight. That is a greedy answer to a packing problem: it finds the most days in practice,
- * not by proof. Two days that cost the same: the later one first, so the cushion is built
+ * tight. That greedy pass is a first answer to a packing problem, not the best one: a
+ * branch-and-bound search then looks for a set with more days, starting from the greedy
+ * set and stopping after SEARCH_NODES steps: exact for a few weeks of days, and on a whole
+ * semester never fewer days than the greedy set. Two days that cost the same: the later one first, so the cushion is built
  * before it is spent.
+ *
+ * A course on the timetable that the attendance snapshot doesn't have yet (no class of it
+ * recorded) is planned as a course with nothing counted: its days are only skipped while
+ * it still finishes at the target too.
  */
 import { emptyPlan, sandboxPct, weightedSums, type ComponentKey, type SandboxPlan, type SubjectAttendance, type TcbrMap, type Weights } from './math';
 
@@ -36,6 +42,19 @@ export interface BunkPlan {
   tightest: string[];
 }
 
+/** How many steps the exact search may take before it keeps the best set found so far. */
+const SEARCH_NODES = 4_000;
+
+const KEYS: ComponentKey[] = ['L', 'T', 'P', 'S'];
+
+function nothingCounted(code: string): SubjectAttendance {
+  return {
+    code,
+    title: code,
+    components: { L: { conducted: 0, attended: 0 }, T: { conducted: 0, attended: 0 }, P: { conducted: 0, attended: 0 }, S: { conducted: 0, attended: 0 } },
+  };
+}
+
 function clonePlan(p: SandboxPlan): SandboxPlan {
   return { L: { ...p.L }, T: { ...p.T }, P: { ...p.P }, S: { ...p.S } };
 }
@@ -49,6 +68,9 @@ export function planBunkDays(opts: {
 }): BunkPlan {
   const { subjects, weights, tcbrOf, target } = opts;
   const byCode = new Map(subjects.map((s) => [s.code, s]));
+  // Courses on the timetable with nothing on the attendance page yet: planned from zero.
+  for (const d of opts.days) for (const p of d.periods) if (p.code && !byCode.has(p.code)) byCode.set(p.code, nothingCounted(p.code));
+  const all = [...byCode.values()];
   const days = opts.days.filter((d) => d.periods.some((p) => byCode.has(p.code)));
 
   // Every class left, attended.
@@ -68,13 +90,15 @@ export function planBunkDays(opts: {
     load.set(d.key, per);
   }
 
+  const attendAll = new Map([...plan].map(([code, pl]) => [code, clonePlan(pl)]));
+
   const pctOf = (code: string, pl: SandboxPlan | undefined) => {
     const s = byCode.get(code)!;
     return sandboxPct(s, weights, pl ?? emptyPlan(), tcbrOf(code));
   };
   const best: Record<string, number | null> = {};
-  for (const s of subjects) best[s.code] = pctOf(s.code, plan.get(s.code));
-  const short = subjects.filter((s) => best[s.code] != null && best[s.code]! < target).map((s) => s.code);
+  for (const s of all) best[s.code] = pctOf(s.code, plan.get(s.code));
+  const short = all.filter((s) => best[s.code] != null && best[s.code]! < target).map((s) => s.code);
   const shortSet = new Set(short);
 
   /** The plan of `code` with day `key`'s classes of it moved from attended to skipped. */
@@ -82,7 +106,7 @@ export function planBunkDays(opts: {
     const next = clonePlan(plan.get(code) ?? emptyPlan());
     const counts = load.get(key)?.get(code);
     if (counts) {
-      for (const k of ['L', 'T', 'P', 'S'] as ComponentKey[]) {
+      for (const k of KEYS) {
         next[k].attend -= counts[k];
         next[k].skip += counts[k];
       }
@@ -130,8 +154,28 @@ export function planBunkDays(opts: {
     skip.push(pick);
   }
 
+  // Exact search for a set with more days than the greedy one, from the plan of every class attended.
+  const better = searchMore({
+    days: days.map((d) => d.key).filter((k) => ![...(load.get(k)?.keys() ?? [])].some((c) => shortSet.has(c))),
+    load,
+    start: (code) => attendAll.get(code) ?? emptyPlan(),
+    ok: (code, pl) => {
+      const p = pctOf(code, pl);
+      return p == null || p >= target;
+    },
+    order: (k) => skip.indexOf(k),
+    have: skip.length,
+  });
+  if (better) {
+    skip.splice(0, skip.length, ...better);
+    for (const [code, pl] of attendAll) plan.set(code, clonePlan(pl));
+    for (const k of better) for (const code of load.get(k)?.keys() ?? []) plan.set(code, skipped(code, k));
+    left.clear();
+    for (const d of days) if (!better.includes(d.key)) left.add(d.key);
+  }
+
   const final: Record<string, number | null> = {};
-  for (const s of subjects) final[s.code] = pctOf(s.code, plan.get(s.code));
+  for (const s of all) final[s.code] = pctOf(s.code, plan.get(s.code));
   // What stopped it: of the courses on the days still open, the ones that would drop under the target.
   const tight = new Set<string>();
   for (const key of left) {
@@ -142,4 +186,74 @@ export function planBunkDays(opts: {
     }
   }
   return { skip: skip.sort(), classDays: days.length, final, best, short, tightest: [...tight] };
+}
+
+/**
+ * Branch and bound over the days: the largest set of days whose skipping keeps every course
+ * `ok`, when it has more than `have` days; null otherwise (or when the step budget ran out
+ * first). Days are tried in the greedy's order of preference, those it took first.
+ */
+function searchMore(o: {
+  days: string[];
+  load: Map<string, Map<string, Record<ComponentKey, number>>>;
+  start: (code: string) => SandboxPlan;
+  ok: (code: string, plan: SandboxPlan) => boolean;
+  order: (key: string) => number;
+  have: number;
+}): string[] | null {
+  const keys = [...o.days].sort((a, b) => {
+    const ia = o.order(a);
+    const ib = o.order(b);
+    return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib) || (a < b ? 1 : -1);
+  });
+  if (keys.length <= o.have) return null;
+  const plans = new Map<string, SandboxPlan>();
+  const planOf = (code: string) => {
+    let p = plans.get(code);
+    if (!p) plans.set(code, (p = clonePlan(o.start(code))));
+    return p;
+  };
+  const move = (key: string, dir: 1 | -1) => {
+    for (const [code, counts] of o.load.get(key) ?? []) {
+      const p = planOf(code);
+      for (const k of KEYS) {
+        p[k].attend -= dir * counts[k];
+        p[k].skip += dir * counts[k];
+      }
+    }
+  };
+  const fits = (key: string) => {
+    move(key, 1);
+    let good = true;
+    for (const code of o.load.get(key)?.keys() ?? []) if (!o.ok(code, planOf(code))) good = false;
+    move(key, -1);
+    return good;
+  };
+  let best: string[] | null = null;
+  let bestCount = o.have;
+  let nodes = 0;
+  const chosen: string[] = [];
+  const dfs = (i: number) => {
+    if (++nodes > SEARCH_NODES) return;
+    if (chosen.length > bestCount) {
+      bestCount = chosen.length;
+      best = [...chosen];
+    }
+    if (i >= keys.length) return;
+    // Bound: even taking every remaining day that still fits on its own can't beat the best.
+    let open = 0;
+    for (let j = i; j < keys.length; j++) if (fits(keys[j])) open++;
+    if (chosen.length + open <= bestCount) return;
+    const key = keys[i];
+    if (fits(key)) {
+      move(key, 1);
+      chosen.push(key);
+      dfs(i + 1);
+      chosen.pop();
+      move(key, -1);
+    }
+    dfs(i + 1);
+  };
+  dfs(0);
+  return best ? (best as string[]).sort() : null;
 }

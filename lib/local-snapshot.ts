@@ -86,7 +86,8 @@ export function keepFailed(previous: ClientSnapshot | null, next: ClientSnapshot
     cgpa: kept('cgpa') ? previous.cgpa : next.cgpa,
     sgpaTerms: kept('cgpa') ? previous.sgpaTerms : next.sgpaTerms,
     feeOrders: kept('fees') ? previous.feeOrders : next.feeOrders,
-    classes: kept('registers') ? previous.classes : next.classes,
+    // An empty History from before never wins over the registers this pull did read.
+    classes: kept('registers') && (previous.classes.length > 0 || next.classes.length === 0) ? previous.classes : next.classes,
     termOptions: next.termOptions ?? previous.termOptions,
     program: betterProgram(next.program, previous.program),
   };

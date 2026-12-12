@@ -47,11 +47,13 @@ export async function GET(req: Request) {
   try {
     // A slow ERP page is waited for, up to shortly before the function's own limit.
     const data = await withErpDeadline(Date.now() + 52_000, () => withErpSession(account, (s) => readRecord(s, set, { ay, sem }), me.googleId));
-    // Marks asked without a term settle on one; cache under that term too.
-    const fetchedAt = await putRecord(me.googleId, account.universityId, key, data);
-    if (set === 'marks' && key === 'marks') {
-      const t = (data as { term?: { academicyear: string; semesterid: string } | null }).term;
-      if (t) await putRecord(me.googleId, account.universityId, `marks:${t.academicyear}:${t.semesterid}`, data).catch(() => undefined);
+    // Marks settle on a term: the one asked for when the ERP has it, else another. They are
+    // cached under the term they are for, never under one the ERP didn't answer for.
+    const t = set === 'marks' ? (data as { term?: { academicyear: string; semesterid: string } | null }).term : null;
+    const answered = set !== 'marks' || key === 'marks' || (t != null && key === `marks:${t.academicyear}:${t.semesterid}`);
+    const fetchedAt = answered ? await putRecord(me.googleId, account.universityId, key, data) : new Date();
+    if (t && key !== `marks:${t.academicyear}:${t.semesterid}`) {
+      await putRecord(me.googleId, account.universityId, `marks:${t.academicyear}:${t.semesterid}`, data).catch(() => undefined);
     }
     return Response.json({ ok: true, data, fetchedAt, cached: false });
   } catch (e) {

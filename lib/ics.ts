@@ -45,7 +45,7 @@ export function calendarClasses(timetable: readonly TimetableDay[]): { classes: 
       if (!p.subjectCode) continue;
       const n = periodOrder(p);
       const last = blocks[blocks.length - 1];
-      if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1) {
+      if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1 && runsOn(last.periods[last.periods.length - 1], p)) {
         last.to = n;
         last.periods.push(p);
       } else {
@@ -63,6 +63,20 @@ export function calendarClasses(timetable: readonly TimetableDay[]): { classes: 
     }
   }
   return { classes, untimed };
+}
+
+/**
+ * Whether period `b` carries straight on from `a`: both timed with no gap between them (a
+ * break in between makes two events, not one that blocks the break), or both untimed. A
+ * timed period never merges with an untimed one, which would leave the block without a start or an end.
+ */
+function runsOn(a: TimetablePeriod, b: TimetablePeriod): boolean {
+  const aEnd = minutesOf(endOf(a));
+  const bStart = minutesOf(startOf(b));
+  const aTimed = minutesOf(startOf(a)) != null && aEnd != null;
+  const bTimed = bStart != null && minutesOf(endOf(b)) != null;
+  if (aTimed !== bTimed) return false;
+  return !aTimed || aEnd === bStart;
 }
 
 /* ------------------------------------------------------------------ */
@@ -104,7 +118,10 @@ function onOrAfter(day: string, weekday: string): string {
  * The span a live calendar covers: from the term's first recorded class (so past weeks
  * stay on the calendar) to the last instruction day when it is set and still ahead,
  * else ten weeks from today. The feed is fetched again every few hours, so that end
- * keeps moving forward.
+ * keeps moving forward. A last instruction day already behind that falls inside this
+ * term (a trimester whose teaching weeks are over) ends the calendar there: no more
+ * weeks are added after it. One from before the term's first class is last term's, and
+ * doesn't count.
  */
 export function feedSpan(opts: { today: string; classDates?: readonly string[]; lastInstructionDay?: string | null }): { from: string; until: string } {
   const { today } = opts;
@@ -112,7 +129,12 @@ export function feedSpan(opts: { today: string; classDates?: readonly string[]; 
   let from = today;
   for (const d of opts.classDates ?? []) if (isDay(d) && d < from && d >= floor) from = d;
   const last = opts.lastInstructionDay;
-  const until = last && isDay(last) && last >= today && last <= addDays(today, 365) ? last : addDays(today, 10 * 7);
+  const until =
+    last && isDay(last) && last >= today && last <= addDays(today, 365)
+      ? last
+      : last && isDay(last) && last < today && last >= from && from < today
+        ? last
+        : addDays(today, 10 * 7);
   return { from, until };
 }
 
@@ -192,6 +214,13 @@ export interface IcsInput {
   holidays?: readonly Holiday[];
   /** Rooms renamed in Settings: every class in a changed room gets the updated one as its LOCATION. */
   roomChanges?: readonly RoomChange[];
+  /**
+   * For a live feed: the weekly series start here (today) instead of at `from`, and the weeks
+   * before it are the classes the registers recorded (`past`), each on its own, so a timetable
+   * that changed since doesn't rewrite what already happened.
+   */
+  seriesFrom?: string;
+  past?: readonly { date: string; code: string; period: string; component: string }[];
 }
 
 export function timetableIcs(input: IcsInput): { ics: string; events: number; untimed: number } {
@@ -224,8 +253,34 @@ export function timetableIcs(input: IcsInput): { ics: string; events: number; un
   );
 
   let events = 0;
+  const seriesFrom = input.seriesFrom && input.seriesFrom > input.from ? input.seriesFrom : input.from;
+  if (seriesFrom > input.from) {
+    for (const e of pastEvents(input, seriesFrom)) {
+      const title = input.titles[e.code] || e.code;
+      const type = e.type ? COMPONENT_LABELS[e.type] : 'Class';
+      const who = e.type ? input.faculty?.[e.code]?.[e.type] : undefined;
+      const periods = e.to > e.from ? `Periods ${e.from}–${e.to}` : `Period ${e.from}`;
+      const room = e.room ? roomOn(input.roomChanges, e.room).room : '';
+      const description = [`${e.code} · ${type} · ${periods}`, who ? `Faculty: ${who}` : '', 'A class your KL ERP register recorded, via Attenly.']
+        .filter(Boolean)
+        .join('\n');
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${hash(`${input.seed}|${e.date}|${e.from}|${e.code}|${e.type ?? ''}`)}@attenly`,
+        `DTSTAMP:${stamp(now)}`,
+        `DTSTART;TZID=${CALENDAR_TZ}:${local(e.date, e.start)}`,
+        `DTEND;TZID=${CALENDAR_TZ}:${local(e.date, e.end)}`,
+        `SUMMARY:${text(`${title} · ${type}`)}`,
+        ...(room ? [`LOCATION:${text(`Room ${room}`)}`] : []),
+        `DESCRIPTION:${text(description)}`,
+        'TRANSP:OPAQUE',
+        'END:VEVENT',
+      );
+      events++;
+    }
+  }
   for (const c of classes) {
-    const first = onOrAfter(input.from, c.day);
+    const first = onOrAfter(seriesFrom, c.day);
     if (first > input.until) continue;
     const uid = `${hash(`${input.seed}|${c.day}|${c.from}|${c.code}|${c.type ?? ''}`)}@attenly`;
     // The dates of this series that fall on a holiday.
@@ -260,4 +315,57 @@ export function timetableIcs(input: IcsInput): { ics: string; events: number; un
   }
   lines.push('END:VCALENDAR');
   return { ics: lines.map(fold).join('\r\n') + '\r\n', events, untimed };
+}
+
+const KEYS = new Set(['L', 'T', 'P', 'S']);
+
+/**
+ * The classes the registers recorded from `input.from` up to (not including) `before`, as
+ * timed events: back-to-back periods of one course and type on one day are one event. A
+ * period's time is the timetable's for that period number (any day's), its room the
+ * timetable's for that course and period on that weekday; a period no time is known for is left out.
+ */
+function pastEvents(input: IcsInput, before: string) {
+  const times = new Map<number, { start: number; end: number }>();
+  const rooms = new Map<string, string>();
+  for (const d of input.timetable) {
+    for (const p of d.periods) {
+      const n = periodOrder(p);
+      const start = minutesOf(startOf(p));
+      const end = minutesOf(endOf(p));
+      if (start != null && end != null && end > start && !times.has(n)) times.set(n, { start, end });
+      if (p.room) rooms.set(`${d.day}|${n}|${p.subjectCode}`, p.room);
+    }
+  }
+  const byDay = new Map<string, { code: string; type: ComponentKey | null; n: number }[]>();
+  const seen = new Set<string>();
+  for (const r of input.past ?? []) {
+    if (!isDay(r.date) || r.date < input.from || r.date >= before || !r.code) continue;
+    const n = parseInt(String(r.period).replace(/\D/g, ''), 10);
+    if (!Number.isFinite(n) || !times.has(n)) continue;
+    const type = KEYS.has(r.component?.toUpperCase()) ? (r.component.toUpperCase() as ComponentKey) : null;
+    const id = `${r.date}|${n}|${r.code}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const list = byDay.get(r.date) ?? [];
+    list.push({ code: r.code, type, n });
+    byDay.set(r.date, list);
+  }
+  const out: { date: string; code: string; type: ComponentKey | null; room: string; from: number; to: number; start: number; end: number }[] = [];
+  for (const [date, list] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const weekday = WEEK[utcOf(date).getUTCDay()];
+    list.sort((a, b) => a.n - b.n);
+    for (const c of list) {
+      const t = times.get(c.n)!;
+      const room = rooms.get(`${weekday}|${c.n}|${c.code}`) ?? '';
+      const last = out[out.length - 1];
+      if (last && last.date === date && last.code === c.code && last.type === c.type && last.room === room && last.to + 1 === c.n && last.end === t.start) {
+        last.to = c.n;
+        last.end = t.end;
+      } else {
+        out.push({ date, code: c.code, type: c.type, room, from: c.n, to: c.n, start: t.start, end: t.end });
+      }
+    }
+  }
+  return out;
 }

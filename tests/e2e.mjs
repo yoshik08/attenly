@@ -544,8 +544,11 @@ test('timetable: Add to calendar subscribes Apple and Google Calendar to a live 
   const ics = await res.text();
   const unfolded = ics.replace(/\r\n /g, '');
   assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
-  // Back-to-back periods of a class are one event: the mock week has 27 periods in 22 blocks.
-  assert.equal(unfolded.match(/BEGIN:VEVENT/g)?.length, 22);
+  // Back-to-back periods of a class are one weekly series: the mock week has 27 periods in 22 blocks.
+  assert.equal(unfolded.match(/RRULE:FREQ=WEEKLY/g)?.length, 22);
+  // The weeks behind are the classes the registers recorded, each an event of its own (no RRULE).
+  assert.ok((unfolded.match(/BEGIN:VEVENT/g)?.length ?? 0) > 22);
+  assert.match(unfolded, /A class your KL ERP register recorded/);
   assert.match(unfolded, /SUMMARY:Design and Analysis of Algorithms · Practical\r\n/);
   assert.match(unfolded, /Faculty: Ravi Kumar/);
   // The mock ERP prints period times (P1 09:00); afternoons are on its 12-hour clock (P5–P6 1:40–3:20 pm).
@@ -1152,8 +1155,8 @@ test('settings: class timings start from the ERP’s own, are saved to the accou
     await page.getByTestId('timings-status').filter({ hasText: 'Saved for this account.' }).waitFor();
     const doc = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
     const timings = doc.accounts.find((a) => a.universityId === '9900000001').timings;
-    assert.deepEqual(timings[0], { period: 1, start: '08:30', end: '09:50' });
-    assert.equal(timings.length, 6);
+    // Only the period changed is the account's own; the rest keep following the ERP's times.
+    assert.deepEqual(timings, [{ period: 1, start: '08:30', end: '09:50' }]);
     // Every screen goes by them: the timetable's first Monday class starts at 8:30.
     await page.goto(`${st.app}/timetable?day=Mon`);
     await page.getByRole('heading', { name: 'Timetable' }).waitFor();

@@ -23,6 +23,7 @@ import {
 } from './client';
 import {
   parseAttendance,
+  isAttendanceAnswer,
   parseTimetable,
   parseCgpa,
   parseFeeOrders,
@@ -168,7 +169,14 @@ async function detectTerm(session: AuthedSession, upTo?: SyncTerm, rank?: TermRa
     const at = candidates.findIndex((c) => termId(c) === termId(upTo));
     if (at >= 0) candidates = candidates.filter((c, i) => i <= at || (rank != null && c.academicyear === upTo.academicyear));
   }
-  const answers = await Promise.allSettled(candidates.map((term) => fetchAttendanceHtml(session, term)));
+  // Asked at once; read in the ERP's order as each answers, so a slow older term never holds
+  // back a newer one that already answered with courses.
+  const asked = candidates.map((term) =>
+    fetchAttendanceHtml(session, term).then(
+      (value): PromiseSettledResult<{ html: string }> => ({ status: 'fulfilled', value }),
+      (reason): PromiseSettledResult<{ html: string }> => ({ status: 'rejected', reason }),
+    ),
+  );
   let probeError: unknown = null;
   // One log line per sync: which terms were tried and what each returned (term ids, counts, no personal data).
   const tried: string[] = [];
@@ -182,8 +190,11 @@ async function detectTerm(session: AuthedSession, upTo?: SyncTerm, rank?: TermRa
   let chosen: Detected | null = null;
   for (let i = 0; i < candidates.length; i++) {
     const term = candidates[i];
-    const answer = answers[i];
+    let answer = await asked[i];
     const name = nameOf(term);
+    if (answer.status === 'fulfilled' && !isAttendanceAnswer(answer.value.html)) {
+      answer = { status: 'rejected', reason: new Error('the ERP answered without an attendance table') };
+    }
     if (answer.status === 'fulfilled') {
       const rows = parseAttendance(answer.value.html);
       tried.push(`${name}=${rows.length} rows`);
@@ -207,16 +218,26 @@ async function detectTerm(session: AuthedSession, upTo?: SyncTerm, rank?: TermRa
     tried.push(`${name}=${e instanceof Error ? e.message : 'error'}`);
     if (!chosen) probeError = e;
   }
+  // A newer term that failed (a 503, a maintenance page) may well be the current one: an older
+  // term that answered is not chosen over it, so the last good data stays until it answers.
+  // The term shown now (`upTo`) is the exception: it is the one the app already shows.
+  if (chosen && probeError && !(upTo && termId(chosen.term) === termId(upTo))) {
+    report('none: a newer term failed');
+    const why = probeError instanceof Error ? probeError.message : String(probeError);
+    throw coded(`The ERP's attendance page for a newer term failed (${why}).`, 'erp_unreachable');
+  }
   if (chosen && rank && withCourses.length > 1) {
     // Trimester students: the term a later trimester's courses are in is the current one.
     // It has to beat the ordered choice outright, so a term whose probe failed never loses
     // its place to an older one that answered.
+    // A choice that answered with courses but has no trimester rank (its courses matched no
+    // trimester) gives way to a term that does; one whose register was down never does.
     let best = chosen;
     let bestRank = chosen.attendance ? await rank(chosen.attendance.map((r) => r.code)).catch(() => null) : null;
     for (const d of withCourses) {
       if (d === chosen) continue;
       const r = await rank(d.attendance!.map((x) => x.code)).catch(() => null);
-      if (r != null && bestRank != null && r > bestRank) {
+      if (r != null && (bestRank != null ? r > bestRank : best.attendance != null)) {
         best = d;
         bestRank = r;
       }
@@ -323,6 +344,8 @@ async function pullTerm(
       return d.html ?? '';
     }
     const { html } = await fetchAttendanceHtml(session, term);
+    // A maintenance or error page served as a plain 200 is a failed read, not an empty term.
+    if (!isAttendanceAnswer(html)) throw new Error('The ERP answered without an attendance table.');
     attendance = parseAttendance(html);
     return html;
   })();

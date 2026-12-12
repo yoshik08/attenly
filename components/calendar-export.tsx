@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@phosphor-icons/react';
 import { Sheet } from './overlay';
 import { useStore } from './store';
-import { instructionEnd, lastTeachingWeekday } from '@/lib/program';
+import { instructionEnd, lastTeachingWeekday, teachingWeekdays } from '@/lib/program';
 import { useFaculty } from './faculty';
 import { api, BASE_PATH } from '@/lib/api';
 import { calendarClasses, defaultUntil, isDay } from '@/lib/ics';
@@ -83,6 +83,8 @@ function LiveExport() {
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** Copying failed: said under the buttons, which stay, so the Download link it points to is still there. */
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -120,12 +122,13 @@ function LiveExport() {
 
   const copy = async () => {
     if (!link) return;
+    setCopyError(null);
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('Couldn’t copy. Long-press the Download link and copy it instead.');
+      setCopyError('Couldn’t copy. Long-press the Download .ics link and copy it instead.');
     }
   };
 
@@ -159,6 +162,11 @@ function LiveExport() {
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>
+      {copyError && (
+        <p role="alert" className="mt-2 text-[13px] text-det">
+          {copyError}
+        </p>
+      )}
       <ul className="mt-5 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-relaxed text-fg-2 pretty">
         <li>It updates after every sync. Apple checks every few hours, Google about twice a day.</li>
         <li>On an iPhone or Mac, pick iCloud when you subscribe so it shows on all your devices.</li>
@@ -188,6 +196,7 @@ function FileExport() {
     today,
     holidays,
     lastWeekday: lastTeachingWeekday(timetable),
+    weekdays: teachingWeekdays(timetable),
   });
   const [until, setUntil] = useState(() => defaultUntil(today, end.day));
   const valid = isDay(until) && until >= today;

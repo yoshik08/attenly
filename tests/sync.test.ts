@@ -749,3 +749,109 @@ test('class timings are saved per account, cleaned, and cleared with null', asyn
   assert.equal(users.viewAccounts((await users.getUser(GT))!)[0].timings, null);
   assert.equal((await db.collection('users').findOne({ googleId: GT }))?.accounts[0].timings, undefined);
 });
+
+test('a newer term that fails never hands the app back an older one; an answered newer term needn’t wait for older probes', async () => {
+  await resetKnobs();
+  const session = await fullSync.autoLogin(A, 'kl-test-pass');
+  // 30:2 is A's newest term with courses; 29:1 is older and answers fine.
+  await control({ knobs: { failTerms: ['30:2'] } });
+  await assert.rejects(fullSync.pullAll(session), (e: { code?: string }) => e.code === 'erp_unreachable');
+  // The term shown now answering is still fine to show, whatever an older one does.
+  await control({ knobs: { failTerms: ['29:1'] } });
+  const data = await fullSync.pullAll(session);
+  assert.deepEqual([data.term.academicyear, data.term.semesterid], ['30', '2']);
+  await control({ knobs: { failTerms: [] } });
+});
+
+test('a maintenance page served as a plain 200 is a failed read: attendance stays, and stays stale', async () => {
+  await resetKnobs();
+  const user = (await users.getUser(G))!;
+  const good = await sync.syncAccount({ user, universityId: A, force: true });
+  assert.equal(good.snapshot?.attendance.length, 6);
+  await control({ knobs: { maintenanceAttendance: true } });
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(r.snapshot?.attendance.length, 6, 'the last good attendance is kept');
+  assert.equal(r.snapshot?.attendanceSyncedAt, good.snapshot?.attendanceSyncedAt);
+  await control({ knobs: { maintenanceAttendance: false } });
+  // A sync that saved everything but attendance (the register down) doesn't make the next
+  // automatic sync think the data is fresh: attendance is still the old read.
+  const old = new Date(Date.now() - 10 * 60_000);
+  await db.collection('snapshots').updateMany({ googleId: G, universityId: A }, { $set: { attendanceSyncedAt: old } });
+  await control({ knobs: { attendanceDbDown: true } });
+  const partial = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+  assert.equal(partial.code, 'synced');
+  assert.equal(partial.snapshot?.attendanceSyncedAt, old.toISOString());
+  await control({ knobs: { attendanceDbDown: false } });
+  const next = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: false });
+  assert.equal(next.code, 'synced');
+  assert.notEqual(next.snapshot?.attendanceSyncedAt, old.toISOString());
+});
+
+test('a failed read of another term keeps that term’s own last copy, whatever its label says now', async () => {
+  const doc = (term: { academicyear: string; semesterid: string; semester: string }, codes: string[], failed: string[] = []) => ({
+    term,
+    attendance: codes.map((code) => ({ code, title: code, components: { L: { conducted: 10, attended: 9 }, T: { conducted: 0, attended: 0 }, P: { conducted: 0, attended: 0 }, S: { conducted: 0, attended: 0 } } })),
+    timetable: [],
+    internals: [],
+    results: [],
+    cgpaRows: [],
+    cgpa: null,
+    sgpaTerms: [],
+    feeOrders: [],
+    classes: [],
+    syncedAt: new Date().toISOString(),
+    failed,
+    issues: {},
+  });
+  const GX = 'google-snapshot-terms';
+  const save = async (d: ReturnType<typeof doc>) =>
+    snapshots.saveFullSnapshot({ universityId: A, googleId: GX, data: d as never, previous: await snapshots.getLatestSnapshot(GX, A) });
+  await save(doc({ academicyear: '29', semesterid: '1', semester: 'Odd Sem' }, ['OLD1', 'OLD2']));
+  await save(doc({ academicyear: '30', semesterid: '2', semester: 'Even Sem' }, ['NEW1']));
+  // Back to the old term; its attendance read fails, and the ERP now words it "Odd Semester".
+  const back = await save(doc({ academicyear: '29', semesterid: '1', semester: 'Odd Semester' }, [], ['attendance']));
+  assert.deepEqual(back.attendance.map((s) => s.code), ['OLD1', 'OLD2']);
+  assert.equal(await db.collection('snapshots').countDocuments({ googleId: GX, universityId: A, 'term.academicyear': '29', 'term.semesterid': '1' }), 1);
+  await db.collection('snapshots').deleteMany({ googleId: GX });
+});
+
+test('an account unlinked while its sync waits on the ERP gets nothing saved back', async () => {
+  await resetKnobs();
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: B, password: 'other-pass-2' });
+  await db.collection('erpSessions').deleteMany({});
+  await control({ knobs: { loginDelayMs: 600 } });
+  const running = sync.syncAccount({ user: (await users.getUser(G))!, universityId: B, force: true });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(await users.removeAccount(G, B), true);
+  await snapshots.deleteSnapshots(G, B);
+  const r = await running;
+  assert.equal(r.code, 'no_account');
+  assert.equal(await latest(B), null);
+  await resetKnobs();
+});
+
+test('marks still come when the exam-room page fails', async () => {
+  await resetKnobs();
+  const { readRecord } = await import('../lib/erp/records');
+  const session = await fullSync.autoLogin(A, 'kl-test-pass');
+  await control({ knobs: { failDatasets: ['seating'] } });
+  const marks = await readRecord(session, 'marks');
+  assert.ok(marks.courses.length > 0);
+  assert.deepEqual(marks.seating, []);
+  await resetKnobs();
+});
+
+test('feedback: an answer the ERP filed differently is reported as failed, with what it filed', async () => {
+  await resetKnobs();
+  const { submitAllFeedback } = await import('../lib/erp/feedback');
+  const session = await fullSync.autoLogin(B, 'other-pass-2');
+  await control({ knobs: { failDatasets: ['feedback-misfile'] } });
+  const run = await submitAllFeedback(session, 'Excellent');
+  assert.ok(run.results.length > 0);
+  for (const r of run.results) {
+    assert.equal(r.status, 'failed', `${r.code} ${r.status}`);
+    assert.match(r.error ?? '', /different answer/);
+    assert.ok(r.questions.every((q) => q.answer === 'Unsatisfactory'));
+  }
+  await resetKnobs();
+});

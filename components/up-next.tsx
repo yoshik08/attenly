@@ -6,7 +6,7 @@ import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
 import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
-import { agendaOf, clockOf, courseTitle, endOf, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type Marked, type SkipCall } from '@/lib/insights';
+import { agendaOf, clockOf, courseTitle, endOf, localDayKey, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type Marked, type SkipCall } from '@/lib/insights';
 import { roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
 import type { FacultyMap } from '@/lib/faculty';
@@ -125,7 +125,14 @@ export function UpNext({
   const rows = agenda.periods.map((p) => {
     const k: ComponentKey = p.type ?? 'L';
     const subj = subjects.find((s) => s.code === p.subjectCode);
-    const skip = subj ? skipCall(subj, settings, k) : null;
+    // The course's other classes on this card count as attended: the call is about missing this one.
+    const sameDay: Partial<Record<ComponentKey, number>> = {};
+    for (const o of agenda.periods) {
+      if (o === p || o.subjectCode !== p.subjectCode) continue;
+      const ok: ComponentKey = o.type ?? 'L';
+      sameDay[ok] = (sameDay[ok] ?? 0) + 1;
+    }
+    const skip = subj ? skipCall(subj, settings, k, sameDay) : null;
     const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode));
     const who = faculty?.[p.subjectCode]?.[k] ?? '';
     const where = roomOn(roomChanges, p.room);
@@ -233,7 +240,7 @@ export function UpNext({
               </li>
             ))}
           </ol>
-          <Link href={`/plan?day=${agenda.day}`} className="press mt-3 inline-flex items-center gap-1.5 self-start rounded-full text-[13px] font-semibold text-fg-2 hover:text-fg">
+          <Link href={`/plan?day=${agenda.day}&date=${localDayKey(agenda.date)}`} className="press mt-3 inline-flex items-center gap-1.5 self-start rounded-full text-[13px] font-semibold text-fg-2 hover:text-fg">
             Plan the whole day <ArrowRight size={14} weight="bold" aria-hidden />
           </Link>
         </div>

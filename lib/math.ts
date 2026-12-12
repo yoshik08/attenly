@@ -250,15 +250,20 @@ export function simpleAttendance(attended: number, total: number, target: number
   let spare = 0;
   let needed = 0;
   if (shown >= target) {
-    while (spare < BUDGET_CAP * 10 && ceilPct(a, t + spare + 1) >= target) spare++;
-  } else {
-    needed = Number.POSITIVE_INFINITY;
-    for (let n = 1; n <= BUDGET_CAP * 10; n++) {
-      if (ceilPct(a + n, t + n) >= target) {
-        needed = n;
-        break;
-      }
+    // The figure stays at the target while 100·a / (t + s) is above target − 1 (it is rounded up).
+    if (target <= 1) spare = Number.POSITIVE_INFINITY;
+    else {
+      spare = Math.max(0, Math.floor((100 * a) / (target - 1) - t));
+      while (spare > 0 && ceilPct(a, t + spare) < target) spare--;
+      while (ceilPct(a, t + spare + 1) >= target) spare++;
     }
+  } else if (target > 100) {
+    needed = Number.POSITIVE_INFINITY;
+  } else {
+    // Attending n more: 100·(a + n) / (t + n) has to pass target − 1, so n > ((target − 1)·t − 100·a) / (101 − target).
+    needed = Math.max(1, Math.floor(((target - 1) * t - 100 * a) / (101 - target)) + 1);
+    while (needed > 1 && ceilPct(a + needed - 1, t + needed - 1) >= target) needed--;
+    while (ceilPct(a + needed, t + needed) < target) needed++;
   }
   return { shown, exact, spare, needed };
 }

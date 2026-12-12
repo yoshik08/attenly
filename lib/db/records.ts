@@ -37,7 +37,7 @@ export async function putRecord(googleId: string, universityId: string, key: str
   return fetchedAt;
 }
 
-/** Forget every set of an account (it was unlinked). */
+/** Forget every set of an account (it was unlinked). Throws when the database refused, so unlinking can say so. */
 export async function deleteRecords(googleId: string, universityId: string): Promise<void> {
-  await (await collection()).deleteMany({ googleId, universityId }).catch(() => undefined);
+  await (await collection()).deleteMany({ googleId, universityId });
 }

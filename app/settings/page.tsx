@@ -288,8 +288,14 @@ function WidgetSection() {
       snapshot ? new Date(snapshot.syncedAt).getTime() : null,
       origin,
       live,
+      active,
     );
-    await navigator.clipboard.writeText(code);
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      setError('This browser didn’t let Attenly copy. Allow clipboard access for this site, or try again from Safari.');
+      return;
+    }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
   };
@@ -344,7 +350,10 @@ function TimingsSection() {
       setError(problems[0]);
       return;
     }
-    const list: PeriodTime[] = cleanTimings(rows.map((r) => ({ period: r.period, start: valueOf(r.period, 'start'), end: valueOf(r.period, 'end') })));
+    // Only what is the account's own: periods saved before, and the ones changed here. A
+    // prefilled time left as it was (the ERP's or the programme's) keeps following its source.
+    const own = rows.filter((r) => r.from === 'saved' || valueOf(r.period, 'start') !== r.start || valueOf(r.period, 'end') !== r.end);
+    const list: PeriodTime[] = cleanTimings(own.map((r) => ({ period: r.period, start: valueOf(r.period, 'start'), end: valueOf(r.period, 'end') })));
     setBusy('save');
     setError(null);
     const res = await setTimings(list.length > 0 ? list : null);

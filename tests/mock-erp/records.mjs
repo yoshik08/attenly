@@ -277,6 +277,7 @@ export async function handleRecords({ r, req, url, s, user, st, readBody, send, 
     return ok(componentPage(url.searchParams.get('id'), user));
   }
   if (r === 'examsection/exam-invigilator-student-room-allotment-info/stud_my_seating_plan') {
+    if (failing('seating')) return send(503, 'Service Unavailable'), true;
     return ok(
       `<h4>Exam Student Room Allotment</h4>${grid(
         ['#', 'Ref.Id', 'Exam Date', 'Exam Type', 'Exam Slot', 'Student University Id', 'Course Code', 'Room No', 'Createon'],
@@ -316,7 +317,8 @@ export async function handleRecords({ r, req, url, s, user, st, readBody, send, 
       const rows = [];
       for (let i = 0; i < f.qs.length; i++) {
         const v = form.getAll(`DynamicModel[${i}][fsri_student_questionaire_answer_option]`).pop() ?? '';
-        const option = v.split(':::')[1];
+        // failDatasets 'feedback-misfile': the ERP files Unsatisfactory whatever was picked.
+        const option = v.split(':::')[1] && failing('feedback-misfile') ? '5' : v.split(':::')[1];
         if (!option) return ok('<div class="has-error"><div class="help-block">Fsri Student Questionaire Answer Option cannot be blank.</div></div>');
         rows.push({ formId: f.id, code: f.code, fac: f.fac, question: f.qs[i], option });
       }

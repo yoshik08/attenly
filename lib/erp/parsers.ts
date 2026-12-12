@@ -59,8 +59,9 @@ function mapColumns(headers: string[]): ColumnMap | null {
   let mappedAny = false;
   for (const k of COMPONENT_ORDER) {
     const aliases = COMP_ALIASES[k];
-    const cond = find((h) => headerMentions(h, aliases) && /conduct|held|total|engaged/.test(h));
-    const att = find((h) => headerMentions(h, aliases) && /attend|present/.test(h));
+    // "Total Lecture Attended" says total too: a column that counts attendance is never the conducted one.
+    const cond = find((h) => headerMentions(h, aliases) && /conduct|held|total|engaged/.test(h) && !/attend|present/.test(h));
+    const att = find((h) => headerMentions(h, aliases) && /attend|present/.test(h) && !/conduct|held|engaged/.test(h));
     if (cond >= 0 && att >= 0) {
       pairs[k] = { cond, att };
       mappedAny = true;
@@ -123,6 +124,20 @@ function parseCourselistTable($t: Selection, $: cheerio.CheerioAPI): SubjectAtte
     subj.components[comp as ComponentKey] = { conducted: num(get(condI)), attended: num(get(attI)) };
   });
   return [...byCode.values()];
+}
+
+/**
+ * Whether a page is an answer to the attendance request at all: a table, or Yii's empty
+ * grid ("No results found."). A maintenance or error page the ERP serves with a 200 is
+ * neither, and must not read as a term without courses.
+ */
+export function isAttendanceAnswer(html: string): boolean {
+  try {
+    const $ = cheerio.load(html);
+    return $('table').length > 0 || $('.empty').length > 0 || /no results found/i.test($.text());
+  } catch {
+    return false;
+  }
 }
 
 /** Parse the ERP attendance table into per-subject LTPS counts. */
@@ -312,25 +327,40 @@ export function parseTimetable(html: string): TimetableDay[] {
       if (rows.length < 2) continue;
       // Preserve <br> structure as " | " separators so multi-line cells
       // (code / room / faculty) stay splittable after text extraction.
-      const grid: string[][] = rows.map((tr) =>
-        $(tr)
-          .find('th, td')
-          .toArray()
-          .map((c) =>
-            decodeEntities(
-              ($(c).html() ?? '')
-                .replace(/<br\s*\/?>/gi, ' | ')
-                .replace(/<\/(p|div|li)>/gi, ' | ')
-                .replace(/<[^>]*>/g, ' '),
-            )
-              .replace(/\s+/g, ' ')
-              .trim(),
-          ),
-      );
+      const text = (c: Element) =>
+        decodeEntities(
+          ($(c).html() ?? '')
+            .replace(/<br\s*\/?>/gi, ' | ')
+            .replace(/<\/(p|div|li)>/gi, ' | ')
+            .replace(/<[^>]*>/g, ' '),
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+      // A cell spanning columns or rows (a two-period lab) fills every slot it covers, so the
+      // classes after it stay in their own periods.
+      const grid: string[][] = [];
+      rows.forEach((tr, r) => {
+        const row = (grid[r] ??= []);
+        let c = 0;
+        for (const cell of $(tr).find('> th, > td').toArray()) {
+          while (row[c] !== undefined) c++;
+          const value = text(cell);
+          const colspan = Math.min(24, Math.max(1, parseInt($(cell).attr('colspan') ?? '1', 10) || 1));
+          const rowspan = Math.min(24, Math.max(1, parseInt($(cell).attr('rowspan') ?? '1', 10) || 1));
+          for (let dr = 0; dr < rowspan && r + dr < rows.length; dr++) {
+            const target = (grid[r + dr] ??= []);
+            for (let dc = 0; dc < colspan; dc++) target[c + dc] = value;
+          }
+          c += colspan;
+        }
+      });
+      for (let r = 0; r < grid.length; r++) grid[r] = Array.from(grid[r] ?? [], (v) => v ?? '');
 
       const firstRowDays = grid[0].filter((c) => dayKey(c) !== null).length;
       const firstColDays = grid.filter((r) => dayKey(r[0] ?? '') !== null).length;
-      if (firstRowDays < 2 && firstColDays < 2) continue;
+      // One day label is enough when the grid holds a real class cell (a timetable with one teaching day).
+      const hasClass = () => grid.some((r) => r.some((c) => parseKlCell(c) !== null));
+      if (firstRowDays < 2 && firstColDays < 2 && !((firstRowDays === 1 || firstColDays === 1) && hasClass())) continue;
 
       const days: TimetableDay[] = [];
       if (firstColDays >= firstRowDays) {

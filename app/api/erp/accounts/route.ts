@@ -1,5 +1,5 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
-import { getUser, makePrimary, removeAccount, setAccountLabel, setAccountTerm, setAccountTimings, viewAccounts } from '@/lib/db/users';
+import { findAccount, getUser, makePrimary, removeAccount, setAccountLabel, setAccountTerm, setAccountTimings, viewAccounts } from '@/lib/db/users';
 import { cleanTimings, MAX_PERIODS } from '@/lib/timings';
 import { LABEL_MAX } from '@/lib/label';
 import { deleteSnapshots } from '@/lib/db/snapshots';
@@ -80,10 +80,27 @@ export async function DELETE(req: Request) {
   if (!me) return unauthorized();
   const universityId = new URL(req.url).searchParams.get('universityId') ?? '';
   if (!universityId) return Response.json({ ok: false, error: 'Say which account to remove.' }, { status: 400 });
+  const wipe = () => Promise.all([deleteSnapshots(me.googleId, universityId), deleteRecords(me.googleId, universityId)]);
+  const linked = await getUser(me.googleId).then((u) => Boolean(u && findAccount(u, universityId))).catch(() => null);
+  if (linked === null) return Response.json({ ok: false, error: 'Attenly can’t reach its database right now.' }, { status: 503 });
+  if (!linked) return Response.json({ ok: false, error: 'That account isn’t linked.' }, { status: 404 });
+  // Everything synced for it goes first, while it is still linked: if the database refuses,
+  // the account stays and removing it again finishes the job.
+  try {
+    await wipe();
+    await clearErpSessions(universityId);
+  } catch (e) {
+    console.error('[api/erp/accounts] unlink cleanup', e instanceof Error ? e.message : e);
+    return Response.json({ ok: false, error: 'Attenly couldn’t delete this account’s synced data just now, so it is still linked. Try again.' }, { status: 503 });
+  }
   const removed = await removeAccount(me.googleId, universityId);
   if (!removed) return Response.json({ ok: false, error: 'That account isn’t linked.' }, { status: 404 });
-  await deleteSnapshots(me.googleId, universityId);
-  await clearErpSessions(universityId);
-  await deleteRecords(me.googleId, universityId);
+  // A sync that finished in between saved again: delete once more now that it is unlinked.
+  try {
+    await wipe();
+  } catch (e) {
+    console.error('[api/erp/accounts] unlink cleanup', e instanceof Error ? e.message : e);
+    return Response.json({ ok: false, error: 'The account was removed, but some of its synced data couldn’t be deleted yet.' }, { status: 503 });
+  }
   return Response.json({ ok: true, accounts: await list(me.googleId) });
 }
