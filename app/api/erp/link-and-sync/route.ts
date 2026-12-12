@@ -1,6 +1,7 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
 import { programOf, programRanker } from '@/lib/klef';
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
+import { withErpDeadline } from '@/lib/erp/client';
 import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot } from '@/lib/db/snapshots';
 import { findAccount, getUser, linkAccount } from '@/lib/db/users';
 import { saveErpSession } from '@/lib/db/erp-session';
@@ -50,9 +51,12 @@ export async function POST(req: Request) {
 
   // 1. Log in. A coded error is the ERP's own verdict and its words are the
   //    most useful message; anything else means the ERP couldn't be reached.
+  // A busy ERP takes 30–45 seconds a page: every request here may wait until shortly
+  // before the function's own limit instead of being cut off at a few seconds.
+  const until = Date.now() + 270_000;
   let session: Awaited<ReturnType<typeof interactiveLogin>>;
   try {
-    session = await interactiveLogin(universityId, password, captchaText, sessionToken);
+    session = await withErpDeadline(until, () => interactiveLogin(universityId, password, captchaText, sessionToken));
   } catch (e) {
     if (e instanceof ErpRateLimited) return fail(429, 'rate_limited', e.message);
     const code = (e as { code?: string }).code;
@@ -70,7 +74,15 @@ export async function POST(req: Request) {
     const chosen = existing ? findAccount(existing, universityId)?.term : null;
     // A first sync already takes a while: reading a trimester batch's site may add a few seconds.
     const programWait = { waitMs: 10_000 };
-    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true, rank: programRanker(programWait) });
+    const data = await withErpDeadline(until, () =>
+      pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, {
+        registers: true,
+        rank: programRanker(programWait),
+        // History can fill in on the next sync; the first numbers shouldn't wait on it.
+        registersBy: until - 15_000,
+        registersGraceMs: 45_000,
+      }),
+    );
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }

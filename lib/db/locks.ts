@@ -38,3 +38,18 @@ export async function withLock<T>(
     await col.deleteOne({ _id: key, owner }).catch(() => undefined);
   }
 }
+
+/**
+ * Wait until nobody holds `key` (released, or expired after a crash), or until `until`
+ * (epoch ms) passes. Answers whether it came free. Polls; locks here are held for seconds
+ * to minutes, so a check every two seconds costs nothing.
+ */
+export async function waitForLock(key: string, until: number, everyMs = 2_000): Promise<boolean> {
+  const col = (await getDb()).collection<LockDoc>('locks');
+  for (;;) {
+    const held = await col.findOne({ _id: key, until: { $gte: new Date() } });
+    if (!held) return true;
+    if (Date.now() + everyMs > until) return false;
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}

@@ -217,14 +217,16 @@ test('records, a fee receipt, a booklet scan and a circular are read for a seale
   assert.equal(noLogin.status, 401);
 });
 
-test('force submit files every pending feedback form with Good, once', async () => {
-  type Run = { ok: boolean; run: { term: string; results: { code: string; component: string; faculty: string; status: string; questions: { text: string; answer: string }[]; shared?: boolean }[]; stopped?: string } };
-  const first = (await (await feedback.POST(json({ key, erp: erpToken }))).json()) as Run;
+test('force submit files every pending feedback form with the answer picked, once', async () => {
+  type Run = { ok: boolean; run: { term: string; answer: string; results: { code: string; component: string; faculty: string; status: string; questions: { text: string; answer: string }[]; shared?: boolean }[]; stopped?: string } };
+  // Any case or spacing of one of the ERP's five options is that option.
+  const first = (await (await feedback.POST(json({ key, erp: erpToken, answer: '  very   GOOD ' }))).json()) as Run;
   assert.equal(first.ok, true, JSON.stringify(first));
   assert.equal(first.run.term, '2026-2027 · Even Sem');
   assert.equal(first.run.results.length, 4, 'every faculty link, including two on one row');
   assert.deepEqual(first.run.results.map((r) => r.status), ['submitted', 'submitted', 'submitted', 'submitted']);
-  assert.ok(first.run.results.every((r) => r.questions.length > 0 && r.questions.every((q) => q.answer === 'Good')));
+  assert.equal(first.run.answer, 'Very good');
+  assert.ok(first.run.results.every((r) => r.questions.length > 0 && r.questions.every((q) => q.answer === 'Very good')));
   assert.equal(first.run.results[0].questions[0].text, 'Faculty demonstrate a strong command of the subject matter.');
   assert.equal(first.run.stopped, undefined);
 
@@ -234,7 +236,7 @@ test('force submit files every pending feedback form with Good, once', async () 
   const alphaL = again.run.results[0];
   assert.equal(alphaL.shared, true, 'Alpha holds two forms of 24CS2201, so the answers are the pair of them');
   assert.equal(alphaL.questions.length, 3);
-  assert.ok(alphaL.questions.every((q) => q.answer === 'Good'));
+  assert.ok(alphaL.questions.every((q) => q.answer === 'Very good'), 'read back from the ERP as filed');
   assert.equal(again.run.results[2].shared, undefined);
 
   await control({ knobs: { failDatasets: ['feedback'] } });

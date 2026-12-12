@@ -34,6 +34,8 @@ export interface ErpAccount {
   lastSyncAt?: Date | null;
   /** Year and semester (ERP ids) to sync; unset means the newest term with attendance. */
   term?: { academicyear: string; semesterid: string } | null;
+  /** When the term was last picked or set back to automatic: a snapshot older than this shows the old choice. */
+  termChangedAt?: Date;
   /** When each period starts and ends (Settings → Class timings); unset means the ERP's or the programme's. */
   timings?: PeriodTime[];
 }
@@ -300,6 +302,7 @@ export async function setAccountTerm(
     const a = { ...accounts[i] };
     if (term) a.term = { academicyear: term.academicyear, semesterid: term.semesterid };
     else delete a.term;
+    a.termChangedAt = new Date();
     accounts[i] = a;
     return accounts;
   });

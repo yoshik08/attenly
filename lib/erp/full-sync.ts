@@ -252,6 +252,12 @@ export interface PullOptions {
   hintRunning?: boolean;
   /** Registers still unanswered at this time (epoch ms) are left out and reported failed. */
   registersBy?: number;
+  /**
+   * Once attendance, timetable, CGPA and fees are in, registers still out this much later
+   * are left out too (History keeps its previous copy): on a slow ERP the course registers,
+   * one request each, shouldn't hold back the numbers everyone opens the app for.
+   */
+  registersGraceMs?: number;
   /** For a trimester student: orders terms by trimester instead of the ERP's semester order (detectTerm). */
   rank?: TermRanker;
 }
@@ -321,11 +327,23 @@ async function pullTerm(
     return html;
   })();
 
+  // When the registers stop being waited for: at `registersBy`, or a grace period after
+  // everything else is in, whichever comes first.
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let coreIn: () => void = () => undefined;
+  const cutoff =
+    opts.registersBy != null || opts.registersGraceMs != null
+      ? new Promise<void>((resolve) => {
+          if (opts.registersBy != null) timers.push(setTimeout(resolve, Math.max(0, opts.registersBy - Date.now())));
+          if (opts.registersGraceMs != null) coreIn = () => void timers.push(setTimeout(resolve, opts.registersGraceMs));
+        })
+      : null;
+
   // History: one request per course register, from the links the attendance page
   // carries, started as soon as that page is in.
   const registers: Promise<{ classes: ClassRecord[]; complete: boolean } | null> = opts.registers
     ? attendanceHtml.then(
-        (html) => readRegisters(session, html, opts.registersBy),
+        (html) => readRegisters(session, html, cutoff),
         () => null,
       )
     : Promise.resolve(null);
@@ -343,10 +361,13 @@ async function pullTerm(
       feeOrders = parseFeeOrders(html);
     }),
   ]);
-  const read = await registers.catch((e) => {
-    if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
-    return null;
-  });
+  coreIn();
+  const read = await registers
+    .catch((e) => {
+      if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
+      return null;
+    })
+    .finally(() => timers.forEach(clearTimeout));
 
   const failed: Dataset[] = [];
   const issues: FullSyncData['issues'] = {};
@@ -382,29 +403,25 @@ async function pullTerm(
   };
 }
 
-/** Every course register the attendance page links, read at once; null when there are none to read. */
+/**
+ * Every course register the attendance page links, read at once; null when there are none
+ * to read. Those still out when `cutoff` settles are left out.
+ */
 async function readRegisters(
   session: AuthedSession,
   attendanceHtml: string,
-  by?: number,
+  cutoff: Promise<void> | null,
 ): Promise<{ classes: ClassRecord[]; complete: boolean } | null> {
   const links = attendanceHtml ? parseRegisterLinks(attendanceHtml) : [];
   if (links.length === 0) return null;
   const late = Symbol('late');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const cutoff =
-    by != null
-      ? new Promise<typeof late>((resolve) => {
-          timer = setTimeout(() => resolve(late), Math.max(0, by - Date.now()));
-        })
-      : null;
+  const stop: Promise<typeof late> | null = cutoff?.then((): typeof late => late) ?? null;
   const pages = await Promise.allSettled(
     links.map((l) => {
       const page = fetchRegisterHtml(session, l.href);
-      return cutoff ? Promise.race([page, cutoff]) : page;
+      return stop ? Promise.race([page, stop]) : page;
     }),
   );
-  if (timer) clearTimeout(timer);
   let classes: ClassRecord[] = [];
   let ok = 0;
   pages.forEach((r, i) => {

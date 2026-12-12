@@ -28,6 +28,7 @@ import {
   pickLoginMessage,
   parseTermOptions,
 } from '../lib/erp/parsers';
+import { answeredFields, cleanAnswer, type FeedbackForm } from '../lib/erp/feedback';
 import { sealSession, unsealSession, looksRateLimited } from '../lib/erp/client';
 
 const dir = dirname(fileURLToPath(import.meta.url));
@@ -306,3 +307,24 @@ test('receipt: candidate block, account heads, total, words and the generated no
   assert.equal(parseFeeReceipt('<p>nothing</p>'), null);
 });
 
+
+test('feedback answers: the ERP option by its label, else the one in the same place on the scale', () => {
+  const q = (field: string, labels: string[]) => ({ text: field, field, options: labels.map((label, i) => ({ label, value: `${field}:::${i + 1}` })) });
+  const form: FeedbackForm = {
+    action: '/index.php?r=feedback%2Ffeedbackstudentresultinfo%2Fsavestudentfeedback',
+    fields: [['_csrf', 't'], ['A[0]', ''], ['A[1]', '']],
+    questions: [q('A[0]', ['Excellent', 'Very good', 'Good', 'Satisfactory', 'Unsatisfactory']), q('A[1]', ['Outstanding', 'Very Good', 'Fine', 'Fair', 'Poor'])],
+  };
+  const pick = (answer: string) => answeredFields(form, answer).picked.map((p) => p.answer);
+  assert.deepEqual(pick('Excellent'), ['Excellent', 'Outstanding']);
+  assert.deepEqual(pick('Very good'), ['Very good', 'Very Good'], 'labels match whatever their case');
+  assert.deepEqual(pick('Good'), ['Good', 'Fine']);
+  assert.deepEqual(pick('Satisfactory'), ['Satisfactory', 'Fair']);
+  assert.deepEqual(pick('Unsatisfactory'), ['Unsatisfactory', 'Poor']);
+  // The chosen radio goes right after its blank hidden twin, which PHP then overrides.
+  assert.deepEqual(answeredFields(form, 'Unsatisfactory').fields, [['_csrf', 't'], ['A[0]', ''], ['A[0]', 'A[0]:::5'], ['A[1]', ''], ['A[1]', 'A[1]:::5']]);
+  assert.equal(cleanAnswer('nonsense'), 'Good');
+  assert.equal(cleanAnswer(undefined), 'Good');
+  assert.equal(cleanAnswer(' EXCELLENT '), 'Excellent');
+  assert.deepEqual(pick('nonsense'), ['Good', 'Fine'], 'an unknown answer is Good, never Excellent');
+});

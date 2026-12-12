@@ -10,6 +10,8 @@ import { localPost } from '@/components/local';
 import { api } from '@/lib/api';
 import { ago, useNow } from '@/lib/time';
 import type { FeedbackResult, FeedbackRun } from '@/lib/erp/feedback';
+import { cleanAnswer, FEEDBACK_ANSWER, FEEDBACK_OPTIONS, type FeedbackAnswer } from '@/lib/feedback-options';
+import { cn } from '@/components/cn';
 
 export default function FeedbackPage() {
   return (
@@ -21,6 +23,8 @@ export default function FeedbackPage() {
 
 const TYPE_LABEL: Record<string, string> = { L: 'Lecture', T: 'Tutorial', P: 'Practical', S: 'Skilling' };
 const STORE_PREFIX = 'attenly:feedback:v1:';
+/** The answer picked on this device, kept for the next run. */
+const ANSWER_KEY = 'attenly:feedback-answer';
 
 interface Saved {
   run: FeedbackRun;
@@ -49,12 +53,30 @@ function Feedback() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const paused = local && Boolean(activeAccount?.needsPassword);
+  const [answer, setAnswer] = useState<FeedbackAnswer>(FEEDBACK_ANSWER);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the last run on this device paints after hydration
     setSaved(readSaved(key));
     setFailure(null);
   }, [key]);
+
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer picked on this device paints after hydration
+      setAnswer(cleanAnswer(localStorage.getItem(ANSWER_KEY)));
+    } catch {
+      /* storage blocked: Good it is */
+    }
+  }, []);
+  const pick = (a: FeedbackAnswer) => {
+    setAnswer(a);
+    try {
+      localStorage.setItem(ANSWER_KEY, a);
+    } catch {
+      /* it still applies to this run */
+    }
+  };
 
   const force = async () => {
     if (!active || busy) return;
@@ -66,8 +88,13 @@ function Feedback() {
     setFailure(null);
     try {
       const res = local
-        ? await localPost('/api/local/feedback', {})
-        : await fetch(api(`/api/erp/feedback?account=${encodeURIComponent(active)}`), { method: 'POST', cache: 'no-store' });
+        ? await localPost('/api/local/feedback', { answer })
+        : await fetch(api(`/api/erp/feedback?account=${encodeURIComponent(active)}`), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answer }),
+            cache: 'no-store',
+          });
       const d = (await res.json().catch(() => ({}))) as { ok?: boolean; run?: FeedbackRun; at?: string; error?: string; code?: string };
       if (!res.ok || !d.ok || !d.run) {
         setFailure({
@@ -103,7 +130,7 @@ function Feedback() {
         title="Feedback"
         sub={
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span>Every pending faculty form on the ERP, answered &ldquo;Good&rdquo; on every question.</span>
+            <span>Every pending faculty form on the ERP, answered &ldquo;{answer}&rdquo; on every question.</span>
             {saved && <span className="text-fg-3">Last run {ago(saved.at, now)}</span>}
           </span>
         }
@@ -115,11 +142,32 @@ function Feedback() {
         }
       />
 
+      <fieldset className="mt-6" disabled={busy}>
+        <legend className="text-[13px] font-semibold text-fg-2">Answer every question with</legend>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {FEEDBACK_OPTIONS.map((o) => (
+            <label key={o} className="relative">
+              <input type="radio" name="feedback-answer" value={o} checked={answer === o} onChange={() => pick(o)} className="peer sr-only" />
+              <span
+                className={cn(
+                  'press inline-flex h-9 cursor-pointer items-center rounded-full px-3.5 text-[13.5px] font-semibold hair transition-colors',
+                  'peer-focus-visible:shadow-[0_0_0_2px_var(--color-fg)] peer-disabled:cursor-default peer-disabled:opacity-60',
+                  answer === o ? 'bg-fg text-black' : 'bg-raised text-fg-2 hover:bg-raised-2 hover:text-fg',
+                )}
+              >
+                {o}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-[12.5px] text-fg-3 pretty">The ERP&rsquo;s own five options, best first. Forms already filed keep what they have.</p>
+      </fieldset>
+
       <div aria-live="polite" className="contents">
         {busy && (
           <p className="mt-6 text-[14px] text-fg-2">
-            <span className="t-shimmer" data-text="Opening each faculty’s form on the ERP and filing it. This takes about half a minute.">
-              Opening each faculty&rsquo;s form on the ERP and filing it. This takes about half a minute.
+            <span className="t-shimmer" data-text="Opening each faculty’s form on the ERP and filing it. This takes about half a minute, longer when the ERP is slow.">
+              Opening each faculty&rsquo;s form on the ERP and filing it. This takes about half a minute, longer when the ERP is slow.
             </span>
           </p>
         )}
@@ -160,7 +208,7 @@ function Feedback() {
 
       {!run && !busy && !failure && (
         <Empty icon={ClockCounterClockwise} title="Nothing submitted from this device yet.">
-          Force submit signs into the ERP, opens Feedback → Submit, and files every faculty form listed there with &ldquo;Good&rdquo; for each
+          Force submit signs into the ERP, opens Feedback → Submit, and files every faculty form listed there with &ldquo;{answer}&rdquo; for each
           question. Forms already filed this term are skipped.
         </Empty>
       )}

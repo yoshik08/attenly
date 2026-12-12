@@ -32,7 +32,7 @@ The ERP's login captcha is read by a model that runs inside the app, so you neve
   <tr><td><b>Where</b></td><td>On the web at <a href="https://attenly-kl.vercel.app">attenly-kl.vercel.app</a> and <a href="https://yoshik.xyz/attenly">yoshik.xyz/attenly</a> (the same app), plus an Android build, <code>attenly.apk</code>, on the <a href="https://github.com/yoshik08/attenly/releases/tag/android-latest">android-latest release</a></td></tr>
   <tr><td><b>Price</b></td><td>Free. No ads</td></tr>
   <tr><td><b>Needs</b></td><td>A Google account to sign in, and your KL ERP University ID and password</td></tr>
-  <tr><td><b>Sync</b></td><td>In the background every 10 minutes, whenever you open the app and the data is older than about 5.5 minutes, or when you press sync. When the ERP is struggling, <b>Force sync</b> keeps trying (up to 20 times) until it answers or starts rate-limiting</td></tr>
+  <tr><td><b>Sync</b></td><td>In the background every 10 minutes, whenever you open the app and the data is older than 3 minutes, or when you press sync. When the ERP is slow (30–45 seconds a page), <b>Force sync</b> waits for it, up to 4.5 minutes, without asking for anything twice</td></tr>
   <tr><td><b>Accounts</b></td><td>Link several ERP accounts to one Google sign-in, each with a nickname you can change in Settings</td></tr>
 </table>
 
@@ -48,11 +48,11 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 - **Timetable**: on a computer the whole week fits the window at full text size, also as a calendar feed you can subscribe to
 - **Class timings** (Settings → Class timings): each period of your ERP timetable with its start and end. The Y25 B.Tech PBL (trimester) batch gets its bell schedule (P1 8:10 to P9 3:50) without asking; anyone else, until they add theirs, sees periods by number, and Up next moves on to the next class as each one's attendance is marked
 - **Trimester students** (PBL, course codes ending in "E") are recognised from KL's programme-structure sites ([y25btech.klef.in](https://y25btech.klef.in/), [y26btech.klef.in](https://y26btech.klef.in/)): the branch and trimester (Year 2 · Trimester 2, T05) show under Settings → Semester, and the app moves on to the next trimester's semester by itself
-- **Forecast** to the last instruction day, and an attendance **calculator**. For a trimester student it is estimated from the twelve teaching weeks a trimester has; everyone else is asked to add it
+- **Forecast** to the last instruction day, with **Estimate bunk days**: give it a target and it finds the most whole days you can skip and still finish every course at or above it. And an attendance **calculator**. For a trimester student it is estimated from the twelve teaching weeks a trimester has; everyone else is asked to add it
 - **Holidays**: days off you add, left out of the forecast, Up next, Plan the day, History and the calendar feed
 - **Room changes**: a class moved to another room for a few days, shown on the timetable and in Up next
 - **History** of your attendance day by day
-- **Dark, light and OLED** themes (Settings → Theme)
+- **Dark, light and OLED** themes (Settings → Theme), and Settings → Up next → **Remove up next bar** to take the Up next card off Attendance
 - **Circulars**, exam **booklets**, **fee receipts** and **feedback**
 - An **iOS Scriptable widget**, fed by a signed link
 
@@ -91,13 +91,14 @@ If your course codes end in "E" (the PBL trimester mode), Attenly matches them a
 - Sign-in is Google (NextAuth v4). Your linked ERP accounts belong to your Google user.
 - ERP passwords are encrypted (AES-256-GCM) before they reach the database; only the server, which holds `SESSION_SECRET`, can open them for the background sync.
 - Unlinking an ERP account deletes its saved password and every synced snapshot of it.
-- Attenly only reads from the ERP, with one exception: the feedback screen's force-submit button answers every pending course feedback form with "Good" and posts it, and only when you press it.
+- Attenly only reads from the ERP, with one exception: the feedback screen's force-submit button answers every pending course feedback form with the option you pick (one of the ERP's five, Excellent to Unsatisfactory; Good unless you change it) and posts it, and only when you press it.
 - The app's own privacy page is at [/privacy](https://attenly-kl.vercel.app/privacy).
 
 ## How it works
 
-- **Sync:** one routine (`lib/sync.ts`) behind the sync button, the app's own refresh and the background job.
-- **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers.
+- **Sync:** one routine (`lib/sync.ts`) behind the sync button, Force sync, the app's own refresh and the background job. Every ERP request in a sync may wait until the sync's own deadline (`withErpDeadline` in `lib/erp/client.ts`) rather than a fixed few seconds, so a slow ERP is waited for, not cut off and asked again: Sync now answers within 5 seconds, the app's refresh and the background job wait up to 2.5 minutes, and Force sync up to 4.5 (Vercel's 300-second limit). A login doesn't follow the ERP's redirect to its dashboard, and once attendance, timetable, CGPA and fees are in, the course registers (History) get 45 seconds more before they keep their last copy.
+- **Background sync:** `.github/workflows/erp-sync.yml` runs every 10 minutes, because Vercel Hobby crons are daily-only. It calls `/attenly/api/cron/sync` and authenticates with a GitHub OIDC token. `CRON_SECRET` is for manual triggers. It syncs three accounts at a time and reuses an ERP login under half an hour old; an older one is renewed, which is how a password changed on the ERP is noticed.
+- **Semester picks** (Change on Attendance, Timetable, History and Plan the day, or Settings → Semester) are saved on the account (`accounts[].term`, with `termChangedAt`), so they stay after a reload; Reset beside Change goes back to automatic. A snapshot older than the last pick is never served as fresh.
 - **Two deployments:** attenly-kl.vercel.app and yoshik.xyz/attenly are the same app, built twice from `main` by two Vercel projects that share the database, the Google client and the secrets. Only `NEXTAUTH_URL` differs, and it sets where each build is served (`lib/site.ts`): at the root on attenly-kl, under `/attenly` for yoshik.xyz. The background sync calls the yoshik.xyz one only.
 - **Sign-in hops:** Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
 - **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `creds` for the primary account and `accounts[].creds` for each extra one. `creds` is the sealed password (`p1.` + base64url of IV, tag and ciphertext). A plaintext `erpPass` left by an older build is sealed on the next write to that user, and the background sync seals any it finds first. `/api/health` reports `passwords: "encrypted"` and a key fingerprint, so both deployments can be checked for the same `SESSION_SECRET`.

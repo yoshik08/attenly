@@ -40,7 +40,7 @@ const C = '9900000003';
 
 async function control(body: unknown) {
   const r = await fetch(`${MOCK}/__mock/control`, { method: 'POST', body: JSON.stringify(body) });
-  return (await r.json()) as { counters: { logins: number; captchas: number; courselists?: number } };
+  return (await r.json()) as { counters: { logins: number; captchas: number; courselists?: number; dashboards?: number } };
 }
 const counters = async () => (await control({})).counters;
 async function resetKnobs() {
@@ -465,18 +465,62 @@ test('a manual sync gives up inside five seconds and says the ERP is slow', asyn
 });
 
 
-test('a Force sync attempt waits out a slow ERP that the button gives up on', async () => {
-  // A login slower than the button's budget but well inside one Force sync attempt.
-  await control({ knobs: { loginDelayMs: 6_000 } });
+test('Force sync waits out an ERP slower than any single request used to be allowed, logging in once', async () => {
+  // A login slower than the old 8-second cap on one request, let alone the button's budget.
+  await control({ knobs: { loginDelayMs: 10_000 } });
   await db.collection('erpSessions').deleteMany({});
   const button = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, manual: true });
   assert.equal(button.code, 'erp_slow');
+  assert.match(button.message ?? '', /Force sync/, 'the button points at Force sync');
   await db.collection('erpSessions').deleteMany({});
+  const before = await counters();
   const started = Date.now();
-  const attempt = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, reuseSession: true, budgetMs: sync.PERSIST_BUDGET_MS });
-  assert.equal(attempt.code, 'synced');
-  assert.ok(Date.now() - started >= 6_000, 'it waited for the slow login');
-  assert.equal(attempt.snapshot?.attendance.length, 6);
+  const patient = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, patient: true });
+  assert.equal(patient.code, 'synced');
+  assert.ok(Date.now() - started >= 10_000, 'it waited for the slow login');
+  assert.equal(patient.snapshot?.attendance.length, 6);
+  const after = await counters();
+  assert.equal(after.logins, before.logins + 1, 'one login, never asked again');
+  await resetKnobs();
+});
+
+test('a login reads no dashboard: the redirect after it is not followed', async () => {
+  await resetKnobs();
+  await db.collection('erpSessions').deleteMany({});
+  const before = await counters();
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, patient: true });
+  assert.equal(r.code, 'synced');
+  const after = await counters();
+  assert.equal(after.logins, before.logins + 1);
+  assert.equal(after.dashboards ?? 0, before.dashboards ?? 0, 'the dashboard was never loaded');
+});
+
+test('Force sync waits for another sync of the account instead of answering busy', async () => {
+  await resetKnobs();
+  // Someone else (another device, the backend job) holds the account's sync lock for a few seconds.
+  await db.collection('locks').updateOne(
+    { _id: `sync:${A}` as unknown as never },
+    { $set: { until: new Date(Date.now() + 4_000), owner: 'someone-else' } },
+    { upsert: true },
+  );
+  const started = Date.now();
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, patient: true });
+  assert.equal(r.code, 'synced');
+  assert.ok(Date.now() - started >= 3_000, 'it waited for the lock to come free');
+  // The button still answers at once.
+  await db.collection('locks').updateOne({ _id: `sync:${A}` as unknown as never }, { $set: { until: new Date(Date.now() + 4_000), owner: 'someone-else' } }, { upsert: true });
+  const busy = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, manual: true });
+  assert.equal(busy.code, 'busy');
+  await db.collection('locks').deleteMany({});
+});
+
+test('Force sync starts over after captcha misreads instead of giving up', async () => {
+  await resetKnobs();
+  await db.collection('erpSessions').deleteMany({});
+  // Three misreads fail one login; Force sync gets a fresh captcha and goes on.
+  misread(3);
+  const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, patient: true });
+  assert.equal(r.code, 'synced');
   await resetKnobs();
 });
 

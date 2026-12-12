@@ -40,3 +40,25 @@ export function ago(iso: string | null | undefined, now: number): string {
 export function clock(iso: string): string {
   return timeFmt.format(new Date(iso));
 }
+
+/** A clock that ticks every second, but only while `active` (a running wait's timer). */
+export function useSeconds(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const iv = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(iv);
+    };
+  }, [active]);
+  return now;
+}
+
+/** A duration as a stopwatch reads: "0:07", "1:42". */
+export function stopwatch(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}

@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { WarningCircle, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { cn } from './cn';
+import { TermChange } from './term-picker';
 
 /** One large title per screen, its context line, and the screen's own controls. */
 export function PageHeader({
@@ -38,14 +38,12 @@ export function PageHeader({
   );
 }
 
-/** "Even Sem 2026-2027 · Change" */
+/** "Even Sem 2026-2027 · Change", where Change opens the year and semester right there (components/term-picker.tsx). */
 export function TermLine({ term, children }: { term: string; children?: ReactNode }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       {term && <span className="tnum">{term}</span>}
-      <Link href="/settings#semester" className="link text-[13px]">
-        Change
-      </Link>
+      <TermChange term={term} />
       {children}
     </span>
   );

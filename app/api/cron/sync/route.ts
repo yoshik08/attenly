@@ -8,7 +8,10 @@ export const maxDuration = 300;
 /**
  * POST /api/cron/sync — the backend sync, triggered by GitHub Actions.
  * Syncs every linked ERP account whose data is older than three minutes,
- * skipping accounts that are waiting for a new password.
+ * skipping accounts that are waiting for a new password. A few accounts sync at
+ * once, so one stuck behind a slow ERP doesn't hold back everyone after it, and a
+ * login under half an hour old is reused (an older one is renewed, which is what
+ * notices a password changed on the ERP).
  *
  * Auth: a GitHub Actions OIDC token (audience "attenly-cron", repository
  * yoshik08/attenly), or CRON_SECRET as a manual fallback.
@@ -22,6 +25,10 @@ const JWKS = createRemoteJWKSet(new URL(`${OIDC_ISSUER}/.well-known/jwks`));
 
 /** Stop starting new syncs after this, so the function finishes inside maxDuration. */
 const BUDGET_MS = 230_000;
+/** Every sync stops waiting on the ERP by this long after the job started. */
+const HARD_STOP_MS = 285_000;
+/** Accounts synced at once. The ERP client caps requests in flight on its own (lib/erp/client.ts). */
+const PARALLEL = 3;
 
 async function authorized(req: Request): Promise<boolean> {
   const auth = req.headers.get('authorization') ?? '';
@@ -60,19 +67,25 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, error: 'Database unavailable.' }, { status: 503 });
   }
 
-  const results: { account: string; code: SyncCode | 'skipped_budget' }[] = [];
+  const jobs = users.flatMap((user) => accountsOf(user).map((account) => ({ user, universityId: account.universityId })));
+  const results: { account: string; code: SyncCode | 'skipped_budget' }[] = new Array(jobs.length);
   let rateLimited = false;
-  for (const user of users) {
-    for (const account of accountsOf(user)) {
-      if (rateLimited || Date.now() - started > BUDGET_MS) {
-        results.push({ account: mask(account.universityId), code: 'skipped_budget' });
-        continue;
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
+      while (next < jobs.length) {
+        const i = next++;
+        const { user, universityId } = jobs[i];
+        if (rateLimited || Date.now() - started > BUDGET_MS) {
+          results[i] = { account: mask(universityId), code: 'skipped_budget' };
+          continue;
+        }
+        const r = await syncAccount({ user, universityId, force: false, reuseSession: true, until: started + HARD_STOP_MS });
+        results[i] = { account: mask(universityId), code: r.code };
+        if (r.code === 'rate_limited') rateLimited = true; // back off: the rest wait for the next run
       }
-      const r = await syncAccount({ user, universityId: account.universityId, force: false });
-      results.push({ account: mask(account.universityId), code: r.code });
-      if (r.code === 'rate_limited') rateLimited = true; // back off: the rest wait for the next run
-    }
-  }
+    }),
+  );
 
   const count = (codes: string[]) => results.filter((r) => codes.includes(r.code)).length;
   return Response.json({

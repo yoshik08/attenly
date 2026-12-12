@@ -6,6 +6,7 @@
  * Never call the ERP directly from browser code.
  */
 import { randomBytes, createCipheriv, createDecipheriv } from 'crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   extractCsrf,
   extractCaptchaSrc,
@@ -76,8 +77,29 @@ export class ErpTimeout extends Error {
   }
 }
 
-/** Per-request cap (ms); ERP_TIMEOUT_MS overrides it. */
+/**
+ * Per-request cap (ms) for ERP work that runs without a deadline of its own (on-demand
+ * pages); ERP_TIMEOUT_MS overrides it. A sync sets a deadline (withErpDeadline) instead.
+ */
 export const ERP_TIMEOUT_MS = Number(process.env.ERP_TIMEOUT_MS ?? 8000);
+
+/** When the ERP work running now has to be done by (epoch ms), set by withErpDeadline. */
+const erpDeadline = new AsyncLocalStorage<number>();
+
+/**
+ * Runs `fn` with every ERP request inside it allowed to wait until `at` (epoch ms), instead
+ * of being cut off at ERP_TIMEOUT_MS. A busy ERP takes 30–45 seconds a page but does answer:
+ * a request cut off at 8 seconds and asked again only starts that wait over.
+ */
+export function withErpDeadline<T>(at: number, fn: () => Promise<T>): Promise<T> {
+  return erpDeadline.run(at, fn);
+}
+
+/** How long the next request may wait: until the deadline in force, else the fixed cap. */
+function requestCap(): number {
+  const at = erpDeadline.getStore();
+  return at == null ? ERP_TIMEOUT_MS : Math.max(1_000, at - Date.now());
+}
 
 /**
  * At most this many ERP requests in flight from one server instance. A sync asks for
@@ -97,10 +119,15 @@ async function slot(): Promise<() => void> {
   };
 }
 
-/** fetch() with a hard cap, reported as a coded timeout rather than a bare abort. */
-async function fetchWithin(url: string, init: RequestInit, ms = ERP_TIMEOUT_MS): Promise<Response> {
+/**
+ * fetch() with a hard cap, reported as a coded timeout rather than a bare abort. Without
+ * `fixedMs` the cap is the deadline in force (withErpDeadline), counted from when the
+ * request actually goes out, not from when it started queueing for a slot.
+ */
+async function fetchWithin(url: string, init: RequestInit, fixedMs?: number): Promise<Response> {
   // Held until the answer starts; the ERP's pages are small, so reading them is quick.
   const release = await slot();
+  const ms = fixedMs ?? requestCap();
   try {
     return await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(ms) });
   } catch (e) {
@@ -131,13 +158,16 @@ interface ErpResponse {
 
 /**
  * Fetch within the ERP origin, following 301/302/303 redirects manually
- * (converting to GET) so cookies stay under our control.
+ * (converting to GET) so cookies stay under our control. With `stopAtRedirect` a
+ * redirect is not followed: it comes back as is (empty text, `finalUrl` its target),
+ * its cookies already in the jar.
  */
 export async function erpFetch(
   path: string,
   init: RequestInit,
   jar: CookieJar,
   maxRedirects = 8,
+  stopAtRedirect = false,
 ): Promise<ErpResponse> {
   let url = new URL(path, ERP_BASE).toString();
   let method = (init.method ?? 'GET').toUpperCase();
@@ -167,6 +197,10 @@ export async function erpFetch(
       const next = new URL(loc, url);
       if (next.origin !== new URL(ERP_BASE).origin) {
         throw new Error('ERP redirected off-origin; refusing to follow');
+      }
+      if (stopAtRedirect) {
+        await res.arrayBuffer().catch(() => null);
+        return { status: res.status, text: '', jar: currentJar, finalUrl: next.toString() };
       }
       url = next.toString();
       method = 'GET';
@@ -369,11 +403,16 @@ export async function performLogin(
         }),
       },
       session.jar,
+      8,
+      // A good login answers with a redirect to the ERP's dashboard, a heavy page nothing
+      // here reads; the session cookies come on the redirect itself, so it isn't followed.
+      true,
     );
+    const redirected = res.status >= 300 && res.status < 400;
 
     // A failed login re-renders the login form with per-field errors; read
     // them straight away instead of spending another ERP request on a probe.
-    const formErrors = detectLoginForm(res.text) ? parseLoginErrors(res.text) : [];
+    const formErrors = !redirected && detectLoginForm(res.text) ? parseLoginErrors(res.text) : [];
     if (formErrors.length > 0) {
       const code = classifyLoginError(formErrors);
       return { ok: false, code, error: pickLoginMessage(formErrors, code) ?? LOGIN_MESSAGES[code] };
@@ -381,8 +420,20 @@ export async function performLogin(
 
     // Verify auth by loading an authenticated page (the filter shell — the
     // courselist action needs a POSTed filter and can't serve as a probe).
-    const probe = await erpFetch(ATTENDANCE_PAGE_PATH, { method: 'GET' }, res.jar);
-    if (!detectLoginForm(probe.text) && /academicyear/i.test(probe.text)) {
+    const ready = (html: string) => !detectLoginForm(html) && /academicyear/i.test(html);
+    let probe = await erpFetch(ATTENDANCE_PAGE_PATH, { method: 'GET' }, res.jar);
+    if (redirected && !ready(probe.text)) {
+      // An ERP that finishes the login on the page it redirects to: visit it once, then look again.
+      const landed = await erpFetch(res.finalUrl, { method: 'GET' }, probe.jar);
+      // Or one that redirects a refused login back to its form, errors and all.
+      const landedErrors = detectLoginForm(landed.text) ? parseLoginErrors(landed.text) : [];
+      if (landedErrors.length > 0) {
+        const code = classifyLoginError(landedErrors);
+        return { ok: false, code, error: pickLoginMessage(landedErrors, code) ?? LOGIN_MESSAGES[code] };
+      }
+      probe = await erpFetch(ATTENDANCE_PAGE_PATH, { method: 'GET' }, landed.jar);
+    }
+    if (ready(probe.text)) {
       return {
         ok: true,
         jar: probe.jar,

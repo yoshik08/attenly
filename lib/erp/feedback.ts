@@ -1,18 +1,18 @@
 /**
  * Course feedback on the ERP (Feedback → Submit): one form per faculty per course
  * component, five-point questions. "Force submit" answers every pending form with the
- * same option (Good) and posts it, then reads the pending list again to see which
- * forms the ERP took.
+ * same option (the one picked on the screen, Good unless changed) and posts it, then
+ * reads the ERP's filed answers back to see which forms it took.
  *
  * Unlike everything else in lib/erp this WRITES to the ERP, and only when the student
  * presses the button. The session comes from the caller; nothing here touches the DB.
  */
 import * as cheerio from 'cheerio';
 import { erpPage, erpPostForm, isSessionExpiredError, ErpRateLimited, type AuthedSession } from './client';
+import { FEEDBACK_ANSWER, FEEDBACK_OPTIONS } from '../feedback-options';
+export { FEEDBACK_ANSWER, FEEDBACK_OPTIONS, cleanAnswer, type FeedbackAnswer } from '../feedback-options';
 
 export const FEEDBACK_ROUTE = 'feedback/feedbackstudentresultinfo/createstudentfeedback';
-/** The answer every question gets. */
-export const FEEDBACK_ANSWER = 'Good';
 
 /** One faculty's form waiting on the "Submit" page. */
 export interface PendingFeedback {
@@ -144,13 +144,21 @@ export function parseFeedbackForm(html: string): FeedbackForm | null {
   return questions.length ? { action, fields, questions } : null;
 }
 
-/** The fields to post with every question answered `answer` (by label; the ERP's third option otherwise). */
-export function answeredFields(form: FeedbackForm, answer = FEEDBACK_ANSWER): { fields: [string, string][]; picked: { text: string; answer: string }[] } {
+/**
+ * The fields to post with every question answered `answer`: the option with that label,
+ * else the one in the same place on the ERP's five-point scale (Good is the third), so a
+ * form that words its options a little differently still gets the answer picked.
+ */
+export function answeredFields(form: FeedbackForm, answer: string = FEEDBACK_ANSWER): { fields: [string, string][]; picked: { text: string; answer: string }[] } {
   const fields = [...form.fields];
   const picked: { text: string; answer: string }[] = [];
+  const squash = (x: string) => x.replace(/\s+/g, ' ').trim().toLowerCase();
+  const want = squash(answer);
+  const known = FEEDBACK_OPTIONS.findIndex((o) => squash(o) === want);
+  const rank = known >= 0 ? known : FEEDBACK_OPTIONS.indexOf(FEEDBACK_ANSWER);
   for (const q of form.questions) {
-    const want = answer.toLowerCase();
-    const opt = q.options.find((o) => o.label.toLowerCase() === want) ?? q.options[2] ?? q.options[0];
+    const place = q.options.length > 1 ? Math.round((rank * (q.options.length - 1)) / (FEEDBACK_OPTIONS.length - 1)) : 0;
+    const opt = q.options.find((o) => squash(o.label) === want) ?? q.options[place] ?? q.options[0];
     // A browser sends the blank hidden twin first, then the checked radio; PHP keeps the last.
     const at = fields.findIndex(([k]) => k === q.field);
     fields.splice(at < 0 ? fields.length : at + 1, 0, [q.field, opt.value]);
@@ -235,7 +243,7 @@ function formErrors(html: string): string[] {
   return [...new Set(errs)];
 }
 
-const OPTION_LABELS = ['', 'Excellent', 'Very good', 'Good', 'Satisfactory', 'Unsatisfactory'];
+const OPTION_LABELS = ['', ...FEEDBACK_OPTIONS];
 
 /** Forms opened and posted at once. Each is two requests; four keeps a run near 15 s without bursting the ERP. */
 const PARALLEL = 4;
@@ -252,7 +260,7 @@ type Working = FeedbackResult & { form: FeedbackForm | null; posted: boolean };
  * A rate limit or a lapsed session stops the run: what was posted stays posted and the
  * run comes back with `stopped` set.
  */
-export async function submitAllFeedback(session: AuthedSession, answer = FEEDBACK_ANSWER): Promise<FeedbackRun> {
+export async function submitAllFeedback(session: AuthedSession, answer: string = FEEDBACK_ANSWER): Promise<FeedbackRun> {
   const s: AuthedSession = { ...session };
   const listPage = await erpPage(s, FEEDBACK_ROUTE);
   s.jar = listPage.jar;

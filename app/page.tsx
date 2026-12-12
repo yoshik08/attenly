@@ -124,7 +124,7 @@ function Attendance() {
         </div>
       )}
 
-      {summaries.length > 0 && (
+      {summaries.length > 0 && !settings.hideUpNext && (
         <UpNext
           timetable={timetable}
           marked={marked}

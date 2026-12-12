@@ -39,9 +39,9 @@ async function ctxFor(user, opts = {}) {
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     // Expected answers (wrong password 401, wrong captcha 422, paused 409, a
-    // rate-limited ERP 429) surface as "Failed to load resource" in Chrome; they
-    // are part of the flows under test.
-    const expected = /Failed to load resource: the server responded with a status of (401|409|422|429)/.test(m.text()) && /\/api\/erp\//.test(m.location().url ?? '');
+    // rate-limited ERP 429, a sync that ran out of time on a slow ERP 504) surface as
+    // "Failed to load resource" in Chrome; they are part of the flows under test.
+    const expected = /Failed to load resource: the server responded with a status of (401|409|422|429|504)/.test(m.text()) && /\/api\/erp\//.test(m.location().url ?? '');
     if (!expected) consoleErrors.push(`${user}: ${m.text()} @ ${m.location().url ?? ''}`);
   });
   return { ctx, page };
@@ -715,6 +715,36 @@ test('forecast: marking days moves the projection, Reset restores it', async () 
   await ctx.close();
 });
 
+test('forecast: Estimate bunk days asks for a target and marks the best days to skip', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/forecast`);
+  await page.getByRole('heading', { name: 'Forecast' }).waitFor();
+  await page.getByRole('button', { name: 'Estimate bunk days' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Estimate bunk days' });
+  await sheet.getByText('Finish every course on at least').waitFor();
+  const target = sheet.getByRole('textbox', { name: 'Finish every course on at least' });
+  assert.equal(await target.inputValue(), '85', 'starts from the app’s target');
+  const count = async () => Number(await sheet.getByTestId('bunk-count').innerText());
+  const at85 = await count();
+  // A lower bar never leaves fewer days to skip.
+  await target.fill('75');
+  await page.waitForTimeout(200);
+  const at75 = await count();
+  assert.ok(at75 >= at85, `75% allows ${at75} days, 85% ${at85}`);
+  // Every course the list leaves at or above the line, or it says why it couldn't.
+  const finals = await sheet.locator('ul:not([aria-label]) li span.tnum').allInnerTexts();
+  const shortNote = await sheet.getByText(/can’t reach 75% even going to every class left/).count();
+  if (!shortNote) for (const f of finals) if (/^\d+%/.test(f)) assert.ok(Number(f.match(/^(\d+)%/)[1]) >= 75, `ends at ${f}`);
+  if (at75 > 0) {
+    const days = await sheet.getByRole('list', { name: 'Days to skip' }).getByRole('listitem').count();
+    assert.equal(days, at75);
+    await sheet.getByRole('button', { name: 'Show on the calendar' }).click();
+    await sheet.waitFor({ state: 'hidden' });
+    await page.getByText(new RegExp(`· ${at75} absent`)).waitFor();
+  }
+  await ctx.close();
+});
+
 test('history: a month of days coloured by attendance, and one day’s periods', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(`${st.app}/history`);
@@ -844,53 +874,79 @@ test('sync pill: a fast stop says what happened and offers a retry', async () =>
   }
 });
 
-test('force sync keeps trying until the ERP answers or starts rate-limiting, and can be stopped', async () => {
+test('force sync is one patient wait: a timer, no second request, and it can be stopped', async () => {
   const { ctx, page } = await ctxFor('main');
   try {
     await page.goto(st.app);
     await page.getByRole('article').first().waitFor();
-    let script = [];
+    let next = 'real';
     let tries = 0;
     await page.route('**/api/erp/hard-sync', async (route) => {
-      if (JSON.parse(route.request().postData() ?? '{}').mode !== 'persist') return route.continue();
+      if (JSON.parse(route.request().postData() ?? '{}').mode !== 'patient') return route.continue();
       tries++;
-      const next = script.shift();
-      if (!next || next === 'real') return route.continue();
-      await new Promise((r) => setTimeout(r, 300));
-      const error = next === 'rate_limited' ? 'The ERP is rate-limiting logins. Try again in a minute.' : 'The ERP is slow right now.';
-      await route.fulfill({ status: next === 'rate_limited' ? 429 : 504, json: { ok: false, code: next, error } });
+      const how = next;
+      // A slow ERP: the answer takes a while to come.
+      await new Promise((r) => setTimeout(r, how === 'hang' ? 8_000 : 3_500));
+      try {
+        if (how === 'real') return await route.continue();
+        await route.fulfill({ status: 504, json: { ok: false, code: 'erp_slow', error: 'The ERP didn’t finish within 4.5 minutes.' } });
+      } catch {
+        /* the page stopped waiting: nothing to answer */
+      }
     });
     await page.getByRole('button', { name: /^Sync status/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Sync status' });
+    await dialog.getByText(/up to 4\.5 minutes, without reloading anything/).waitFor();
+    assert.equal(await dialog.getByText(/up to 20 times/).count(), 0, 'no more 20 tries');
 
-    // Slow, slow, then rate-limited: three attempts, then it stops and says why.
-    script = ['erp_slow', 'erp_slow', 'rate_limited'];
+    // It waits, with a running timer, and goes through on the one request.
     await dialog.getByRole('button', { name: 'Force sync' }).click();
-    await dialog.getByText('Force sync · try 2 of 20').waitFor();
-    await dialog.getByText(/kept going for 3 tries until the ERP started rate-limiting/).waitFor({ timeout: 15_000 });
-    assert.equal(tries, 3);
+    await dialog.getByText(/Force sync · waiting 0:0[1-9]/).waitFor({ timeout: 5_000 });
+    await dialog.getByText(/Force sync got through: the ERP answered in 0:0\d/).waitFor({ timeout: 30_000 });
+    assert.equal(tries, 1);
 
-    // Slow once, then the real sync goes through.
+    // A wait that runs out says so, and is not asked again.
     tries = 0;
-    script = ['erp_slow', 'real'];
+    next = 'slow';
     await dialog.getByRole('button', { name: 'Force sync' }).click();
-    await dialog.getByText('Force sync worked on try 2.').waitFor({ timeout: 30_000 });
-    assert.equal(tries, 2);
+    await dialog.getByText(/the ERP still hadn’t finished/).waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(1_500);
+    assert.equal(tries, 1, 'one request, never a second');
 
-    // Stop ends it after the attempt out now.
+    // Stop waiting ends it at once.
     tries = 0;
-    script = Array(30).fill('erp_slow');
+    next = 'hang';
     await dialog.getByRole('button', { name: 'Force sync' }).click();
-    await dialog.getByText('Force sync · try 2 of 20').waitFor();
-    await dialog.getByRole('button', { name: 'Stop' }).click();
-    const said = await dialog.getByText(/Force sync stopped after \d+ tries/).textContent({ timeout: 10_000 });
-    const n = Number(said.match(/after (\d+)/)[1]);
-    await page.waitForTimeout(2_500);
-    assert.equal(tries, n, 'no attempt after Stop');
+    await dialog.getByRole('button', { name: 'Stop waiting' }).click();
+    await dialog.getByText(/Stopped waiting after 0:0\d/).waitFor({ timeout: 5_000 });
+    assert.equal(tries, 1);
     await page.keyboard.press('Escape');
   } finally {
     await ctx.close();
   }
+});
+
+test('feedback: the answer is one of the ERP’s five, kept on this device, and filed on every form', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/feedback`);
+  await page.getByRole('heading', { name: 'Feedback', exact: true }).waitFor();
+  const radios = page.getByRole('radio');
+  assert.deepEqual(await radios.evaluateAll((els) => els.map((e) => e.value)), ['Excellent', 'Very good', 'Good', 'Satisfactory', 'Unsatisfactory']);
+  assert.equal(await page.getByRole('radio', { name: 'Good', exact: true }).isChecked(), true, 'Good until changed');
+  await page.locator('label').filter({ hasText: /^Excellent$/ }).click();
+  await page.getByText('answered “Excellent” on every question').waitFor();
+  await page.reload();
+  await page.getByText('answered “Excellent” on every question').waitFor();
+  assert.equal(await page.getByRole('radio', { name: 'Excellent' }).isChecked(), true, 'kept after a reload');
+  const sent = page.waitForResponse((r) => r.url().includes('/api/erp/feedback'));
+  await page.getByRole('button', { name: 'Force submit' }).click();
+  const res = await sent;
+  assert.equal(JSON.parse(res.request().postData() ?? '{}').answer, 'Excellent');
+  await page.getByText(/Feedback is in for all \d+ faculty forms/).waitFor({ timeout: 60_000 });
+  const first = page.locator('details').first();
+  await first.locator('summary').click();
+  await first.getByText('Excellent', { exact: true }).first().waitFor();
+  await ctx.close();
 });
 
 test('payments: every fee order, and its receipt read from the ERP', async () => {
@@ -1369,29 +1425,69 @@ test('tab bar navigates on phones; the rest live under More; desktop shows every
   await desk.ctx.close();
 });
 
-test('semester: automatic finds the newest with attendance; Settings can pick another', async () => {
+test('semester: Change picks another right there, it stays after a reload, and Reset goes back to automatic', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(st.app);
   await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
   await page.getByText('Even Sem 2026-2027').first().waitFor();
-  await page.getByRole('link', { name: 'Change' }).first().click();
-  await page.waitForURL(/\/settings#semester$/);
-  await page.getByText('Showing Even Sem 2026-2027.').waitFor();
-  await page.getByRole('tab', { name: 'Choose' }).click();
-  await page.getByLabel('Academic year').selectOption({ label: '2025-2026' });
-  await page.getByLabel('Semester', { exact: true }).selectOption({ label: 'Odd Sem' });
+  assert.equal(await page.getByRole('button', { name: 'Reset' }).count(), 0, 'nothing to reset while automatic');
+
+  // Change opens the year and semester on the Attendance screen itself.
+  await page.getByRole('button', { name: 'Change' }).first().click();
+  const panel = page.getByRole('group', { name: 'Change semester' });
+  await panel.getByText(/Automatic: the newest semester you have courses in, now Even Sem 2026-2027/).waitFor();
+  assert.ok(page.url().endsWith('/') || !page.url().includes('/settings'), 'no trip to Settings');
+  await panel.getByLabel('Academic year').selectOption({ label: '2025-2026' });
+  await panel.getByLabel('Semester', { exact: true }).selectOption({ label: 'Odd Sem' });
   const synced = page.waitForResponse((r) => r.url().endsWith('/api/erp/hard-sync'));
-  await page.getByRole('button', { name: 'Sync this semester' }).click();
-  assert.equal((await (await synced).json()).code, 'synced');
-  await page.getByRole('button', { name: 'Showing Odd Sem 2025-2026' }).waitFor();
-  await page.getByRole('navigation', { name: 'Sections' }).last().getByRole('link', { name: 'Attendance' }).click();
+  await panel.getByRole('button', { name: 'Show Odd Sem 2025-2026' }).click();
+  const res = await synced;
+  assert.equal(JSON.parse(res.request().postData() ?? '{}').mode, 'patient', 'a semester change waits for a slow ERP');
+  assert.equal((await res.json()).code, 'synced');
+  await page.getByRole('article', { name: 'Computer Organization' }).waitFor();
+  await panel.getByRole('button', { name: 'Showing Odd Sem 2025-2026' }).waitFor();
+
+  // Kept with the account: a reload still shows the pick.
+  await page.reload();
   await page.getByRole('article', { name: 'Computer Organization' }).waitFor();
   await page.getByText('Odd Sem 2025-2026').first().waitFor();
-  await page.goto(`${st.app}/settings`);
+  await page.waitForTimeout(1_500);
+  assert.equal(await page.getByText('Even Sem 2026-2027').count(), 0, 'still the picked semester after a reload');
+
+  // Reset, beside Change, puts it back to automatic, and that stays too.
   const back = page.waitForResponse((r) => r.url().endsWith('/api/erp/hard-sync'));
-  await page.getByRole('tab', { name: 'Automatic' }).click();
-  await back;
+  await page.getByRole('button', { name: 'Reset' }).click();
+  assert.equal((await (await back).json()).code, 'synced');
+  await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+  await page.reload();
+  await page.getByText('Even Sem 2026-2027').first().waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Reset' }).count(), 0);
+
+  // Settings still has the same choice, under Semester.
+  await page.goto(`${st.app}/settings#semester`);
   await page.getByText('Showing Even Sem 2026-2027.').waitFor();
+  await ctx.close();
+});
+
+test('settings: Remove up next bar takes the bar off Attendance, on this device, until switched back', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(st.app);
+  await page.getByRole('region', { name: 'Up next' }).waitFor();
+  await page.goto(`${st.app}/settings#up-next`);
+  const sw = page.getByRole('switch', { name: 'Remove up next bar' });
+  assert.equal(await sw.getAttribute('aria-checked'), 'false');
+  await sw.click();
+  assert.equal(await sw.getAttribute('aria-checked'), 'true');
+  await page.goto(st.app);
+  await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Up next' }).count(), 0, 'the bar is gone');
+  await page.reload();
+  await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Up next' }).count(), 0, 'and stays gone after a reload');
+  await page.goto(`${st.app}/settings#up-next`);
+  await page.getByRole('switch', { name: 'Remove up next bar' }).click();
+  await page.goto(st.app);
+  await page.getByRole('region', { name: 'Up next' }).waitFor();
   await ctx.close();
 });
 

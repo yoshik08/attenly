@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarX, Target } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarX, Sparkle, Target } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
@@ -12,6 +12,8 @@ import { Footnote, Notice, PageHeader } from '@/components/page';
 import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { planBunkDays } from '@/lib/bunk';
+import { TargetStepper } from '@/components/target-stepper';
 import { localDayKey, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { useNow } from '@/lib/time';
 import { holidayOn, type Holiday } from '@/lib/prefs';
@@ -38,6 +40,9 @@ function Forecast() {
   const [picking, setPicking] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [pickError, setPickError] = useState<string | null>(null);
+  /** Estimate bunk days: open, and the attendance to finish on (the app's target to start with). */
+  const [bunkOpen, setBunkOpen] = useState(false);
+  const [bunkTarget, setBunkTarget] = useState<number | null>(null);
   const byCode = useMemo(() => {
     const m = new Map<string, CourseSummary>();
     for (const s of subjects) m.set(s.code, summarize(s, settings));
@@ -130,6 +135,35 @@ function Forecast() {
     return m;
   }, [days, periodsOn]);
 
+  /**
+   * The most whole days to skip through the window with every course still at the target
+   * picked in the sheet (lib/bunk.ts). Days marked holiday here stay out; days marked
+   * absent are planned afresh.
+   */
+  const goal = bunkTarget ?? settings.target;
+  const bunk = useMemo(() => {
+    if (!bunkOpen) return null;
+    const input = days
+      .filter((d) => d.state !== 'holiday')
+      .map((d) => ({ key: d.key, periods: periodsOn(d.date).map((p) => ({ code: p.subjectCode, type: (p.type ?? 'L') as ComponentKey })) }))
+      .filter((d) => d.periods.length > 0);
+    return planBunkDays({ subjects, weights: settings.weights, tcbrOf: (code) => courseTcbr(code, settings.tcbr), target: goal, days: input });
+  }, [bunkOpen, days, periodsOn, subjects, settings.weights, settings.tcbr, goal]);
+  const showBunk = () => {
+    if (!bunk) return;
+    setMarks((m) => {
+      const next: Record<string, DayMark> = {};
+      for (const [k, v] of Object.entries(m)) if (v === 'holiday') next[k] = v;
+      for (const k of bunk.skip) next[k] = 'absent';
+      return next;
+    });
+    if (bunk.skip[0]) {
+      const first = new Date(`${bunk.skip[0]}T00:00:00`);
+      setMonth(new Date(first.getFullYear(), first.getMonth(), 1));
+    }
+    setBunkOpen(false);
+  };
+
   const projectedOf = (code: string): number | null => {
     const subj = subjects.find((s) => s.code === code);
     const summary = byCode.get(code);
@@ -202,6 +236,17 @@ function Forecast() {
               <span className="font-semibold text-fg tnum">
                 {end.source === 'saved' && lastDay ? fmtDay(lastDay) : end.source === 'estimate' && lastDay ? `~${fmtDay(lastDay)}` : 'Month end'}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBunkTarget(null);
+                setBunkOpen(true);
+              }}
+              className="btn btn-primary btn-sm press !h-10"
+            >
+              <Sparkle size={16} weight="fill" aria-hidden />
+              Estimate bunk days
             </button>
             <Link
               href="/settings#target"
@@ -387,6 +432,113 @@ function Forecast() {
           </Footnote>
         </section>
       </div>
+
+      <Sheet open={bunkOpen} onClose={() => setBunkOpen(false)} title="Estimate bunk days">
+        <p className="text-[14px] text-fg-2 pretty">
+          Pick the attendance you want to finish on. Attenly finds the most whole days you can skip from today to {endLabel}, going to every other
+          class, with every course still at or above it by the ERP&rsquo;s own rounding.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-raised/60 px-4 py-3 hair">
+          <span id="bunk-target-label" className="text-[15px] font-medium">
+            Finish every course on at least
+          </span>
+          <TargetStepper labelledBy="bunk-target-label" value={goal} onChange={setBunkTarget} />
+        </div>
+        {end.source === 'none' && (
+          <p className="mt-3 text-[13px] text-fg-2 pretty">
+            No last instruction day yet, so this only runs to {endLabel}.{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setBunkOpen(false);
+                openPicker();
+              }}
+            >
+              Add it
+            </button>{' '}
+            for the whole semester.
+          </p>
+        )}
+        {bunk && (
+          <div aria-live="polite" className="mt-5">
+            <p className="flex items-baseline gap-2">
+              <span className="figure text-[40px] leading-none tnum" data-testid="bunk-count">
+                {bunk.skip.length}
+              </span>
+              <span className="text-[15px] font-semibold">
+                {bunk.skip.length === 1 ? 'day' : 'days'} to skip
+              </span>
+              <span className="text-[13px] text-fg-3 tnum">
+                of {bunk.classDays} class {bunk.classDays === 1 ? 'day' : 'days'} left
+              </span>
+            </p>
+            {bunk.short.length > 0 && (
+              <p data-tone="detained" className="mt-3 rounded-[14px] bg-tone/10 p-3 text-[13px] leading-relaxed text-fg pretty">
+                {bunk.short.map((c) => byCode.get(c)?.title ?? c).join(', ')} can&rsquo;t reach {goal}% even going to every class left, so no
+                day with {bunk.short.length === 1 ? 'it' : 'them'} is on this list.
+              </p>
+            )}
+            {bunk.skip.length === 0 ? (
+              <p className="mt-3 text-[13.5px] text-fg-2 pretty">
+                {bunk.classDays === 0
+                  ? 'No classes are left in this window.'
+                  : bunk.tightest.length > 0
+                    ? `Skipping any whole day drops ${bunk.tightest.map((c) => byCode.get(c)?.title ?? c).join(', ')} under ${goal}%. Try a lower figure, or plan single classes on Plan the day.`
+                    : `Every day left has a course that needs it to stay at ${goal}%.`}
+              </p>
+            ) : (
+              <>
+                <ul className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-3" aria-label="Days to skip">
+                  {bunk.skip.map((k) => {
+                    const date = new Date(`${k}T00:00:00`);
+                    const n = periodsOn(date).length;
+                    return (
+                      <li key={k} className="rounded-[12px] bg-det/12 px-3 py-2">
+                        <span className="block text-[13.5px] font-semibold">
+                          {date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                        </span>
+                        <span className="block text-[12px] text-fg-3 tnum">
+                          {n} {n === 1 ? 'class' : 'classes'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-4 text-[13px] font-semibold text-fg-2">Where each course ends up</p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {subjects.map((s) => {
+                    const after = bunk.final[s.code];
+                    return (
+                      <li key={s.code} className="flex items-baseline justify-between gap-3 text-[13px]">
+                        <span className="min-w-0 truncate text-fg-2">{byCode.get(s.code)?.title ?? s.code}</span>
+                        <span data-tone={statusOf(after) ?? 'none'} className="shrink-0 font-semibold text-tone tnum">
+                          {after == null ? '—' : `${after}%`}
+                          {bunk.best[s.code] != null && bunk.best[s.code] !== after && (
+                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {bunk.best[s.code]}%)</span>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+        <p className="mt-4 text-[12px] leading-relaxed text-fg-3 pretty">
+          An estimate from your timetable: it assumes every class on it is held, and that you go to every class not on this list. Holidays you
+          saved or marked here stay off. When two days cost the same, the later one goes first so you build a cushion before you use it.
+        </p>
+        <div className="mt-5 flex items-center justify-between gap-3 hair-t pt-4">
+          <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setBunkOpen(false)}>
+            Close
+          </button>
+          <button type="button" className="btn btn-primary btn-sm press" disabled={!bunk || bunk.skip.length === 0} onClick={showBunk}>
+            <CalendarBlank size={16} aria-hidden /> Show on the calendar
+          </button>
+        </div>
+      </Sheet>
 
       <Sheet open={picking} onClose={() => setPicking(false)} title="Last instruction day">
         <p className="text-[14px] text-fg-2 pretty">

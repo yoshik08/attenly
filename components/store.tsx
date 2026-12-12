@@ -42,10 +42,12 @@ export interface Settings {
   courseTargets: CourseTargets;
   weights: Weights;
   tcbr: TcbrSettings;
+  /** Settings → Up next: the Up next bar on Attendance is removed. */
+  hideUpNext: boolean;
 }
 
-/** 'auto' is the app's own refresh, 'force' the Sync now button, 'persist' one attempt of Force sync. */
-export type SyncMode = 'auto' | 'force' | 'persist';
+/** 'auto' is the app's own refresh, 'force' the Sync now button, 'patient' Force sync. */
+export type SyncMode = 'auto' | 'force' | 'patient';
 
 export interface SyncState {
   running: boolean;
@@ -58,15 +60,17 @@ export interface SyncState {
 
 type Phase = 'boot' | 'signed-out' | 'ready' | 'error';
 
-/** Force sync: sync attempts one after another until the ERP answers, rate-limits, or the person stops it. */
+/**
+ * Force sync: one sync that waits for a slow ERP (30–45 seconds a page when it is busy)
+ * for as long as the server may run, without asking it for anything twice.
+ */
 export interface PersistState {
-  /** The attempt running now (1-based). */
-  attempt: number;
-  max: number;
-  /** Stop was pressed: the attempt out now is the last. */
+  /** When the wait began (epoch ms), for the timer on screen. */
+  startedAt: number;
+  /** Stop was pressed: Attenly stopped waiting (the server still saves whatever comes back). */
   stopping: boolean;
-  /** Set once the run is over: how many attempts it made and how the last one ended. */
-  done: { tries: number; code: string | null; stopped: boolean; at: number } | null;
+  /** Set once it is over: how it ended and how long it took. */
+  done: { code: string | null; stopped: boolean; at: number; tookMs: number } | null;
 }
 
 interface StoreState {
@@ -119,9 +123,9 @@ interface StoreValue extends StoreState {
   stale: boolean;
   refresh: () => Promise<void>;
   forceSync: () => Promise<void>;
-  /** Force sync: keep syncing the shown account until it works or the ERP starts rate-limiting. */
+  /** Force sync: one sync of the shown account that waits for a slow ERP instead of giving up. */
   persistSync: () => Promise<void>;
-  /** Stop Force sync after the attempt that is out now. */
+  /** Stop waiting for Force sync. */
   stopPersist: () => void;
   /** Give an account a nickname, or clear it with null. */
   renameAccount: (universityId: string, label: string | null) => Promise<{ ok: boolean; error?: string }>;
@@ -156,7 +160,7 @@ export const LOCAL_AUTO_MS = 3 * 60 * 1000;
 /** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
-const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR };
+const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false };
 
 function read<T>(key: string): T | null {
   try {
@@ -235,6 +239,7 @@ function loadSettings(): Settings {
       enabled: Boolean(s.tcbr?.enabled),
       perCourse: s.tcbr?.perCourse && typeof s.tcbr.perCourse === 'object' ? s.tcbr.perCourse : {},
     },
+    hideUpNext: s.hideUpNext === true,
   };
 }
 
@@ -271,10 +276,8 @@ function takeEarlyData(account: string | null): Promise<Loaded> | null {
 
 const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
 
-/** Force sync gives up after this many attempts even if the ERP never rate-limits. */
-export const PERSIST_MAX_TRIES = 20;
-/** Results that end Force sync: it worked, or trying again can't help (or would make it worse). */
-const PERSIST_ENDS = new Set(['synced', 'fresh', 'rate_limited', 'needs_password', 'bad_credentials', 'no_account', 'offline']);
+/** How long Force sync waits for the ERP at most (the server's PATIENT_BUDGET_MS, for the words on screen). */
+export const PATIENT_WAIT_MS = 280_000;
 
 const StoreContext = createContext<StoreValue | null>(null);
 
@@ -314,8 +317,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const syncing = useRef(false);
   /** The running sync, and whether the person can see it (false for a quiet background one). */
   const inflight = useRef<{ done: Promise<string | null>; term: string } | null>(null);
-  /** The Force sync run in progress: set `stop` to end it after the attempt out now. */
-  const persisting = useRef<{ stop: boolean; wake: (() => void) | null } | null>(null);
+  /** The Force sync in progress: `abort` stops waiting for it. */
+  const persisting = useRef<{ stop: boolean; abort: AbortController; wake: () => void } | null>(null);
   const shown = useRef(false);
   const lastAuto = useRef<Record<string, number>>({});
   useEffect(() => {
@@ -461,7 +464,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * pulls from the ERP and keeps nothing; this browser keeps the result, carrying over
    * whatever failed this time from its own last copy.
    */
-  const runLocalSync = useCallback(async (mode: SyncMode, quiet: () => boolean): Promise<string | null> => {
+  const runLocalSync = useCallback(async (mode: SyncMode, quiet: () => boolean, signal?: AbortSignal): Promise<string | null> => {
     const loc = readLocalAccount();
     if (!loc) {
       // The browser didn't keep the login (storage blocked or cleared): only signing in again helps.
@@ -479,7 +482,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : null,
         running: !!prev && prev.attendance.length > 0 && hintIsRunning(prev),
         trimester: Boolean(prev?.program),
-      });
+        patient: mode === 'patient',
+      }, signal);
       const d = await res.json().catch(() => ({}));
       const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
       if (stateRef.current.active !== loc.universityId) return null; // signed out meanwhile
@@ -508,6 +512,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }));
       return code;
     } catch {
+      if (signal?.aborted) {
+        setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+        return 'stopped';
+      }
       if (quiet()) return 'offline';
       setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. Try again when you’re back online.', at: Date.now() } }));
       return 'offline';
@@ -516,7 +524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** One sync of the shown account. Answers how it ended ('synced', 'erp_slow', …), or null when none ran. */
   const runSync = useCallback(
-    async (mode: SyncMode): Promise<string | null> => {
+    async (mode: SyncMode, signal?: AbortSignal): Promise<string | null> => {
       let s = stateRef.current;
       const id = s.active;
       if (!id) return null;
@@ -538,7 +546,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       shown.current = !quiet;
       if (!quiet) setState((p) => ({ ...p, sync: { ...p.sync, running: true, mode } }));
       if (s.local) {
-        const done = runLocalSync(mode, () => !shown.current);
+        const done = runLocalSync(mode, () => !shown.current, signal);
         inflight.current = { done, term: termOf(s) };
         try {
           return await done;
@@ -555,6 +563,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ universityId: id, mode }),
+          signal,
         });
         const d = await res.json().catch(() => ({}));
         const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
@@ -574,6 +583,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }));
         return code;
       } catch {
+        if (signal?.aborted) {
+          // Stopped waiting: the server still saves whatever the ERP sends, and the next load shows it.
+          result = 'stopped';
+          setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+          return result;
+        }
         result = 'offline';
         setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. The sync will retry.', at: Date.now() } }));
         return result;
@@ -675,36 +690,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await runSync('force');
   }, [runSync]);
 
+  /**
+   * Force sync: one sync that waits for a slow ERP as long as the server may run, instead
+   * of giving up after a few seconds and asking again. A sync of this account already
+   * running is waited for first; only if it didn't get through does Force sync ask itself.
+   */
   const persistSync = useCallback(async () => {
     const id = stateRef.current.active;
     if (!id || persisting.current) return;
-    const run: { stop: boolean; wake: (() => void) | null } = { stop: false, wake: null };
+    let wake: () => void = () => undefined;
+    const stopped = new Promise<'stopped'>((resolve) => (wake = () => resolve('stopped')));
+    const run = { stop: false, abort: new AbortController(), wake: () => wake() };
     persisting.current = run;
+    const startedAt = Date.now();
+    setState((p) => ({ ...p, persist: { startedAt, stopping: false, done: null } }));
     let code: string | null = null;
-    let tries = 0;
     try {
-      while (tries < PERSIST_MAX_TRIES) {
-        tries++;
-        const attempt = tries;
-        setState((p) => ({ ...p, persist: { attempt, max: PERSIST_MAX_TRIES, stopping: run.stop, done: null } }));
-        code = await runSync('persist');
-        if (run.stop || stateRef.current.active !== id || (code != null && PERSIST_ENDS.has(code))) break;
-        if (tries >= PERSIST_MAX_TRIES) break;
-        // A short breath between attempts; longer when another sync of this account holds the lock.
-        await new Promise<void>((resolve) => {
-          const t = window.setTimeout(resolve, code === 'busy' ? 5000 : 1500);
-          run.wake = () => {
-            window.clearTimeout(t);
-            resolve();
-          };
-        });
-        run.wake = null;
-        if (run.stop) break;
+      const running = inflight.current;
+      if (running) {
+        setState((p) => ({ ...p, sync: { ...p.sync, running: true, mode: 'patient' } }));
+        code = await Promise.race([running.done, stopped]);
+        if (code === 'stopped') {
+          setState((p) => ({ ...p, sync: { ...p.sync, running: false } }));
+        } else if (running.term !== termOf(stateRef.current)) {
+          // That one was for the semester shown before another was picked: it doesn't count.
+          code = null;
+        }
+      }
+      if (!run.stop && stateRef.current.active === id && code !== 'synced' && code !== 'fresh') {
+        code = await runSync('patient', run.abort.signal);
       }
     } finally {
       persisting.current = null;
-      const done = { tries, code, stopped: run.stop, at: Date.now() };
-      setState((p) => ({ ...p, persist: p.active === id ? { attempt: tries, max: PERSIST_MAX_TRIES, stopping: false, done } : null }));
+      const done = { code, stopped: run.stop, at: Date.now(), tookMs: Date.now() - startedAt };
+      setState((p) => ({ ...p, persist: p.active === id ? { startedAt, stopping: false, done } : null }));
     }
   }, [runSync]);
 
@@ -712,15 +731,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const run = persisting.current;
     if (!run) return;
     run.stop = true;
-    run.wake?.();
+    run.wake();
+    run.abort.abort();
     setState((p) => (p.persist ? { ...p, persist: { ...p.persist, stopping: true } } : p));
   }, []);
 
   const switchAccount = useCallback(
     async (universityId: string) => {
       if (stateRef.current.local) return; // one account per device without Google
-      if (persisting.current) persisting.current.stop = true;
-      persisting.current?.wake?.();
+      if (persisting.current) {
+        persisting.current.stop = true;
+        persisting.current.wake();
+        persisting.current.abort.abort();
+      }
       write(ACTIVE_KEY, universityId);
       const cache = read<CacheShape>(CACHE_KEY);
       setState((s) => ({ ...s, active: universityId, snapshot: cache?.snapshots[universityId] ?? null, sync: IDLE_SYNC, persist: null }));
@@ -858,7 +881,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const next = patchLocalAccount({ term });
         if (!next) return { ok: false, error: 'This device couldn’t save that.' };
         setState((p) => ({ ...p, accounts: [localAccountView(next)] }));
-        await runSync('force');
+        // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
+        await runSync('patient');
         return { ok: true };
       }
       try {
@@ -873,8 +897,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // The sync below reads the term from the ref before React renders the new accounts.
           stateRef.current = { ...stateRef.current, accounts: d.accounts };
           setState((p) => ({ ...p, accounts: d.accounts }));
+          const cache = read<CacheShape>(CACHE_KEY);
+          if (cache) {
+            cache.accounts = d.accounts;
+            write(CACHE_KEY, cache);
+          }
         }
-        await runSync('force');
+        // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
+        await runSync('patient');
         return { ok: true };
       } catch {
         return { ok: false, error: 'You look offline. Try again.' };

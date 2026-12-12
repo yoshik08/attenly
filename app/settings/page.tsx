@@ -11,9 +11,10 @@ import { BootScreen } from '@/components/states';
 import { SignIn } from '@/components/gate';
 import { PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, TARGET_MAX, TARGET_MIN, cleanTarget, type ComponentKey } from '@/lib/math';
-import { ago, useNow } from '@/lib/time';
+import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, type ComponentKey } from '@/lib/math';
+import { ago, stopwatch, useNow, useSeconds } from '@/lib/time';
 import { Segmented } from '@/components/segmented';
+import { TargetStepper } from '@/components/target-stepper';
 import { termText, yearsNewestFirst } from '@/lib/terms';
 import { courseTitle, summarize } from '@/lib/insights';
 import { scriptableWidget } from '@/lib/scriptable';
@@ -207,50 +208,6 @@ function targetNote(t: number): string {
 }
 
 /** A whole-percent target, TARGET_MIN–TARGET_MAX, one step at a time or typed. */
-function TargetStepper({ value, onChange, labelledBy }: { value: number; onChange: (v: number) => void; labelledBy: string }) {
-  const [text, setText] = useState(String(value));
-  const [prev, setPrev] = useState(value);
-  if (value !== prev) {
-    setPrev(value);
-    setText(String(value));
-  }
-  const commit = (raw: string) => {
-    const t = cleanTarget(raw);
-    if (t != null) onChange(t);
-    setText(String(t ?? value));
-  };
-  return (
-    <div className="flex items-center gap-1" role="group" aria-labelledby={labelledBy}>
-      <button type="button" className="icon-btn press !h-10 !w-10" disabled={value <= TARGET_MIN} onClick={() => onChange(value - 1)} aria-label="One percent lower">
-        <Minus size={15} weight="bold" aria-hidden />
-      </button>
-      <span className="relative inline-flex items-center">
-        <input
-          className="figure h-10 w-[64px] rounded-[10px] bg-transparent pr-4 text-center text-[20px] outline-none"
-          inputMode="numeric"
-          aria-labelledby={labelledBy}
-          value={text}
-          onChange={(e) => {
-            const raw = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
-            setText(raw);
-            const n = Number(raw);
-            if (raw && n >= TARGET_MIN && n <= TARGET_MAX) onChange(n);
-          }}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
-          }}
-        />
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[14px] text-fg-3" aria-hidden>
-          %
-        </span>
-      </span>
-      <button type="button" className="icon-btn press !h-10 !w-10" disabled={value >= TARGET_MAX} onClick={() => onChange(value + 1)} aria-label="One percent higher">
-        <Plus size={15} weight="bold" aria-hidden />
-      </button>
-    </div>
-  );
-}
 
 function NumberField({
   id,
@@ -694,8 +651,9 @@ function Settings() {
   };
   const [repair, setRepair] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
-  const { persist, persistSync, stopPersist, sync } = store;
+  const { persist, persistSync, stopPersist } = store;
   const persisting = Boolean(persist && !persist.done);
+  const tick = useSeconds(persisting);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [accError, setAccError] = useState<string | null>(null);
@@ -757,8 +715,7 @@ function Settings() {
                     )}
                     {a.universityId === active && persisting ? (
                       <p className="mt-1 text-[13px] text-fg-2 tnum" role="status">
-                        Force sync · try {persist!.attempt} of {persist!.max}
-                        {persist!.attempt > 1 && sync.message ? `. Last try: ${sync.message}` : ''}
+                        Force sync · waiting for the ERP {stopwatch(tick - persist!.startedAt)}
                       </p>
                     ) : (
                       <p className={cn('mt-1 text-[13px]', a.needsPassword ? 'text-cond' : a.lastError ? 'text-det' : 'text-fg-2')}>
@@ -803,15 +760,14 @@ function Settings() {
                       (persisting ? (
                         <button type="button" className="btn btn-secondary btn-sm press" onClick={stopPersist} disabled={persist!.stopping}>
                           <Stop size={14} weight="fill" aria-hidden />
-                          {persist!.stopping ? 'Stopping…' : 'Stop force sync'}
+                          {persist!.stopping ? 'Stopping…' : 'Stop waiting'}
                         </button>
                       ) : (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm press"
                           onClick={() => void persistSync()}
-                          disabled={sync.running}
-                          title="Keeps trying until the ERP answers or starts rate-limiting"
+                          title="For a slow ERP: waits for every page to load instead of giving up"
                         >
                           <Lightning size={14} weight="fill" aria-hidden />
                           Force sync
@@ -854,6 +810,33 @@ function Settings() {
       <TimingsSection key={`timings-${active ?? ''}`} />
 
       <ThemeSection />
+
+      <Section id="up-next" title="Up next" note="The bar at the top of Attendance with your next class and whether to go. On this device only.">
+        <div className="grouped">
+          <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+            <span id="hide-up-next-label" className="text-[15px] font-medium">
+              Remove up next bar
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.hideUpNext}
+              aria-labelledby="hide-up-next-label"
+              onClick={() => updateSettings({ hideUpNext: !settings.hideUpNext })}
+              className="switch press"
+            />
+          </div>
+        </div>
+        {settings.hideUpNext && (
+          <p className="mt-2.5 text-[13px] text-fg-2 pretty">
+            Removed. Each course still shows its next class, and{' '}
+            <Link href="/plan" className="link">
+              Plan the day
+            </Link>{' '}
+            still lists the whole day.
+          </p>
+        )}
+      </Section>
 
       <RoomChangesSection />
 

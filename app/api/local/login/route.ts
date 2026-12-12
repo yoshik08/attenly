@@ -1,4 +1,5 @@
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
+import { withErpDeadline } from '@/lib/erp/client';
 import { programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
@@ -42,9 +43,12 @@ export async function POST(req: Request) {
     return fail(400, 'bad_id', 'A University ID is letters and digits only.');
   }
 
+  // A busy ERP takes 30–45 seconds a page: every request here may wait until shortly
+  // before the function's own limit instead of being cut off at a few seconds.
+  const until = Date.now() + 270_000;
   let session: Awaited<ReturnType<typeof interactiveLogin>>;
   try {
-    session = await interactiveLogin(universityId, password, captchaText, sessionToken);
+    session = await withErpDeadline(until, () => interactiveLogin(universityId, password, captchaText, sessionToken));
   } catch (e) {
     if (e instanceof ErpRateLimited) return fail(429, 'rate_limited', e.message);
     const code = (e as { code?: string }).code;
@@ -60,7 +64,15 @@ export async function POST(req: Request) {
     const chosen = termIdsOf(body.term);
     // A first sync already takes a while: reading a trimester batch's site may add a few seconds.
     const programWait = { waitMs: 10_000 };
-    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true, rank: programRanker(programWait) });
+    const data = await withErpDeadline(until, () =>
+      pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, {
+        registers: true,
+        rank: programRanker(programWait),
+        // History can fill in on the next sync; the first numbers shouldn't wait on it.
+        registersBy: until - 15_000,
+        registersGraceMs: 45_000,
+      }),
+    );
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }

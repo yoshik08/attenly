@@ -2,6 +2,7 @@ import { getGoogleUser, unauthorized } from '@/lib/auth';
 import { findAccount, getUser } from '@/lib/db/users';
 import { getRecord, putRecord } from '@/lib/db/records';
 import { ErpRateLimited } from '@/lib/erp/full-sync';
+import { withErpDeadline } from '@/lib/erp/client';
 import { withErpSession } from '@/lib/db/erp-session';
 import { RECORD_MAX_AGE, RECORD_SETS, readRecord, type RecordSet } from '@/lib/erp/records';
 
@@ -44,7 +45,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const data = await withErpSession(account, (s) => readRecord(s, set, { ay, sem }), me.googleId);
+    // A slow ERP page is waited for, up to shortly before the function's own limit.
+    const data = await withErpDeadline(Date.now() + 52_000, () => withErpSession(account, (s) => readRecord(s, set, { ay, sem }), me.googleId));
     // Marks asked without a term settle on one; cache under that term too.
     const fetchedAt = await putRecord(me.googleId, account.universityId, key, data);
     if (set === 'marks' && key === 'marks') {

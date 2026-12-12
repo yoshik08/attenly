@@ -463,7 +463,10 @@ const server = http.createServer(async (req, res) => {
   const st = students.get(s.user);
   const failing = (name) => knobs.failDatasets.includes(name);
 
-  if (r === 'site/index') return send(res, 200, page('<h1>Dashboard</h1>'));
+  if (r === 'site/index') {
+    counters.dashboards = (counters.dashboards ?? 0) + 1;
+    return send(res, 200, page('<h1>Dashboard</h1>'));
+  }
   if (r === 'studentattendance/studentdailyattendance/searchgetinput') {
     return send(
       res,

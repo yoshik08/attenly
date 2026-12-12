@@ -1,5 +1,6 @@
 import { readRecord, RECORD_SETS, type RecordSet } from '@/lib/erp/records';
 import { localBody, localFailure, localJson, withLocalErp } from '@/lib/local';
+import { withErpDeadline } from '@/lib/erp/client';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -23,7 +24,8 @@ export async function POST(req: Request) {
   if ((ay && !ID.test(ay)) || (sem && !ID.test(sem))) return Response.json({ ok: false, error: 'Bad term.' }, { status: 400 });
 
   try {
-    const { value, erp } = await withLocalErp(body, (s) => readRecord(s, set, { ay, sem }));
+    // A slow ERP page is waited for, up to shortly before the function's own limit.
+    const { value, erp } = await withErpDeadline(Date.now() + 52_000, () => withLocalErp(body, (s) => readRecord(s, set, { ay, sem })));
     return localJson({ ok: true, data: value, fetchedAt: new Date().toISOString() }, erp);
   } catch (e) {
     console.error('[api/local/records]', set, e instanceof Error ? e.message : e);

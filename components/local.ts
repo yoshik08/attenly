@@ -103,7 +103,7 @@ export function localAccountView(a: LocalAccount): AccountView {
  * POSTs to a /api/local route with this browser's sealed login and ERP session, and
  * keeps the ERP session the answer hands back. Throws when no one is signed in here.
  */
-export async function localPost(path: string, body: Record<string, unknown>): Promise<Response> {
+export async function localPost(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
   const account = readLocalAccount();
   if (!account) throw new Error('Not signed in on this device.');
   const res = await fetch(api(path), {
@@ -111,6 +111,7 @@ export async function localPost(path: string, body: Record<string, unknown>): Pr
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, key: account.key, erp: account.erp }),
     cache: 'no-store',
+    signal,
   });
   const erp = res.headers.get(LOCAL_ERP_HEADER);
   if (erp) patchLocalAccount({ erp });

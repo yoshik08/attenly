@@ -1,8 +1,9 @@
 import { findAccount, OLD_BUILD_UNREADABLE, recordSync, resolvePassword, type UserDoc } from './db/users';
 import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
-import { withLock } from './db/locks';
+import { waitForLock, withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
+import { withErpDeadline } from './erp/client';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
 import { termFromIds, type Term } from './terms';
 import { programOf, programRanker } from './klef';
@@ -20,12 +21,25 @@ const LOCK_MS = 150_000;
  */
 export const MANUAL_BUDGET_MS = 4_500;
 /**
- * One attempt of Force sync (the button that keeps trying until the ERP answers or
- * rate-limits): long enough for a slow ERP to finish a login and the whole pull.
+ * Force sync: one sync that waits for a slow ERP instead of giving up and asking again.
+ * A busy ERP takes 30–45 seconds a page but answers; this is as long as the server may
+ * run one request (Vercel's 300-second limit) less room to save what came back.
  */
-export const PERSIST_BUDGET_MS = 25_000;
-/** The app's background refresh logs in again once the saved session's login is this old. */
+export const PATIENT_BUDGET_MS = 280_000;
+/**
+ * The app's background refresh and the backend job log in again once the saved session's
+ * login is this old: that is how a password changed on the ERP is noticed.
+ */
 const REFRESH_LOGIN_MS = 30 * 60_000;
+/**
+ * Once attendance, timetable, CGPA and fees are in, a sync that isn't the backend job waits
+ * this much longer for the course registers (History); any still out keep their last copy.
+ */
+const REGISTERS_GRACE_MS = 45_000;
+/** Force sync starts over after a captcha misread or a dropped connection only while this much time is left. */
+const PATIENT_RETRY_MIN_MS = 45_000;
+/** Answers Force sync starts over on: the ERP didn't refuse anything, it just didn't get through. */
+const PATIENT_RETRY: ReadonlySet<SyncCode> = new Set(['bad_captcha', 'solver_unavailable', 'erp_unreachable', 'failed']);
 /**
  * How long a sync without a budget (the backend job, the app's own refresh) may wait to read
  * a batch's programme-structure site (lib/klef.ts) when its daily copy is missing or old.
@@ -73,11 +87,23 @@ function termHint(previous: SnapshotDoc | null): Term | undefined {
   return previous.term;
 }
 
+/** How a sync that hit its deadline is explained, by the kind of sync it was. */
+function slowMessage(opts: { manual?: boolean; patient?: boolean }): string {
+  if (opts.patient) {
+    return `The ERP didn’t finish within ${Math.round(PATIENT_BUDGET_MS / 60_000 * 2) / 2} minutes. Attenly kept the numbers it has, and the background sync keeps trying.`;
+  }
+  if (opts.manual) return 'The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.';
+  return MESSAGES.erp_slow;
+}
+
 /**
  * Sync one ERP account of a Google user.
  *  - not forced and the latest snapshot is fresh → returned as-is, no ERP traffic
  *  - the saved password is missing or was rejected → stops until it is re-entered
  *  - a password an earlier build stored in plain text is sealed on the next write
+ *
+ * Every ERP request in it may wait until the sync's deadline (lib/erp/client.ts
+ * withErpDeadline): a slow page is waited for, never cut off and asked again.
  */
 export async function syncAccount(opts: {
   user: UserDoc;
@@ -86,24 +112,40 @@ export async function syncAccount(opts: {
   /** The sync button: reuses the saved ERP session and answers within MANUAL_BUDGET_MS. */
   manual?: boolean;
   /**
-   * Reuse the saved ERP session (the app's own background refresh). Only the backend
-   * job logs in every time: that is what notices a password changed on the ERP.
+   * Force sync: waits up to PATIENT_BUDGET_MS for a slow ERP, reuses any saved session that
+   * still works, and waits out another sync of the account instead of answering 'busy'.
+   * A captcha misread or a dropped connection starts it over while there is time left;
+   * nothing it already asked the ERP for is asked again because it was slow.
+   */
+  patient?: boolean;
+  /**
+   * Reuse the saved ERP session while its login is under half an hour old (the app's own
+   * refresh and the backend job). Logging in again after that is what notices a password
+   * changed on the ERP.
    */
   reuseSession?: boolean;
-  /** How long this run may wait on the ERP (Force sync's attempts); defaults to the button's budget, or the lock's. */
-  budgetMs?: number;
+  /** A hard stop (epoch ms) of the caller's own, such as the backend job's time limit. */
+  until?: number;
 }): Promise<SyncResult> {
   const { user } = opts;
   const account = findAccount(user, opts.universityId);
   if (!account) return { ok: false, code: 'no_account', message: MESSAGES.no_account, snapshot: null };
   const { universityId } = account;
+  const started = Date.now();
   // Everything this run asks the ERP has to fit in the promise made to the button.
-  const budget = opts.budgetMs ?? (opts.manual ? MANUAL_BUDGET_MS : null);
-  const deadline = Date.now() + (budget ?? LOCK_MS);
+  const budget = opts.patient ? PATIENT_BUDGET_MS : opts.manual ? MANUAL_BUDGET_MS : null;
+  const deadline = Math.min(started + (budget ?? LOCK_MS), opts.until ?? Infinity);
+  // The lock outlives the run, so nobody takes over a sync that is still waiting on the ERP.
+  const lockMs = Math.max(LOCK_MS, deadline - started + 15_000);
 
-  const previous = await getLatestSnapshot(user.googleId, universityId);
-  const prevView = previous ? toClientSnapshot(previous) : null;
-  if (!opts.force && previous && Date.now() - new Date(previous.syncedAt).getTime() < FRESH_MS) {
+  let previous = await getLatestSnapshot(user.googleId, universityId);
+  let prevView = previous ? toClientSnapshot(previous) : null;
+  // A snapshot synced before the semester was last picked (or set back to automatic) shows
+  // the old choice, however recent it is: the pick has to stick even when the sync that
+  // followed it didn't get through.
+  const syncedAt = previous ? new Date(previous.syncedAt).getTime() : 0;
+  const choiceChanged = account.termChangedAt != null && new Date(account.termChangedAt).getTime() > syncedAt;
+  if (!opts.force && previous && !choiceChanged && Date.now() - syncedAt < FRESH_MS) {
     return { ok: true, code: 'fresh', snapshot: prevView };
   }
 
@@ -122,81 +164,110 @@ export async function syncAccount(opts: {
     return { ok: false, code: 'needs_password', message, snapshot: prevView };
   }
 
-  try {
-    const run = await withLock(`sync:${universityId}`, LOCK_MS, async () => {
-      // A saved ERP session skips the captcha solve and the login entirely;
-      // that is the difference between a five-second sync and a twenty-second one.
-      const login = async (): Promise<AuthedSession> =>
-        autoLogin(universityId, creds.password);
-      // The button and the app's own refresh reuse the saved ERP session, so they
-      // skip the captcha solve and the login. The backend job keeps logging in: that
-      // is what notices a password changed on the ERP and pauses the account.
-      const reuse = opts.manual || opts.reuseSession;
-      // The background refresh takes only a session logged in within REFRESH_LOGIN_MS, so
-      // a password changed on the ERP still surfaces within that while the app is open.
-      const kept = reuse ? await loadErpSession(universityId, opts.manual ? undefined : REFRESH_LOGIN_MS) : null;
-      let session: AuthedSession = kept ?? (await withDeadline(login(), deadline));
+  const lockKey = `sync:${universityId}`;
+  const run = async (): Promise<SnapshotDoc> => {
+    // A saved ERP session skips the captcha solve and the login entirely;
+    // that is the difference between a five-second sync and a twenty-second one.
+    const login = async (): Promise<AuthedSession> => autoLogin(universityId, creds.password);
+    // The button and Force sync reuse whatever saved session still works. The app's own
+    // refresh and the backend job take only one logged in within REFRESH_LOGIN_MS, so a
+    // password changed on the ERP still surfaces within that.
+    const any = opts.manual || opts.patient;
+    const kept = any || opts.reuseSession ? await loadErpSession(universityId, any ? undefined : REFRESH_LOGIN_MS) : null;
+    let session: AuthedSession = kept ?? (await withDeadline(login(), deadline));
 
-      // The button can't wait on a batch's 10 MB programme page; it uses the stored copy.
-      const programWait = { waitMs: budget != null ? 0 : PROGRAM_WAIT_MS };
-      // A term picked in Settings wins; otherwise the term shown now is pulled at once
-      // while only the newer terms are checked alongside.
-      const pulled = (s: AuthedSession) => {
-        const picked = account.term ? termFromIds(account.term, s.termOptions) : undefined;
-        // Course registers (History) start as soon as the attendance page is in; on the
-        // button, any still out shortly before its deadline keep their previous copy.
-        const hint = termHint(previous);
-        return pullAll(s, picked, {
-          registers: true,
-          hint,
-          hintRunning: hintIsRunning(previous),
-          // Trimester students: the term with the latest trimester's courses is the current one.
-          // Ranking also asks about the shown year's other semesters, so a semester student's
-          // syncs never pay for it; a first sync asks about every term anyway.
-          rank: !hint || previous?.program ? programRanker(programWait) : undefined,
-          ...(budget != null ? { registersBy: deadline - 500 } : {}),
-        });
-      };
-
-      let data;
-      try {
-        data = await withDeadline(pulled(session), deadline);
-      } catch (e) {
-        if (!isSessionExpiredError(e) || Date.now() > deadline) throw e;
-        // The saved session had gone stale on the ERP: log in once and retry.
-        await clearErpSession(universityId);
-        session = await withDeadline(login(), deadline);
-        data = await withDeadline(pulled(session), deadline);
-      }
-
-      if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
-      // Which trimester programme the term's courses are in (null: not a trimester student).
-      const sameTerm = Boolean(previous?.term && previous.term.academicyear === data.term.academicyear && previous.term.semesterid === data.term.semesterid);
-      const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
-      const found = await programOf(
-        courses.map((c) => c.code),
-        { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
-      );
-      const program = sameTerm ? betterProgram(found, previous?.program) : found;
-      const saved = await saveFullSnapshot({
-        universityId,
-        googleId: user.googleId,
-        data,
-        previous,
-        termOptions: session.termOptions,
-        program,
+    // The button and Force sync can't wait on a batch's 10 MB programme page; they use the stored copy.
+    const programWait = { waitMs: budget != null ? 0 : PROGRAM_WAIT_MS };
+    // A term picked in Settings wins; otherwise the term shown now is pulled at once
+    // while only the newer terms are checked alongside.
+    const pulled = (s: AuthedSession) => {
+      const picked = account.term ? termFromIds(account.term, s.termOptions) : undefined;
+      // Course registers (History) start as soon as the attendance page is in. The button
+      // leaves any still out shortly before its deadline; every sync but the backend job
+      // stops waiting for them a while after everything else is in.
+      const hint = termHint(previous);
+      return pullAll(s, picked, {
+        registers: true,
+        hint,
+        hintRunning: hintIsRunning(previous),
+        // Trimester students: the term with the latest trimester's courses is the current one.
+        // Ranking also asks about the shown year's other semesters, so a semester student's
+        // syncs never pay for it; a first sync asks about every term anyway.
+        rank: !hint || previous?.program ? programRanker(programWait) : undefined,
+        registersBy: deadline - 500,
+        ...(opts.manual || opts.patient || opts.reuseSession ? { registersGraceMs: REGISTERS_GRACE_MS } : {}),
       });
-      await saveErpSession(universityId, session).catch(() => undefined);
-      // Writing the outcome also seals a password an earlier build left in plain text.
-      await recordSync(user.googleId, universityId, { ok: true });
-      return saved;
+    };
+
+    let data;
+    try {
+      data = await withDeadline(pulled(session), deadline);
+    } catch (e) {
+      if (!isSessionExpiredError(e) || Date.now() > deadline) throw e;
+      // The saved session had gone stale on the ERP: log in once and retry.
+      await clearErpSession(universityId);
+      session = await withDeadline(login(), deadline);
+      data = await withDeadline(pulled(session), deadline);
+    }
+
+    if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
+    // Which trimester programme the term's courses are in (null: not a trimester student).
+    const sameTerm = Boolean(previous?.term && previous.term.academicyear === data.term.academicyear && previous.term.semesterid === data.term.semesterid);
+    const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
+    const found = await programOf(
+      courses.map((c) => c.code),
+      { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
+    );
+    const program = sameTerm ? betterProgram(found, previous?.program) : found;
+    const saved = await saveFullSnapshot({
+      universityId,
+      googleId: user.googleId,
+      data,
+      previous,
+      termOptions: session.termOptions,
+      program,
     });
-    if (!run.acquired) return { ok: false, code: 'busy', message: MESSAGES.busy, snapshot: prevView };
-    return { ok: true, code: 'synced', snapshot: toClientSnapshot(run.value) };
+    await saveErpSession(universityId, session).catch(() => undefined);
+    // Writing the outcome also seals a password an earlier build left in plain text.
+    await recordSync(user.googleId, universityId, { ok: true });
+    return saved;
+  };
+
+  /** Force sync: run again after an answer that says the ERP never got the request, while time is left. */
+  const patiently = async (): Promise<SnapshotDoc> => {
+    for (;;) {
+      try {
+        return await run();
+      } catch (e) {
+        const code = classify(e);
+        if (!opts.patient || !PATIENT_RETRY.has(code) || deadline - Date.now() < PATIENT_RETRY_MIN_MS) throw e;
+        console.warn(`[sync] …${universityId.slice(-3)} force sync: ${code}, starting over`);
+        if (code === 'failed') await clearErpSession(universityId);
+        await new Promise((r) => setTimeout(r, 3_000));
+      }
+    }
+  };
+
+  try {
+    let held = await withErpDeadline(deadline, () => withLock(lockKey, lockMs, patiently));
+    if (!held.acquired && opts.patient) {
+      // Another sync of this account (another device, the app's own refresh, the backend job)
+      // is talking to the ERP: wait for it instead of starting a second one.
+      await waitForLock(lockKey, deadline - 20_000);
+      const latest = await getLatestSnapshot(user.googleId, universityId);
+      if (latest && new Date(latest.syncedAt).getTime() >= started) {
+        return { ok: true, code: 'synced', snapshot: toClientSnapshot(latest) };
+      }
+      previous = latest ?? previous;
+      prevView = previous ? toClientSnapshot(previous) : prevView;
+      held = await withErpDeadline(deadline, () => withLock(lockKey, lockMs, patiently));
+    }
+    if (!held.acquired) return { ok: false, code: 'busy', message: MESSAGES.busy, snapshot: prevView };
+    return { ok: true, code: 'synced', snapshot: toClientSnapshot(held.value) };
   } catch (e) {
     const code = classify(e);
-    const message = MESSAGES[code];
-    console.error(`[sync] …${universityId.slice(-3)} ${code}:`, e instanceof Error ? e.message : e);
+    const message = code === 'erp_slow' ? slowMessage(opts) : MESSAGES[code];
+    console.error(`[sync] …${universityId.slice(-3)} ${code} after ${Math.round((Date.now() - started) / 1000)}s:`, e instanceof Error ? e.message : e);
     // A rejected password also invalidates the session we were reusing.
     if (code === 'bad_credentials') await clearErpSession(universityId);
     await recordSync(user.googleId, universityId, {

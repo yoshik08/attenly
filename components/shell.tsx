@@ -32,12 +32,12 @@ import {
   WarningCircle,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
-import { LOCAL_AUTO_MS, PERSIST_MAX_TRIES, useStore, type PersistState } from './store';
+import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore, type PersistState } from './store';
 import { useThemeSync } from './theme';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
 import { cn } from './cn';
-import { ago, clock, useNow } from '@/lib/time';
+import { ago, clock, stopwatch, useNow, useSeconds } from '@/lib/time';
 import { termText } from '@/lib/terms';
 
 interface Section {
@@ -331,23 +331,26 @@ function syncMeaning(code: string | null): { text: string; tone: 'condonation' |
   }
 }
 
-/** How a finished Force sync went, in one line, or null when there is nothing to add. */
+/** How a finished Force sync went, in one line. */
 function persistOutcome(done: NonNullable<PersistState['done']>): { text: string; tone: 'safe' | 'condonation' | 'detained' } {
-  const tries = `${done.tries} ${done.tries === 1 ? 'try' : 'tries'}`;
-  if (done.code === 'synced' || done.code === 'fresh') return { text: `Force sync worked on try ${done.tries}.`, tone: 'safe' };
-  if (done.stopped) return { text: `Force sync stopped after ${tries}.`, tone: 'condonation' };
-  if (done.code === 'rate_limited') return { text: `Force sync kept going for ${tries} until the ERP started rate-limiting. Give it a few minutes.`, tone: 'condonation' };
+  const took = stopwatch(done.tookMs);
+  if (done.code === 'synced' || done.code === 'fresh') return { text: `Force sync got through: the ERP answered in ${took}.`, tone: 'safe' };
+  if (done.stopped) return { text: `Stopped waiting after ${took}. Whatever the ERP sends back is still saved and shows on your next visit.`, tone: 'condonation' };
+  if (done.code === 'rate_limited') return { text: 'The ERP started rate-limiting logins. Give it a few minutes before you press Force sync again.', tone: 'condonation' };
   if (done.code === 'needs_password' || done.code === 'bad_credentials') return { text: 'Force sync stopped: the ERP wants your password again.', tone: 'detained' };
-  if (done.code === 'offline') return { text: `Force sync stopped after ${tries}: you look offline.`, tone: 'condonation' };
-  return { text: `Force sync gave up after ${tries}. The ERP never finished a sync.`, tone: 'detained' };
+  if (done.code === 'offline') return { text: `Force sync stopped after ${took}: you look offline.`, tone: 'condonation' };
+  if (done.code === 'erp_slow') return { text: `Waited ${took} and the ERP still hadn’t finished. The background sync keeps trying.`, tone: 'detained' };
+  return { text: `Force sync stopped after ${took} without new data.`, tone: 'detained' };
 }
 
 function useSyncView() {
   const store = useStore();
   const { snapshot, sync, stale, activeAccount, persist } = store;
   const now = useNow(20_000);
-  /** Force sync is running: between its attempts the last result is shown as progress, not as a failure. */
+  /** Force sync is waiting on the ERP: shown as progress with a timer, not as a failure. */
   const persisting = Boolean(persist && !persist.done);
+  const tick = useSeconds(persisting);
+  const waited = persisting ? stopwatch(tick - persist!.startedAt) : null;
   const failed = Boolean(!persisting && !sync.running && sync.message && sync.code !== 'synced' && sync.code !== 'fresh');
   const needsPassword = Boolean(activeAccount?.needsPassword);
   const meaning = syncMeaning(sync.code);
@@ -357,7 +360,7 @@ function useSyncView() {
   let text = snapshot ? `Synced ${ago(snapshot.syncedAt, now)}` : 'Not synced yet';
   if (persisting) {
     tone = 'mark';
-    text = `Force sync · try ${persist!.attempt}`;
+    text = `Waiting for ERP · ${waited}`;
   } else if (sync.running) {
     tone = 'mark';
     text = 'Syncing with ERP';
@@ -370,7 +373,7 @@ function useSyncView() {
   } else if (snapshot && !stale) {
     tone = 'safe';
   }
-  return { ...store, now, failed, needsPassword, meaning, tone, text, persisting, outcome };
+  return { ...store, now, failed, needsPassword, meaning, tone, text, persisting, waited, outcome };
 }
 
 function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
@@ -418,10 +421,10 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
 }
 
 function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: () => void }) {
-  const { snapshot, sync, failed, needsPassword, meaning, now, freshMs, activeAccount, forceSync, persistSync, stopPersist, persist, persisting, outcome, local } = v;
+  const { snapshot, sync, failed, needsPassword, meaning, now, freshMs, activeAccount, forceSync, persistSync, stopPersist, persist, persisting, waited, outcome, local } = v;
   const busy = sync.running || persisting;
-  const lastTry = persisting && sync.code && sync.code !== 'synced' && sync.code !== 'fresh' && persist!.attempt > 1 ? meaning.text : null;
   const minutes = Math.round((freshMs / 60000) * 2) / 2;
+  const patience = Math.round((PATIENT_WAIT_MS / 60000) * 2) / 2;
   return (
     <div className="p-4">
       <div className="flex items-center gap-3">
@@ -474,21 +477,19 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
           <div data-tone="mark" className="mt-3 rounded-[14px] bg-tone/10 p-3" role="status">
             <p className="flex items-center gap-2 text-[13px] font-semibold text-tone">
               <Lightning size={16} weight="fill" className="shrink-0" aria-hidden />
-              <span className="tnum">
-                Force sync · try {persist!.attempt} of {persist!.max}
+              <span className="tnum" aria-live="off">
+                Force sync · waiting {waited}
               </span>
             </p>
             <p className="mt-1 pl-[24px] text-[13px] leading-relaxed text-fg-2 pretty">
               {persist!.stopping
-                ? 'Stopping after this try.'
-                : lastTry
-                  ? `Last try: ${lastTry}. Trying again until the ERP answers or starts rate-limiting.`
-                  : 'Trying until the ERP answers or starts rate-limiting.'}
+                ? 'Stopping…'
+                : `A busy ERP takes 30–45 seconds a page, but it answers. Attenly waits for each page instead of asking again, for up to ${patience} minutes.`}
             </p>
           </div>
           <button type="button" data-autofocus disabled={persist!.stopping} onClick={stopPersist} className="btn btn-secondary press mt-4 w-full">
             <Stop size={17} weight="fill" aria-hidden />
-            {persist!.stopping ? 'Stopping…' : 'Stop'}
+            {persist!.stopping ? 'Stopping…' : 'Stop waiting'}
           </button>
         </>
       ) : (
@@ -511,12 +512,12 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
           </button>
           {!needsPassword && (
             <>
-              <button type="button" disabled={busy} onClick={() => void persistSync()} className="btn btn-secondary press mt-2 w-full">
+              <button type="button" disabled={persisting} onClick={() => void persistSync()} className="btn btn-secondary press mt-2 w-full">
                 <Lightning size={17} weight="fill" aria-hidden />
                 Force sync
               </button>
               <p className="mt-2 text-center text-[12px] leading-snug text-fg-3 pretty">
-                Keeps trying, up to {PERSIST_MAX_TRIES} times, until the ERP answers or starts rate-limiting.
+                For a slow ERP: waits for every page to load, up to {patience} minutes, without reloading anything.
               </p>
             </>
           )}
