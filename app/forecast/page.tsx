@@ -8,13 +8,14 @@ import Link from 'next/link';
 import { Ring } from '@/components/ring';
 import { Sheet } from '@/components/overlay';
 import { Band } from '@/components/course';
-import { Footnote, PageHeader } from '@/components/page';
+import { Footnote, Notice, PageHeader } from '@/components/page';
 import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { localDayKey, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { useNow } from '@/lib/time';
 import { holidayOn, type Holiday } from '@/lib/prefs';
+import { instructionEnd, lastTeachingWeekday, programName } from '@/lib/program';
 
 type DayMark = 'absent' | 'holiday';
 
@@ -56,15 +57,34 @@ function Forecast() {
   );
 
   /**
-   * The projection window ends on the last instruction day when one is set, and
+   * The last instruction day in use: the one picked here while it is ahead, else a
+   * trimester student's estimate from their teaching weeks (lib/program.ts), else none.
+   */
+  const program = snapshot?.program ?? null;
+  const end = useMemo(
+    () =>
+      instructionEnd({
+        saved: lastInstructionDay,
+        program,
+        classDates: snapshot?.classes?.map((c) => c.date),
+        today: todayKey,
+        holidays,
+        lastWeekday: lastTeachingWeekday(timetable),
+      }),
+    [lastInstructionDay, program, snapshot, todayKey, holidays, timetable],
+  );
+  const lastDay = end.day;
+
+  /**
+   * The projection window ends on the last instruction day when one is known, and
    * on the shown month's end otherwise (never before this month's end).
    */
   const windowEnd = useMemo(() => {
-    if (lastInstructionDay) return new Date(`${lastInstructionDay}T00:00:00`);
+    if (lastDay) return new Date(`${lastDay}T00:00:00`);
     const shown = new Date(month.getFullYear(), month.getMonth() + 1, 0);
     const thisMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     return shown < thisMonth ? thisMonth : shown;
-  }, [lastInstructionDay, month, today]);
+  }, [lastDay, month, today]);
 
   /**
    * Every day the projection covers: today through the window's end. Sundays and the
@@ -158,7 +178,12 @@ function Forecast() {
   const ownTargets = subjects.filter((s) => settings.courseTargets[s.code] != null).length;
   const counted = days.filter((d) => d.state !== 'holiday' && periodsOn(d.date).length > 0);
   const absent = counted.filter((d) => d.state === 'absent').length;
-  const endLabel = lastInstructionDay ? fmtDay(lastInstructionDay) : `the end of ${MONTHS[windowEnd.getMonth()]}`;
+  const endLabel = lastDay ? fmtDay(lastDay) : `the end of ${MONTHS[windowEnd.getMonth()]}`;
+  const openPicker = () => {
+    setPickerMonth(lastDay ? new Date(`${lastDay}T00:00:00`) : new Date(today.getFullYear(), today.getMonth(), 1));
+    setPickError(null);
+    setPicking(true);
+  };
 
   return (
     <div className="page-in">
@@ -169,16 +194,14 @@ function Forecast() {
           <>
             <button
               type="button"
-              onClick={() => {
-                setPickerMonth(lastInstructionDay ? new Date(`${lastInstructionDay}T00:00:00`) : new Date(today.getFullYear(), today.getMonth(), 1));
-                setPickError(null);
-                setPicking(true);
-              }}
+              onClick={openPicker}
               className="press inline-flex h-10 items-center gap-2 rounded-full bg-raised px-3.5 text-[13px] text-fg-2 hair hover:bg-raised-2"
             >
               <CalendarBlank size={16} aria-hidden />
               <span>Last instruction day</span>
-              <span className="font-semibold text-fg tnum">{lastInstructionDay ? fmtDay(lastInstructionDay) : 'Month end'}</span>
+              <span className="font-semibold text-fg tnum">
+                {end.source === 'saved' && lastDay ? fmtDay(lastDay) : end.source === 'estimate' && lastDay ? `~${fmtDay(lastDay)}` : 'Month end'}
+              </span>
             </button>
             <Link
               href="/settings#target"
@@ -193,6 +216,28 @@ function Forecast() {
           </>
         }
       />
+
+      {end.source === 'none' ? (
+        <Notice
+          className="mt-6"
+          title="Add your last instruction day"
+          action={
+            <button type="button" className="btn btn-primary btn-sm press" onClick={openPicker}>
+              <CalendarBlank size={16} aria-hidden /> Add last instruction day
+            </button>
+          }
+        >
+          {end.expired
+            ? `The one you picked, ${fmtDay(end.expired)}, has passed. Pick this semester’s, from KL’s academic calendar; until then the forecast runs to the end of the month.`
+            : 'Attenly doesn’t know when your semester’s classes end. Pick the day from KL’s academic calendar; until then the forecast runs to the end of the month.'}
+        </Notice>
+      ) : end.source === 'estimate' && end.estimate ? (
+        <p className="mt-5 max-w-[70ch] text-[13.5px] text-fg-2 pretty" data-testid="instruction-estimate">
+          {end.estimate.over
+            ? `All ${end.estimate.weeks} teaching weeks of this trimester are behind you; the next one shows here once it starts.`
+            : `An estimate: a ${program ? programName(program) : 'PBL'} trimester teaches for ${end.estimate.weeks} weeks, and ${end.estimate.done} ${end.estimate.done === 1 ? 'has' : 'have'} had classes so far. Weeks without classes (exams, breaks) push it later. Pick the day yourself if KL’s calendar says otherwise.`}
+        </p>
+      ) : null}
 
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
         <section aria-label="Days" className="card self-start p-4 sm:p-6">
@@ -270,8 +315,8 @@ function Forecast() {
               <span className="hatch h-3.5 w-3.5 rounded-[5px] hair" aria-hidden /> holiday
             </li>
             <li className="text-fg-3">
-              {lastInstructionDay
-                ? `Attendance is taken until ${fmtDay(lastInstructionDay)}. Days after it are left out.`
+              {lastDay
+                ? `Attendance is taken until ${fmtDay(lastDay)}${end.source === 'estimate' ? ' (estimated)' : ''}. Days after it are left out.`
                 : 'Tap a day to cycle. Sundays and saved holidays stay holidays.'}
             </li>
           </ul>
@@ -346,6 +391,7 @@ function Forecast() {
       <Sheet open={picking} onClose={() => setPicking(false)} title="Last instruction day">
         <p className="text-[14px] text-fg-2 pretty">
           The last day attendance is taken. The forecast stops here instead of running to the end of the month.
+          {end.estimate && !end.estimate.over ? ` Attenly estimates ${fmtDay(end.estimate.day)} for this trimester.` : ''}
         </p>
         <MonthCalendar
           className="mt-5"
@@ -382,7 +428,7 @@ function Forecast() {
         )}
         <div className="mt-5 flex items-center justify-between gap-3 hair-t pt-4">
           <button type="button" className="btn btn-ghost btn-sm press" onClick={() => void clearDay()}>
-            Use month end
+            {end.estimate && !end.estimate.over ? 'Use the estimate' : 'Use month end'}
           </button>
           <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setPicking(false)}>
             Close

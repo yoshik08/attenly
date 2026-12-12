@@ -7,6 +7,7 @@
 import type { ClientSnapshot } from './db/snapshots';
 import type { Dataset, FullSyncData } from './erp/full-sync';
 import { termFromIds, type TermOptions } from './terms';
+import type { ProgramInfo } from './program';
 
 /** Carries the refreshed sealed ERP session back to the browser on every local answer. */
 export const LOCAL_ERP_HEADER = 'X-Attenly-Erp';
@@ -32,7 +33,7 @@ export function sameTerm(a: { academicyear?: string; semesterid?: string } | nul
 }
 
 /** What one pull from the ERP looks like to the browser, before anything older is kept. */
-export function snapshotFromPull(universityId: string, data: FullSyncData, termOptions?: TermOptions | null): ClientSnapshot {
+export function snapshotFromPull(universityId: string, data: FullSyncData, termOptions?: TermOptions | null, program?: ProgramInfo | null): ClientSnapshot {
   const options = termOptions ?? null;
   const term = data.term.yearLabel || !options ? data.term : { ...termFromIds(data.term, options), semester: data.term.semester || termFromIds(data.term, options).semester };
   return {
@@ -51,6 +52,7 @@ export function snapshotFromPull(universityId: string, data: FullSyncData, termO
     termOptions: options,
     issues: data.issues ?? {},
     attendanceSyncedAt: data.failed.includes('attendance') ? null : data.syncedAt,
+    program: program ?? null,
   };
 }
 
@@ -86,5 +88,15 @@ export function keepFailed(previous: ClientSnapshot | null, next: ClientSnapshot
     feeOrders: kept('fees') ? previous.feeOrders : next.feeOrders,
     classes: kept('registers') ? previous.classes : next.classes,
     termOptions: next.termOptions ?? previous.termOptions,
+    program: betterProgram(next.program, previous.program),
   };
+}
+
+/**
+ * The programme to keep for the same term: this sync's, unless it knows less (the batch's
+ * site couldn't be read this time) than the last one did for the same batch.
+ */
+export function betterProgram(next: ProgramInfo | null | undefined, previous: ProgramInfo | null | undefined): ProgramInfo | null {
+  if (next && !next.term && previous?.term && previous.batch === next.batch) return previous;
+  return next ?? null;
 }

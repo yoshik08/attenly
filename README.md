@@ -46,7 +46,9 @@ Every course shows its attendance, weighted the way the ERP does it (lecture 100
 
 - **Marks** and **CGPA**
 - **Timetable**: on a computer the whole week fits the window at full text size, also as a calendar feed you can subscribe to
-- **Forecast** to the last instruction day, and an attendance **calculator**
+- **Class timings** (Settings → Class timings): each period of your ERP timetable with its start and end. The Y25 B.Tech PBL (trimester) batch gets its bell schedule (P1 8:10 to P9 3:50) without asking; anyone else, until they add theirs, sees periods by number, and Up next moves on to the next class as each one's attendance is marked
+- **Trimester students** (PBL, course codes ending in "E") are recognised from KL's programme-structure sites ([y25btech.klef.in](https://y25btech.klef.in/), [y26btech.klef.in](https://y26btech.klef.in/)): the branch and trimester (Year 2 · Trimester 2, T05) show under Settings → Semester, and the app moves on to the next trimester's semester by itself
+- **Forecast** to the last instruction day, and an attendance **calculator**. For a trimester student it is estimated from the twelve teaching weeks a trimester has; everyone else is asked to add it
 - **Holidays**: days off you add, left out of the forecast, Up next, Plan the day, History and the calendar feed
 - **Room changes**: a class moved to another room for a few days, shown on the timetable and in Up next
 - **History** of your attendance day by day
@@ -78,6 +80,12 @@ A rejected password pauses that account instead of retrying. Link the account ag
 **What if the ERP is down?**
 A failing ERP page keeps your previous data, and the next sync tries again.
 
+**Why does Up next show "Period 3" instead of a time?**
+Attenly doesn't know your section's class times. Add them under Settings → Class timings (one row per period on your ERP timetable). Until then, Up next moves on to the next period as each class's attendance is marked on the ERP, and rolls over to the next day at 5 pm.
+
+**How does Attenly know my trimester and last instruction day?**
+If your course codes end in "E" (the PBL trimester mode), Attenly matches them against your batch's programme structure on KL's site, which lists the trimester (T01–T12) each course is taught in. The site has no dates, so the last instruction day is an estimate: a trimester teaches for twelve weeks (every course plan runs week 1 to 12), counted from the weeks your registers show classes in. Pick the real day on Forecast whenever you know it.
+
 ## Privacy and safety
 
 - Sign-in is Google (NextAuth v4). Your linked ERP accounts belong to your Google user.
@@ -94,6 +102,8 @@ A failing ERP page keeps your previous data, and the next sync tries again.
 - **Sign-in hops:** Google only returns to each project's `NEXTAUTH_URL`, so sign-in started on another host of that deployment (a preview URL, attenly-pi.vercel.app) hops there first.
 - **Storage:** ERP accounts live in MongoDB `skipwise.users`, as `erpUid` / `creds` for the primary account and `accounts[].creds` for each extra one. `creds` is the sealed password (`p1.` + base64url of IV, tag and ciphertext). A plaintext `erpPass` left by an older build is sealed on the next write to that user, and the background sync seals any it finds first. `/api/health` reports `passwords: "encrypted"` and a key fingerprint, so both deployments can be checked for the same `SESSION_SECRET`.
 - **Holidays and room changes** live on the same user document (`holidays`, `roomChanges`), saved through `PATCH /api/prefs`. Signed in without Google, they stay in the browser.
+- **Class timings** are per ERP account (`accounts[].timings`, 24-hour `HH:MM` per period), saved through `PATCH /api/erp/accounts`. A period's time is the saved one, else the one the ERP prints, else the programme's bell schedule (`lib/timings.ts`); with none, it has no time. Every screen and the calendar feed read the timetable with those applied.
+- **Programme structures:** `lib/klef.ts` reads `https://y<batch>btech.klef.in/` (public pages, nothing about a student is sent), keeps a cut-down copy (course code → trimester per branch, and the plans' teaching weeks) in MongoDB `skipwise.programs` for a day, and the snapshot of a trimester student carries the match (`program`). Term detection then prefers the term holding the latest trimester's courses over the ERP's even/odd order, and once a trimester's teaching weeks are all behind it every sync looks for the next one. `PROGRAM_SITE_URL` (with `{batch}`) points it elsewhere: the local stack serves a copy from the mock ERP.
 
 ## Run locally
 
@@ -104,7 +114,7 @@ Copy `.env.example` to `.env.local`. It documents each variable: Google OAuth, `
 | `npm run dev` | Next dev server (needs a real `.env.local`) |
 | `npm run stack` | Local stack with no real secrets: in-memory MongoDB, mock ERP (real captcha images), Next dev on :3100 |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
-| `npm test` | Parsers, records, captcha solver, GPA, maths, insights, sync integration, local mode and calendar tests |
+| `npm test` | Parsers, records, captcha solver, GPA, maths, insights, sync integration, local mode, calendar, programme-structure and class-timings tests |
 | `npm run test:e2e` | Browser tests of every screen (headless Chromium, its own stack; `E2E_PROD=1` after `next build`) |
 
 ## Legal

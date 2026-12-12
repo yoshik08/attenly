@@ -2,8 +2,9 @@
  * The timetable as an iCalendar file (RFC 5545), for Apple Calendar (iCloud) and
  * Google Calendar. Each class is one weekly series in Asia/Kolkata time: back-to-back
  * periods of the same class are one event, like the Timetable screen draws them.
- * Times come from the ERP when it prints them, else from KLH's bell schedule; a class
- * neither knows is left out (and counted, so the screen can say so).
+ * Times are the timetable's own: the ERP's printed ones, or the account's class timings
+ * (lib/timings.ts applyTimings, done by the caller); a class with neither is left out
+ * (and counted, so the screen can say so).
  *
  * Pure: the subscription feed (/api/calendar, Google sign-in) and the file download
  * (signed in without Google, posted to the same route) both build the file here.

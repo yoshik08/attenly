@@ -3,6 +3,7 @@ import type { FullSyncData, SyncTerm } from '../erp/full-sync';
 import type { SubjectAttendance } from '../math';
 import type { CgpaRow, ClassRecord, FeeOrder, InternalRow, ResultRow, TimetableDay } from '../erp/parsers';
 import { termFromIds, type TermOptions } from '../terms';
+import { cleanProgram, type ProgramInfo } from '../program';
 
 /**
  * One synced term for one ERP account. Older documents may still carry a
@@ -31,6 +32,8 @@ export interface SnapshotDoc {
   issues?: FullSyncData['issues'];
   /** When the attendance shown was last read from the ERP; null when it never was for this term. */
   attendanceSyncedAt?: Date | null;
+  /** The trimester programme the term's courses belong to (lib/program.ts); null for anyone else. */
+  program?: ProgramInfo | null;
   creds?: string;
 }
 
@@ -56,6 +59,8 @@ export interface ClientSnapshot {
   issues: FullSyncData['issues'];
   /** When the attendance shown was last read from the ERP (null: never, for this term). */
   attendanceSyncedAt: string | null;
+  /** The trimester programme of the term's courses, from KL's batch sites; null when the student isn't in one. */
+  program: ProgramInfo | null;
 }
 
 export function termKey(term: { academicyear?: string; semesterid?: string; semester?: string }): string {
@@ -99,6 +104,7 @@ export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapsho
       doc.attendanceSyncedAt !== undefined
         ? doc.attendanceSyncedAt && new Date(doc.attendanceSyncedAt).toISOString()
         : new Date(doc.syncedAt).toISOString(),
+    program: cleanProgram(doc.program),
   };
 }
 
@@ -121,6 +127,7 @@ export async function saveFullSnapshot(input: {
   data: FullSyncData;
   previous?: SnapshotDoc | null;
   termOptions?: SnapshotDoc['termOptions'];
+  program?: ProgramInfo | null;
 }): Promise<SnapshotDoc> {
   const { data, previous } = input;
   const sameTerm = !!previous && termKey(previous.term) === termKey(data.term);
@@ -157,6 +164,7 @@ export async function saveFullSnapshot(input: {
     ...(input.termOptions ? { termOptions: input.termOptions } : {}),
     issues: data.issues ?? {},
     attendanceSyncedAt,
+    program: input.program ?? null,
   };
   // Keyed by the Google user too: the same ERP account under two Google
   // accounts must never overwrite (or, on removal, delete) the other's data.

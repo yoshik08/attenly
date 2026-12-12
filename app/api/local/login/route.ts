@@ -1,4 +1,5 @@
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
+import { programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { CORE_DATASETS } from '@/lib/sync-codes';
@@ -57,7 +58,9 @@ export async function POST(req: Request) {
   try {
     // Re-entering a password keeps the semester this device picked.
     const chosen = termIdsOf(body.term);
-    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true });
+    // A first sync already takes a while: reading a trimester batch's site may add a few seconds.
+    const programWait = { waitMs: 10_000 };
+    const data = await pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, { registers: true, rank: programRanker(programWait) });
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }
@@ -66,7 +69,7 @@ export async function POST(req: Request) {
         ok: true,
         universityId,
         key: sealLogin(universityId, password),
-        snapshot: snapshotFromPull(universityId, data, session.termOptions),
+        snapshot: snapshotFromPull(universityId, data, session.termOptions, await programOf(data.attendance.map((c) => c.code), programWait)),
         failed: data.failed,
       },
       sealErp(universityId, session),

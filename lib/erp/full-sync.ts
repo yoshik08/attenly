@@ -135,6 +135,12 @@ function termListed(session: AuthedSession, term: SyncTerm): boolean {
 type Detected = { term: SyncTerm; attendance: SubjectAttendance[] | null; attendanceDown?: Error; html?: string };
 
 /**
+ * How far along a trimester (PBL) programme a term's course codes are (lib/program.ts
+ * programRank: T05 → 5), or null when the codes aren't a trimester student's.
+ */
+export type TermRanker = (codes: string[]) => Promise<number | null>;
+
+/**
  * The term to show when nobody picked one: the newest term (two most recent
  * academic years, even before odd) that has courses on the ERP. Its
  * attendance comes back too, so it isn't fetched twice. A term whose
@@ -146,16 +152,21 @@ type Detected = { term: SyncTerm; attendance: SubjectAttendance[] | null; attend
  * round trip each on every sync. `upTo` stops the list at a term known to have
  * courses (the one shown now), so only it and the terms newer than it are asked.
  *
+ * A trimester student (`rank` knows their courses) has three terms a year, and
+ * the ERP's semester order (even, odd, the rest) says nothing about which of
+ * them is newest. For them every semester of the shown term's year is asked as
+ * well, and the term holding the latest trimester's courses wins over that order.
+ *
  * Any other ERP error while probing never falls through to an emptier term:
  * when no candidate had courses and one of them failed, the error is thrown
  * so the last good data stays.
  */
-async function detectTerm(session: AuthedSession, upTo?: SyncTerm): Promise<Detected> {
+async function detectTerm(session: AuthedSession, upTo?: SyncTerm, rank?: TermRanker): Promise<Detected> {
   let candidates = session.termOptions ? termCandidates(session.termOptions) : [];
   if (candidates.length === 0) return { term: session.term ?? fallbackTerm(), attendance: null };
   if (upTo) {
     const at = candidates.findIndex((c) => termId(c) === termId(upTo));
-    if (at >= 0) candidates = candidates.slice(0, at + 1);
+    if (at >= 0) candidates = candidates.filter((c, i) => i <= at || (rank != null && c.academicyear === upTo.academicyear));
   }
   const answers = await Promise.allSettled(candidates.map((term) => fetchAttendanceHtml(session, term)));
   let probeError: unknown = null;
@@ -165,17 +176,23 @@ async function detectTerm(session: AuthedSession, upTo?: SyncTerm): Promise<Dete
     console.info(
       `[full-sync] term ${chosen}; tried ${tried.join(', ')}; options years=${session.termOptions?.years.map((y) => `${y.id}:${y.label}`).join('|')} sems=${session.termOptions?.semesters.map((s) => `${s.id}:${s.label}`).join('|')}`,
     );
+  const nameOf = (term: SyncTerm) => `${term.semester} ${term.yearLabel ?? term.academicyear} (${termId(term)})`;
+  /** Every candidate that answered with courses, in the ERP's order. */
+  const withCourses: Detected[] = [];
+  let chosen: Detected | null = null;
   for (let i = 0; i < candidates.length; i++) {
     const term = candidates[i];
     const answer = answers[i];
-    const name = `${term.semester} ${term.yearLabel ?? term.academicyear} (${termId(term)})`;
+    const name = nameOf(term);
     if (answer.status === 'fulfilled') {
       const rows = parseAttendance(answer.value.html);
       tried.push(`${name}=${rows.length} rows`);
       if (rows.length > 0) {
-        report(name);
         // The same page carries each course's register link, used for History.
-        return { term, attendance: rows, html: answer.value.html };
+        const d = { term, attendance: rows, html: answer.value.html };
+        withCourses.push(d);
+        chosen ??= d;
+        if (!rank) break;
       }
       continue;
     }
@@ -183,11 +200,33 @@ async function detectTerm(session: AuthedSession, upTo?: SyncTerm): Promise<Dete
     if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
     if (isAttendanceDown(e)) {
       tried.push(`${name}=courses, attendance register down`);
-      report(name);
-      return { term, attendance: null, attendanceDown: e as Error };
+      chosen ??= { term, attendance: null, attendanceDown: e as Error };
+      if (!rank) break;
+      continue;
     }
     tried.push(`${name}=${e instanceof Error ? e.message : 'error'}`);
-    probeError = e;
+    if (!chosen) probeError = e;
+  }
+  if (chosen && rank && withCourses.length > 1) {
+    // Trimester students: the term a later trimester's courses are in is the current one.
+    // It has to beat the ordered choice outright, so a term whose probe failed never loses
+    // its place to an older one that answered.
+    let best = chosen;
+    let bestRank = chosen.attendance ? await rank(chosen.attendance.map((r) => r.code)).catch(() => null) : null;
+    for (const d of withCourses) {
+      if (d === chosen) continue;
+      const r = await rank(d.attendance!.map((x) => x.code)).catch(() => null);
+      if (r != null && bestRank != null && r > bestRank) {
+        best = d;
+        bestRank = r;
+      }
+    }
+    if (best !== chosen) tried.push(`trimester order picked ${nameOf(best.term)}`);
+    chosen = best;
+  }
+  if (chosen) {
+    report(nameOf(chosen.term));
+    return chosen;
   }
   report('none with attendance');
   if (probeError) {
@@ -213,6 +252,8 @@ export interface PullOptions {
   hintRunning?: boolean;
   /** Registers still unanswered at this time (epoch ms) are left out and reported failed. */
   registersBy?: number;
+  /** For a trimester student: orders terms by trimester instead of the ERP's semester order (detectTerm). */
+  rank?: TermRanker;
 }
 
 /**
@@ -231,7 +272,7 @@ export async function pullAll(session: AuthedSession, termOverride?: SyncTerm, o
   if (opts.hint && !termListed(session, opts.hint)) opts = { ...opts, hint: undefined, hintRunning: false };
   if (opts.hint && opts.hintRunning) return pullTerm(session, opts.hint, null, opts);
   if (opts.hint) {
-    const probe = detectTerm(session, opts.hint);
+    const probe = detectTerm(session, opts.hint, opts.rank);
     // Awaited below; this only keeps an early throw elsewhere from leaving it unhandled.
     probe.catch(() => undefined);
     // Nothing on the hinted term's attendance until the probe answers: the probe reads it.
@@ -242,7 +283,7 @@ export async function pullAll(session: AuthedSession, termOverride?: SyncTerm, o
     // A newer term has courses now (a new semester began): pull that one instead.
     return pullTerm(session, d.term, Promise.resolve(d), opts);
   }
-  const d = await detectTerm(session);
+  const d = await detectTerm(session, undefined, opts.rank);
   return pullTerm(session, d.term, Promise.resolve(d), opts);
 }
 

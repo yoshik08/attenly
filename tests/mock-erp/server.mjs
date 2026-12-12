@@ -31,12 +31,15 @@ const knobs = {
   // Like the real ERP on 3 Nov 2026: the course list crashes in its database (a
   // missing view behind a per-course stored procedure) for any term with courses.
   attendanceDbDown: false,
+  // Student C's third trimester (T06) has started: Summer Sem 2026-2027 has courses.
+  thirdTrimester: false,
 };
 
 const students = new Map(
   Object.entries({
     '9900000001': { password: 'kl-test-pass', ...studentA() },
     '9900000002': { password: 'other-pass-2', ...studentB() },
+    '9900000003': studentC(),
   }),
 );
 
@@ -52,6 +55,30 @@ const SEMESTERS = [
   ['1', 'Odd Sem'],
   ['2', 'Even Sem'],
 ];
+
+// Student C: a Y25 B.Tech CSE trimester (PBL) student. The ERP lists a third semester;
+// trimester 4 (T04) was Odd Sem 2026-2027, T05 is Even Sem, and T06 (Summer Sem) once
+// knobs.thirdTrimester is on. Real Y25 course codes (tests/fixtures/program-y25.html).
+function studentC() {
+  const term = (courses) => ({
+    courses: courses.map(([code, title]) => ({ code, title, L: [20, 22], P: [9, 10] })),
+    timetable: {
+      Monday: courses.map(([code]) => `${code}-L`),
+      Wednesday: courses.map(([code]) => `${code}-P`),
+    },
+  });
+  const t04 = term([['25CS2103E', 'Data Structures And Algorithms - 3'], ['25EC2206E', 'Embedded System Design And Iot'], ['25SC2107E', 'Machine Learning']]);
+  const t05 = term([['25CS2205E', 'Advanced Object Oriented Programming'], ['25CS2206E', 'Cloud Infrastructure And Services'], ['25CS2208E', 'Computer Networks And Network Programming']]);
+  const t06 = term([['25CS2311E', 'System Design For Scalability And Reliability'], ['25CS2310E', 'Ci/Cd And Cloud Devops']]);
+  return {
+    password: 'trisem-pass-3',
+    semesters: [['1', 'Odd Sem'], ['2', 'Even Sem'], ['3', 'Summer Sem']],
+    get terms() {
+      return { '30:1': t04, '30:2': t05, ...(knobs.thirdTrimester ? { '30:3': t06 } : {}) };
+    },
+    grades: [],
+  };
+}
 
 // Student A: the current term is Even Sem 2026-2027 (30:2); an older Odd Sem 2025-2026 (29:1) too.
 function studentA() {
@@ -373,6 +400,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, knobs, counters }));
   }
+  // KL's programme-structure sites (lib/klef.ts, PROGRAM_SITE_URL): Y25's, cut down; no other batch has one.
+  const programPage = /^\/__program\/y(\d{2})btech\/?$/.exec(url.pathname);
+  if (programPage) {
+    counters.programPages = (counters.programPages ?? 0) + 1;
+    if (programPage[1] !== '25') return send(res, 404, 'Not Found');
+    return send(res, 200, readFileSync(fileURLToPath(new URL('../fixtures/program-y25.html', import.meta.url)), 'utf8'), { 'Content-Type': 'text/html' });
+  }
   if (url.pathname === '/__mock/state') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ knobs, counters }));
@@ -436,7 +470,7 @@ const server = http.createServer(async (req, res) => {
       200,
       page(`<form><input type="hidden" name="_csrf" value="${s.csrf}">
 <select name="DynamicModel[academicyear]" id="dynamicmodel-academicyear"><option value="">Select Academic Year</option>${YEARS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>
-<select name="DynamicModel[semesterid]" id="dynamicmodel-semesterid"><option value="">Select Semester</option>${SEMESTERS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></form>`),
+<select name="DynamicModel[semesterid]" id="dynamicmodel-semesterid"><option value="">Select Semester</option>${(st.semesters ?? SEMESTERS).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></form>`),
     );
   }
   if (r === 'studentattendance/studentdailyattendance/courselist') {
@@ -475,7 +509,7 @@ const server = http.createServer(async (req, res) => {
       send: (status, payload, headers) => send(res, status, payload, headers),
       failing,
       years: YEARS,
-      semesters: SEMESTERS,
+      semesters: st.semesters ?? SEMESTERS,
     })
   ) {
     return;

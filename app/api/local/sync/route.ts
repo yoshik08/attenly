@@ -3,6 +3,7 @@ import { localBody, localJson, openLogin, signedOut, withLocalErp } from '@/lib/
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, SYNC_STATUS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
+import { programOf, programRanker } from '@/lib/klef';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -20,8 +21,14 @@ export const maxDuration = 300;
  *   term   the year and semester picked in Settings (ERP ids), or absent for automatic
  *   reuse  the term the browser shows now, when it had attendance: pulled at once while
  *          only the terms newer than it are checked
- *   running  that term held a class in the last few days (termIsRunning), so the newer
- *          terms are not asked about at all
+ *   running  that term held a class in the last few days and, for a trimester student, still
+ *          has teaching weeks left (lib/program.ts hintIsRunning), so the newer terms are not
+ *          asked about at all
+ *   trimester  the browser's copy says this is a trimester (PBL) student: terms are ranked by
+ *          trimester, and the shown year's other semesters are asked about too
+ *
+ * The answer's snapshot carries the trimester programme of the term's courses
+ * (lib/klef.ts), read from the stored copy of the batch's site.
  */
 export async function POST(req: Request) {
   const body = await localBody(req);
@@ -37,11 +44,14 @@ export async function POST(req: Request) {
       const term = picked ? termFromIds(picked, s.termOptions) : undefined;
       // The term shown now is pulled at once; only the terms newer than it are checked alongside.
       const hint = !picked && reuse ? { ...termFromIds(reuse, s.termOptions), ...(seenLabel ? { yearLabel: seenLabel } : {}) } : undefined;
-      return { data: await pullAll(s, term, { registers: true, hint, hintRunning: body.running === true }), termOptions: s.termOptions };
+      // The browser's Sync button: the programme comes from the stored copy, never a wait on the site.
+      const rank = !hint || body.trimester === true ? programRanker({ waitMs: 0 }) : undefined;
+      return { data: await pullAll(s, term, { registers: true, hint, hintRunning: body.running === true, rank }), termOptions: s.termOptions };
     });
     const { data, termOptions } = value;
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(SYNC_MESSAGES.erp_unreachable, 'erp_unreachable');
-    return localJson({ ok: true, code: 'synced', snapshot: snapshotFromPull(universityId, data, termOptions), failed: data.failed }, erp);
+    const program = await programOf(data.attendance.map((c) => c.code), { waitMs: 1_500 });
+    return localJson({ ok: true, code: 'synced', snapshot: snapshotFromPull(universityId, data, termOptions, program), failed: data.failed }, erp);
   } catch (e) {
     const code = (e as { code?: string }).code === 'needs_password' ? 'needs_password' : classifySyncError(e);
     if (code === 'needs_password') return signedOut();

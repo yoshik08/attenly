@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@phosphor-icons/react';
 import { Sheet } from './overlay';
 import { useStore } from './store';
+import { instructionEnd, lastTeachingWeekday } from '@/lib/program';
 import { useFaculty } from './faculty';
 import { api, BASE_PATH } from '@/lib/api';
 import { calendarClasses, defaultUntil, isDay } from '@/lib/ics';
@@ -35,8 +37,7 @@ export function CalendarButton() {
 }
 
 function CalendarExport() {
-  const { snapshot, local } = useStore();
-  const timetable = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
+  const { local, timetable } = useStore();
   const { classes, untimed } = useMemo(() => calendarClasses(timetable), [timetable]);
 
   return (
@@ -48,13 +49,22 @@ function CalendarExport() {
         </span>
         {untimed > 0 && (
           <>
-            ; {untimed} {untimed === 1 ? 'has' : 'have'} no time on the ERP or the bell schedule and {untimed === 1 ? 'is' : 'are'} left out
+            ; {untimed} {untimed === 1 ? 'has' : 'have'} no known time and {untimed === 1 ? 'is' : 'are'} left out (
+            <Link href="/settings#timings" className="link">
+              add timings
+            </Link>
+            )
           </>
         )}
         .
       </p>
       {classes.length === 0 ? (
-        <p className="mt-5 text-[14px] text-fg-2">There’s nothing to add yet: no class on your timetable has a known time.</p>
+        <p className="mt-5 text-[14px] text-fg-2">
+          There’s nothing to add yet: no class on your timetable has a known time.{' '}
+          <Link href="/settings#timings" className="link font-semibold">
+            Add timings
+          </Link>
+        </p>
       ) : local ? (
         <FileExport />
       ) : (
@@ -175,10 +185,19 @@ function LiveExport() {
 /* ------------------------------------------------------------------ */
 
 function FileExport() {
-  const { snapshot, active, lastInstructionDay, holidays, roomChanges } = useStore();
+  const { snapshot, active, lastInstructionDay, holidays, roomChanges, timetable } = useStore();
   const faculty = useFaculty();
   const today = localDayKey(new Date());
-  const [until, setUntil] = useState(() => defaultUntil(today, lastInstructionDay));
+  // The picked last instruction day, else a trimester's estimate (lib/program.ts).
+  const end = instructionEnd({
+    saved: lastInstructionDay,
+    program: snapshot?.program,
+    classDates: snapshot?.classes?.map((c) => c.date),
+    today,
+    holidays,
+    lastWeekday: lastTeachingWeekday(timetable),
+  });
+  const [until, setUntil] = useState(() => defaultUntil(today, end.day));
   const valid = isDay(until) && until >= today;
 
   /** Posts the timetable to /api/calendar, which hands back the .ics (see the route for why a form). */
@@ -186,7 +205,7 @@ function FileExport() {
     if (!valid || !snapshot) return;
     const titles: Record<string, string> = {};
     for (const s of snapshot.attendance) titles[s.code] = courseTitle(s.title, s.code);
-    const data = JSON.stringify({ timetable: snapshot.timetable, titles, faculty, from: today, until, seed: active ?? 'local', holidays, roomChanges });
+    const data = JSON.stringify({ timetable, titles, faculty, from: today, until, seed: active ?? 'local', holidays, roomChanges });
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = api('/api/calendar');
@@ -220,7 +239,13 @@ function FileExport() {
           aria-invalid={valid ? undefined : true}
           onChange={(e) => setUntil(e.target.value)}
         />
-        <p className="mt-1.5 text-[12px] text-fg-3">{lastInstructionDay && lastInstructionDay >= today ? 'Your last instruction day, from Forecast.' : 'Set it to your last instruction day.'}</p>
+        <p className="mt-1.5 text-[12px] text-fg-3">
+          {end.source === 'saved'
+            ? 'Your last instruction day, from Forecast.'
+            : end.source === 'estimate' && end.day && end.day >= today
+              ? 'This trimester’s estimated last instruction day.'
+              : 'Set it to your last instruction day.'}
+        </p>
       </div>
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
         <button type="button" className="btn btn-primary press" disabled={!valid} onClick={() => post(false)}>

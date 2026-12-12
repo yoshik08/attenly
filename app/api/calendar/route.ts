@@ -1,5 +1,7 @@
 import { getLatestSnapshot } from '@/lib/db/snapshots';
-import { getUser, prefsOf } from '@/lib/db/users';
+import { findAccount, getUser, prefsOf } from '@/lib/db/users';
+import { applyTimings, timingsFor } from '@/lib/timings';
+import { cleanProgram, instructionEnd, lastTeachingWeekday } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges } from '@/lib/prefs';
 import { getRecord } from '@/lib/db/records';
 import { verifyCalendar } from '@/lib/calendar-token';
@@ -52,12 +54,18 @@ export async function GET(req: Request) {
     const yearLabel = term.yearLabel || snap.termOptions?.years.find((y) => y.id === term.academicyear)?.label || '';
     const faculty = facultyOf((courses?.data as CoursesData | undefined)?.classes, { yearLabel, semester: term.semester }, snap.timetable);
     const today = istToday();
-    const span = feedSpan({ today, classDates: (snap.classes ?? []).map((c) => c.date), lastInstructionDay: user.lastInstructionDay });
     const { holidays, roomChanges } = prefsOf(user);
+    const program = cleanProgram(snap.program);
+    // The account's class timings (or its programme's): a class no one gave a time is left out.
+    const timetable = applyTimings(snap.timetable ?? [], timingsFor(findAccount(user, claims.u)?.timings, program));
+    const classDates = (snap.classes ?? []).map((c) => c.date);
+    // The picked last instruction day, else a trimester's estimate.
+    const end = instructionEnd({ saved: user.lastInstructionDay, program, classDates, today, holidays, lastWeekday: lastTeachingWeekday(timetable) });
+    const span = feedSpan({ today, classDates, lastInstructionDay: end.day });
     const { ics } = timetableIcs({
       holidays,
       roomChanges,
-      timetable: snap.timetable ?? [],
+      timetable,
       titles,
       faculty,
       ...span,

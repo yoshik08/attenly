@@ -15,6 +15,7 @@ import type { ClientSnapshot } from '@/lib/db/snapshots';
 import type { AccountView } from '@/lib/db/users';
 import { LOCAL_ERP_HEADER, type TermIds } from '@/lib/local-snapshot';
 import { cleanHolidays, cleanRoomChanges, isDay, type Holiday, type RoomChange } from '@/lib/prefs';
+import { cleanTimings, type PeriodTime } from '@/lib/timings';
 
 export const LOCAL_KEY = 'attenly:local:v1';
 
@@ -35,6 +36,8 @@ export interface LocalAccount {
   lastError: { code: string; message: string; at: string } | null;
   /** A nickname for the account (Settings), or null. */
   label?: string | null;
+  /** Settings → Class timings, kept in this browser only; empty for the ERP's or the programme's. */
+  timings?: PeriodTime[];
 }
 
 export function readLocalAccount(): LocalAccount | null {
@@ -55,6 +58,7 @@ export function readLocalAccount(): LocalAccount | null {
       needsPassword: Boolean(a.needsPassword),
       lastError: a.lastError ?? null,
       label: typeof a.label === 'string' && a.label ? a.label.slice(0, 40) : null,
+      timings: cleanTimings(a.timings),
     };
   } catch {
     return null;
@@ -91,6 +95,7 @@ export function localAccountView(a: LocalAccount): AccountView {
     lastError: a.lastError,
     lastSyncAt: a.snapshot?.syncedAt ?? null,
     term: a.term,
+    timings: a.timings?.length ? a.timings : null,
   };
 }
 

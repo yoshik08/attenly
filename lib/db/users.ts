@@ -3,6 +3,7 @@ import { getDb } from './mongo';
 import { canSealPasswords, isCurrentSeal, openPassword, sealPassword } from './password-seal';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '../prefs';
 import { cleanLabel } from '../label';
+import { cleanTimings, type PeriodTime } from '../timings';
 
 /**
  * Attenly user, keyed by Google account id.
@@ -33,6 +34,8 @@ export interface ErpAccount {
   lastSyncAt?: Date | null;
   /** Year and semester (ERP ids) to sync; unset means the newest term with attendance. */
   term?: { academicyear: string; semesterid: string } | null;
+  /** When each period starts and ends (Settings → Class timings); unset means the ERP's or the programme's. */
+  timings?: PeriodTime[];
 }
 
 export interface UserDoc {
@@ -110,6 +113,8 @@ export interface AccountView {
   lastError: { code: string; message: string; at: string } | null;
   lastSyncAt: string | null;
   term: { academicyear: string; semesterid: string } | null;
+  /** The class timings saved for this account, or null when none are. */
+  timings: PeriodTime[] | null;
 }
 
 export function viewAccounts(user: UserDoc): AccountView[] {
@@ -121,6 +126,7 @@ export function viewAccounts(user: UserDoc): AccountView[] {
     lastError: a.lastError ? { code: a.lastError.code, message: a.lastError.message, at: new Date(a.lastError.at).toISOString() } : null,
     lastSyncAt: a.lastSyncAt ? new Date(a.lastSyncAt).toISOString() : null,
     term: a.term ? { academicyear: a.term.academicyear, semesterid: a.term.semesterid } : null,
+    timings: a.timings?.length ? cleanTimings(a.timings) : null,
   }));
 }
 
@@ -230,6 +236,7 @@ export async function linkAccount(input: {
         lastError: null,
         lastSyncAt: now,
         ...(prev?.term ? { term: prev.term } : {}),
+        ...(prev?.timings?.length ? { timings: prev.timings } : {}),
       };
       if (i >= 0) accounts[i] = account;
       else accounts.push(account);
@@ -293,6 +300,23 @@ export async function setAccountTerm(
     const a = { ...accounts[i] };
     if (term) a.term = { academicyear: term.academicyear, semesterid: term.semesterid };
     else delete a.term;
+    accounts[i] = a;
+    return accounts;
+  });
+  return found;
+}
+
+/** Save when each period starts and ends for an account, or forget them with null (or an empty list). */
+export async function setAccountTimings(googleId: string, universityId: string, timings: PeriodTime[] | null): Promise<boolean> {
+  let found = false;
+  const clean = cleanTimings(timings ?? []);
+  await mutateAccounts(googleId, (accounts) => {
+    const i = accounts.findIndex((a) => a.universityId === universityId);
+    found = i >= 0;
+    if (i < 0) return null;
+    const a = { ...accounts[i] };
+    if (clean.length > 0) a.timings = clean;
+    else delete a.timings;
     accounts[i] = a;
     return accounts;
   });

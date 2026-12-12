@@ -1,7 +1,9 @@
 /** Per-course summaries, the plate, next class, and change badges. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaOf, clockOf, countsOf, courseTitle, deltaOf, endOf, localDayKey, minutesOf, nextClassOf, PERIOD_TIMES, recordedOn, skipCall, slotKeyOf, startOf, summarize, whenLabel } from '../lib/insights';
+import { agendaOf, aheadToday, clockOf, countsOf, courseTitle, deltaOf, endOf, localDayKey, markedOn, minutesOf, nextClassOf, recordedOn, skipCall, slotKeyOf, startOf, summarize, UNTIMED_DAY_ENDS, whenLabel } from '../lib/insights';
+import { applyTimings, KNOWN_TIMINGS, timingsFor } from '../lib/timings';
+import type { ProgramInfo } from '../lib/program';
 import { cleanTarget, DEFAULT_TARGET, DEFAULT_TCBR, DEFAULT_WEIGHTS, emptyPlan, sandboxPct, targetOf, type ComponentKey, type SubjectAttendance } from '../lib/math';
 import type { TimetableDay } from '../lib/erp/parsers';
 import { compareTerms, termCandidates, termFromIds, termText, yearStart, yearsNewestFirst } from '../lib/terms';
@@ -263,18 +265,23 @@ test('up next without clock times: today counts until late afternoon', () => {
   assert.equal(agendaOf(tt, new Date(2026, 10, 12, 18, 0))!.day, 'Fri');
 });
 
-/* Untimed ERP periods fall back to KLH's bell schedule. */
+/* The Y25 B.Tech PBL batch's bell schedule fills in periods the ERP prints without a time. */
 const untimed = (n: number, code: string): TimetableDay['periods'][number] => ({
   period: `P${n}`, start: '', end: '', subjectCode: code, subjectTitle: '', room: '', faculty: '', type: 'L',
 });
+const y25pbl: ProgramInfo = { batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: 'https://y25btech.klef.in/' };
+/** The timetable as a Y25 PBL student sees it: their batch's bell schedule applied. */
+const belled = (tt: TimetableDay[]) => applyTimings(tt, timingsFor(null, y25pbl));
+const PERIOD_TIMES = Object.fromEntries(KNOWN_TIMINGS[0].timings.map((t) => [t.period, t]));
 // P6 has no class on either day: that is this section's lunch, found from the timetable, never assumed.
-const bellWeek: TimetableDay[] = [
+const rawWeek: TimetableDay[] = [
   { day: 'Thu', periods: [1, 2, 3, 4, 5, 7, 8, 9].map((n) => untimed(n, `T${n}`)) },
   { day: 'Fri', periods: [1, 2, 3, 4, 5, 7, 8, 9].map((n) => untimed(n, `F${n}`)) },
 ];
+const bellWeek = belled(rawWeek);
 const thu = (h: number, m: number) => new Date(2026, 10, 12, h, m); // Thu 12 Nov 2026
 
-test('bell schedule: stored like the ERP prints it, read back on the right clock', () => {
+test('bell schedule: read back on the right clock, and only for the programme that follows it', () => {
   assert.equal(minutesOf(PERIOD_TIMES[1].start), 8 * 60 + 10);
   assert.equal(minutesOf(PERIOD_TIMES[5].end), 12 * 60 + 40);
   assert.equal(minutesOf(PERIOD_TIMES[6].start), 12 * 60 + 40);
@@ -284,9 +291,16 @@ test('bell schedule: stored like the ERP prints it, read back on the right clock
     assert.ok(minutesOf(PERIOD_TIMES[n].start)! < minutesOf(PERIOD_TIMES[n].end)!, `P${n} ends after it starts`);
     assert.ok(minutesOf(PERIOD_TIMES[n].end)! <= minutesOf(PERIOD_TIMES[n + 1].start)!, `P${n + 1} starts after P${n} ends`);
   }
-  assert.equal(startOf(untimed(7, 'A')), '1:20');
-  assert.equal(endOf(untimed(7, 'A')), '2:10');
-  assert.equal(startOf({ ...untimed(7, 'A'), period: 'Lab' }), '', 'no number, no bell time');
+  const [y25] = belled([{ day: 'Thu', periods: [untimed(7, 'A'), { ...untimed(7, 'A'), period: 'Lab' }] }]);
+  assert.equal(clockOf(startOf(y25.periods[0])), '1:20 pm');
+  assert.equal(clockOf(endOf(y25.periods[0])), '2:10 pm');
+  assert.equal(startOf(y25.periods[1]), '', 'no number, no bell time');
+  // Anyone else gets no time Attenly would have to guess.
+  for (const other of [null, { ...y25pbl, batch: '26' }]) {
+    const [d] = applyTimings([{ day: 'Thu', periods: [untimed(7, 'A')] }], timingsFor(null, other));
+    assert.equal(startOf(d.periods[0]), '');
+    assert.equal(endOf(d.periods[0]), '');
+  }
 });
 
 test('up next, untimed: at 12:20 the 1:20 class leads (P5 started, P6 is lunch)', () => {
@@ -307,7 +321,7 @@ test('up next, untimed: before the bell the day starts at P1; after the last one
 });
 
 test('up next: times the ERP prints win over the bell schedule', () => {
-  const tt: TimetableDay[] = [{ day: 'Thu', periods: [{ ...untimed(1, 'A'), start: '9:30', end: '10:20' }, untimed(2, 'B')] }];
+  const tt: TimetableDay[] = belled([{ day: 'Thu', periods: [{ ...untimed(1, 'A'), start: '9:30', end: '10:20' }, untimed(2, 'B')] }]);
   const p1 = tt[0].periods[0];
   assert.equal(startOf(p1), '9:30');
   assert.equal(endOf(p1), '10:20');
@@ -321,10 +335,10 @@ test('next class: an untimed class later today is found', () => {
   assert.equal(n.period.period, 'P8');
   assert.equal(whenLabel(n), 'today at 2:10 pm');
   // Once it has started, the next one is Friday's.
-  const twice: TimetableDay[] = [
+  const twice: TimetableDay[] = belled([
     { day: 'Thu', periods: [untimed(8, 'A')] },
     { day: 'Fri', periods: [untimed(2, 'A')] },
-  ];
+  ]);
   const fri = nextClassOf('A', twice, thu(14, 30))!;
   assert.equal(fri.day, 'Fri');
   assert.equal(whenLabel(fri), 'tomorrow at 9:00 am');
@@ -332,10 +346,10 @@ test('next class: an untimed class later today is found', () => {
 
 test('a course that meets once a week, today, is next seen the same day next week', () => {
   // The real 25UC0032E: only Saturday P5 and P7.
-  const sat: TimetableDay[] = [
+  const sat: TimetableDay[] = belled([
     { day: 'Sat', periods: [untimed(5, 'SDG'), untimed(7, 'SDG')] },
     { day: 'Mon', periods: [untimed(1, 'OTHER')] },
-  ];
+  ]);
   const satEvening = new Date(2026, 10, 14, 18, 0); // Sat 14 Nov 2026
   const n = nextClassOf('SDG', sat, satEvening)!;
   assert.equal(n.inDays, 7);
@@ -345,10 +359,54 @@ test('a course that meets once a week, today, is next seen the same day next wee
   assert.equal(nextClassOf('SDG', sat, new Date(2026, 10, 14, 13, 30))!.inDays, 7);
   assert.equal(nextClassOf('SDG', sat, new Date(2026, 10, 14, 12, 0))!.period.period, 'P7');
   // A timetable with a single day of classes: Up next is that day next week.
-  const only: TimetableDay[] = [{ day: 'Sat', periods: [untimed(5, 'SDG')] }];
+  const only: TimetableDay[] = belled([{ day: 'Sat', periods: [untimed(5, 'SDG')] }]);
   const a = agendaOf(only, satEvening)!;
   assert.equal(a.inDays, 7);
   assert.equal(a.date.getDate(), 21);
+});
+
+test('no class times known: today moves on as attendance is marked, never by a guessed clock', () => {
+  // A section nobody has given times: the raw ERP week, no bell schedule.
+  const at = thu(11, 0);
+  const none = markedOn([], at);
+  assert.equal(none.latest, 0);
+  assert.deepEqual(agendaOf(rawWeek, at, undefined, none)!.periods.map((p) => p.period), ['P1', 'P2', 'P3', 'P4', 'P5', 'P7', 'P8', 'P9']);
+  // P1 and P3 are marked (P2's attendance never came): everything up to P3 is behind.
+  const day = localDayKey(at);
+  const marked = markedOn(
+    [
+      { date: day, code: 'T1', period: '1' },
+      { date: day, code: 'T3', period: 'P3' },
+      { date: '2026-11-11', code: 'T8', period: '8' },
+    ],
+    at,
+  );
+  assert.equal(marked.latest, 3, 'only today’s records count');
+  const a = agendaOf(rawWeek, at, undefined, marked)!;
+  assert.equal(a.inDays, 0);
+  assert.deepEqual(a.periods.map((p) => p.period), ['P4', 'P5', 'P7', 'P8', 'P9']);
+  assert.equal(startOf(a.periods[0]), '', 'no time is shown');
+  // The next class of a course follows the same marks.
+  assert.equal(nextClassOf('T3', rawWeek, at, undefined, marked)!.inDays, 7, 'T3 meets only on Thursday, and today’s is done');
+  const t4 = nextClassOf('T4', rawWeek, at, undefined, marked)!;
+  assert.equal(t4.inDays, 0);
+  assert.equal(whenLabel(t4), 'today, period 4');
+  // The last period marked: the day is done, Friday is next.
+  const allDone = markedOn([{ date: day, code: 'T9', period: '9' }], at);
+  const fri = agendaOf(rawWeek, at, undefined, allDone)!;
+  assert.equal(fri.day, 'Fri');
+  assert.equal(fri.periods[0].period, 'P1');
+});
+
+test('no class times known: the day still ends in the late afternoon if attendance never comes', () => {
+  const p = untimed(4, 'A');
+  assert.equal(aheadToday(p, UNTIMED_DAY_ENDS - 1, { latest: 0 }), true);
+  assert.equal(aheadToday(p, UNTIMED_DAY_ENDS, { latest: 0 }), false);
+  assert.equal(aheadToday(p, 9 * 60, { latest: 4 }), false, 'its own attendance is in');
+  // A timed period goes by the clock alone.
+  const timed = { ...p, start: '11:50', end: '12:40' };
+  assert.equal(aheadToday(timed, 11 * 60, { latest: 9 }), true);
+  assert.equal(aheadToday(timed, 12 * 60, { latest: 0 }), false);
 });
 
 test('today’s periods the registers already recorded', () => {

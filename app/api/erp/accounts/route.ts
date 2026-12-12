@@ -1,5 +1,6 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
-import { getUser, makePrimary, removeAccount, setAccountLabel, setAccountTerm, viewAccounts } from '@/lib/db/users';
+import { getUser, makePrimary, removeAccount, setAccountLabel, setAccountTerm, setAccountTimings, viewAccounts } from '@/lib/db/users';
+import { cleanTimings, MAX_PERIODS } from '@/lib/timings';
 import { LABEL_MAX } from '@/lib/label';
 import { deleteSnapshots } from '@/lib/db/snapshots';
 import { clearErpSessions } from '@/lib/db/erp-session';
@@ -28,11 +29,13 @@ const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
  *   { universityId, term: null }                          back to the newest term with attendance
  *   { universityId, label: 'Sister' }                     give the account a nickname
  *   { universityId, label: null }                         clear it (so does an empty string)
+ *   { universityId, timings: [{ period, start, end }] }   when each period starts and ends (24-hour HH:MM)
+ *   { universityId, timings: null }                       back to the ERP's or the programme's times
  */
 export async function PATCH(req: Request) {
   const me = await getGoogleUser();
   if (!me) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { universityId?: unknown; primary?: unknown; term?: unknown; label?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { universityId?: unknown; primary?: unknown; term?: unknown; label?: unknown; timings?: unknown };
   if (typeof body.universityId !== 'string') {
     return Response.json({ ok: false, error: 'Say which account to change.' }, { status: 400 });
   }
@@ -45,6 +48,16 @@ export async function PATCH(req: Request) {
       return Response.json({ ok: false, error: `Keep the nickname to ${LABEL_MAX} characters.` }, { status: 400 });
     }
     found = await setAccountLabel(me.googleId, body.universityId, label);
+  } else if ('timings' in body) {
+    const t = body.timings;
+    if (t !== null && (!Array.isArray(t) || t.length > MAX_PERIODS * 2)) {
+      return Response.json({ ok: false, error: `Keep it to ${MAX_PERIODS} periods.` }, { status: 400 });
+    }
+    const clean = t === null ? [] : cleanTimings(t);
+    if (t !== null && t.length > 0 && clean.length === 0) {
+      return Response.json({ ok: false, error: 'Give each period a start before its end.' }, { status: 400 });
+    }
+    found = await setAccountTimings(me.googleId, body.universityId, clean.length > 0 ? clean : null);
   } else if ('term' in body) {
     const t = body.term as { academicyear?: unknown; semesterid?: unknown } | null;
     if (t !== null && !(typeof t?.academicyear === 'string' && TERM_ID.test(t.academicyear) && typeof t?.semesterid === 'string' && TERM_ID.test(t.semesterid))) {

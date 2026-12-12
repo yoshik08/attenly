@@ -4,7 +4,10 @@ import { withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
-import { termFromIds, termIsRunning, type Term } from './terms';
+import { termFromIds, type Term } from './terms';
+import { programOf, programRanker } from './klef';
+import { hintIsRunning } from './program';
+import { betterProgram } from './local-snapshot';
 
 /** Cloud data younger than this is served as-is; older data triggers a sync (3 min). */
 export const FRESH_MS = 180_000;
@@ -23,6 +26,13 @@ export const MANUAL_BUDGET_MS = 4_500;
 export const PERSIST_BUDGET_MS = 25_000;
 /** The app's background refresh logs in again once the saved session's login is this old. */
 const REFRESH_LOGIN_MS = 30 * 60_000;
+/**
+ * How long a sync without a budget (the backend job, the app's own refresh) may wait to read
+ * a batch's programme-structure site (lib/klef.ts) when its daily copy is missing or old.
+ * A sync with a budget (the button, Force sync) never waits: it uses the stored copy.
+ */
+const PROGRAM_WAIT_MS = 20_000;
+
 
 export type { SyncCode } from './sync-codes';
 
@@ -127,16 +137,23 @@ export async function syncAccount(opts: {
       const kept = reuse ? await loadErpSession(universityId, opts.manual ? undefined : REFRESH_LOGIN_MS) : null;
       let session: AuthedSession = kept ?? (await withDeadline(login(), deadline));
 
+      // The button can't wait on a batch's 10 MB programme page; it uses the stored copy.
+      const programWait = { waitMs: budget != null ? 0 : PROGRAM_WAIT_MS };
       // A term picked in Settings wins; otherwise the term shown now is pulled at once
       // while only the newer terms are checked alongside.
       const pulled = (s: AuthedSession) => {
         const picked = account.term ? termFromIds(account.term, s.termOptions) : undefined;
         // Course registers (History) start as soon as the attendance page is in; on the
         // button, any still out shortly before its deadline keep their previous copy.
+        const hint = termHint(previous);
         return pullAll(s, picked, {
           registers: true,
-          hint: termHint(previous),
-          hintRunning: termIsRunning(previous?.classes),
+          hint,
+          hintRunning: hintIsRunning(previous),
+          // Trimester students: the term with the latest trimester's courses is the current one.
+          // Ranking also asks about the shown year's other semesters, so a semester student's
+          // syncs never pay for it; a first sync asks about every term anyway.
+          rank: !hint || previous?.program ? programRanker(programWait) : undefined,
           ...(budget != null ? { registersBy: deadline - 500 } : {}),
         });
       };
@@ -153,12 +170,21 @@ export async function syncAccount(opts: {
       }
 
       if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
+      // Which trimester programme the term's courses are in (null: not a trimester student).
+      const sameTerm = Boolean(previous?.term && previous.term.academicyear === data.term.academicyear && previous.term.semesterid === data.term.semesterid);
+      const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
+      const found = await programOf(
+        courses.map((c) => c.code),
+        { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
+      );
+      const program = sameTerm ? betterProgram(found, previous?.program) : found;
       const saved = await saveFullSnapshot({
         universityId,
         googleId: user.googleId,
         data,
         previous,
         termOptions: session.termOptions,
+        program,
       });
       await saveErpSession(universityId, session).catch(() => undefined);
       // Writing the outcome also seals a password an earlier build left in plain text.
