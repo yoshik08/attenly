@@ -1,5 +1,5 @@
 /**
- * The app's look, per device: dark (the default), light (dark inverted) or OLED (true
+ * The app's look, per device: dark (the default), light (warm cream) or OLED (true
  * black everywhere with white text). It sets data-theme on <html>; app/globals.css holds
  * the palettes. THEME_SCRIPT applies the saved choice before the first paint, so a light
  * page never flashes black on load. No React here: the root layout (a server component)
@@ -11,7 +11,7 @@ export const THEMES: Theme[] = ['dark', 'light', 'oled'];
 export const THEME_KEY = 'attenly:theme';
 
 /** The browser chrome's colour (status bar, Android task switcher) for each theme. */
-export const THEME_COLOR: Record<Theme, string> = { dark: '#000000', light: '#ffffff', oled: '#000000' };
+export const THEME_COLOR: Record<Theme, string> = { dark: '#000000', light: '#f8f3ea', oled: '#000000' };
 
 export function isTheme(v: unknown): v is Theme {
   return v === 'dark' || v === 'light' || v === 'oled';

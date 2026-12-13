@@ -455,7 +455,7 @@ function TimingsSection() {
 
 const THEME_NOTES: Record<Theme, string> = {
   dark: 'Default.',
-  light: 'Easier to read in daylight.',
+  light: 'Warm cream. Easier on the eyes in daylight.',
   oled: 'Pure black. Saves battery on OLED screens.',
 };
 
