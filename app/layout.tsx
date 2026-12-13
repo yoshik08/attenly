@@ -7,6 +7,7 @@ import { AppShell } from '@/components/shell';
 import { BASE_PATH } from '@/lib/api';
 import { LOCAL_KEY } from '@/components/local';
 import { THEME_SCRIPT } from '@/lib/theme';
+import { Analytics } from '@vercel/analytics/next';
 
 /**
  * Starts the app's data request while the HTML is still parsing, so it runs alongside the
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppShell>{children}</AppShell>
           </StoreProvider>
         </AuthProvider>
+        <Analytics />
       </body>
     </html>
   );
