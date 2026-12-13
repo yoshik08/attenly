@@ -763,6 +763,9 @@ export async function erpStream(session: AuthedSession, href: string): Promise<{
   if (res.status === 429) throw new ErpRateLimited();
   if (res.status >= 300 && res.status < 400) throw expired(); // the ERP sends a lapsed session to its login page
   if (!res.ok || !res.body) throw new Error(`ERP answered HTTP ${res.status}`);
-  const length = Number(res.headers.get('content-length'));
+  // fetch decompresses a gzipped answer (the ERP labels these files text/html, which servers
+  // compress), so its Content-Length then counts the compressed bytes, not the ones streamed on.
+  const encoded = (res.headers.get('content-encoding') ?? 'identity').trim().toLowerCase() !== 'identity';
+  const length = encoded ? NaN : Number(res.headers.get('content-length'));
   return { body: res.body, contentType: res.headers.get('content-type') ?? '', length: Number.isFinite(length) && length > 0 ? length : null };
 }

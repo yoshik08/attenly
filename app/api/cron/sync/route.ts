@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { accountsOf, sealPlaintextPasswords, usersWithAccounts } from '@/lib/db/users';
 import { syncAccount, type SyncCode } from '@/lib/sync';
@@ -36,7 +37,9 @@ async function authorized(req: Request): Promise<boolean> {
   const token = auth.slice(7).trim();
   if (!token) return false;
   const secret = process.env.CRON_SECRET;
-  if (secret && token === secret) return true;
+  // Compared by digest in constant time, so the answer's timing says nothing about the secret.
+  const digest = (v: string) => createHash('sha256').update(v).digest();
+  if (secret && timingSafeEqual(digest(token), digest(secret))) return true;
   try {
     const { payload } = await jwtVerify(token, JWKS, { issuer: OIDC_ISSUER, audience: OIDC_AUDIENCE });
     return payload.repository === OIDC_REPO;
