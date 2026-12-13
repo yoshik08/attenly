@@ -1,7 +1,9 @@
 /**
  * Signing in without Google: the /api/local routes against the mock ERP (real captchas,
- * read by the built-in reader). No MongoDB here at all: MONGODB_URI is unset, so any
- * route that touched the database would fail these tests.
+ * read by the built-in reader). MongoDB (in-memory) backs exactly one thing here: the
+ * disclosed `localLogins` log (lib/db/local-logins.ts) — University ID on every sign-in,
+ * name once Profile is opened, never a password. Every other route still stores nothing:
+ * no account, no snapshot, no ERP session in `users` / `snapshots` / `erpSessions`.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +11,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoClient, type Db } from 'mongodb';
 import type { ClientSnapshot } from '../lib/db/snapshots';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +22,9 @@ const A = '9900000001';
 const PASS = 'kl-test-pass';
 const HEADER = 'X-Attenly-Erp';
 
+let mongo: MongoMemoryServer;
+let mongoClient: MongoClient;
+let db: Db;
 let mock: ChildProcess;
 let local: typeof import('../lib/local');
 let snap: typeof import('../lib/local-snapshot');
@@ -58,7 +65,12 @@ let erpToken = '';
 let first: ClientSnapshot;
 
 before(async () => {
-  delete process.env.MONGODB_URI;
+  process.env.MONGOMS_VERSION ??= '7.0.24';
+  mongo = await MongoMemoryServer.create();
+  process.env.MONGODB_URI = mongo.getUri();
+  mongoClient = new MongoClient(process.env.MONGODB_URI);
+  await mongoClient.connect();
+  db = mongoClient.db('skipwise');
   process.env.ERP_BASE = MOCK;
   process.env.SESSION_SECRET = 'c'.repeat(64);
   mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -76,9 +88,15 @@ before(async () => {
   feedback = await import('../app/api/local/feedback/route');
 });
 
-after(() => {
+after(async () => {
   mock?.kill();
+  await mongoClient?.close();
+  const g = globalThis as { __attenlyMongo?: Promise<MongoClient> };
+  await (await g.__attenlyMongo)?.close();
+  await mongo?.stop();
 });
+
+const localLogin = (universityId: string) => db.collection('localLogins').findOne({ universityId });
 
 test('a sealed login opens only as a login: not a captcha token, not an ERP session, not tampered', () => {
   const sealed = local.sealLogin(A, PASS);
@@ -110,7 +128,7 @@ test('the request body reads as JSON or as a form, and anything else as empty', 
   assert.deepEqual(await local.localBody(new Request('http://localhost/', { method: 'POST', body: 'x' })), {});
 });
 
-test('signing in returns the snapshot, the sealed login and the sealed ERP session, and stores nothing', async () => {
+test('signing in returns the snapshot, the sealed login and the sealed ERP session, and stores nothing but the disclosed log', async () => {
   const { res, d } = await signIn();
   assert.equal(res.status, 200);
   assert.equal(d.ok, true);
@@ -125,6 +143,17 @@ test('signing in returns the snapshot, the sealed login and the sealed ERP sessi
   key = d.key!;
   erpToken = header!;
   first = d.snapshot!;
+
+  // The one thing this sign-in writes to MongoDB: the privacy page's disclosed log,
+  // University ID only so far (Profile hasn't been opened yet), never the password.
+  assert.equal(await db.collection('users').countDocuments({}), 0, 'no account created');
+  assert.equal(await db.collection('snapshots').countDocuments({}), 0, 'no snapshot stored');
+  const logged = await localLogin(A);
+  assert.ok(logged, 'the sign-in was logged');
+  assert.equal(logged!.name, undefined, 'no name yet: Profile hasn’t been opened');
+  assert.ok(logged!.firstSeen instanceof Date);
+  assert.ok(logged!.lastSeen instanceof Date);
+  assert.ok(!('password' in logged!), 'never the password');
 });
 
 test('a wrong password is the ERP’s verdict; a misread captcha says so', async () => {
@@ -188,6 +217,13 @@ test('records, a fee receipt, a booklet scan and a circular are read for a seale
   const m = (await marks.json()) as { ok: boolean; data: { courses: unknown[] } };
   assert.ok(m.ok && m.data.courses.length > 0);
   assert.equal((await records.POST(json({ key, erp: erpToken, set: 'everything' }))).status, 400);
+
+  // Opening Profile is the one moment the disclosed log learns a name.
+  const profile = (await (await records.POST(json({ key, erp: erpToken, set: 'profile' }))).json()) as { ok: boolean; data: { profile: { name: string } } };
+  assert.ok(profile.ok && profile.data.profile.name);
+  const loggedAfterProfile = await localLogin(A);
+  assert.equal(loggedAfterProfile!.name, profile.data.profile.name);
+  assert.ok(!('password' in loggedAfterProfile!), 'never the password');
 
   const order = first.feeOrders.find((o) => o.receiptHref)!;
   const r = await receipt.POST(json({ key, erp: erpToken, href: order.receiptHref }));

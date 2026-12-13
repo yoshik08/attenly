@@ -64,3 +64,7 @@ npm run test:e2e
 - **Sync code.** `lib/sync.ts` is the one routine behind every kind of sync. ERP requests wait until the sync's own deadline (`withErpDeadline` in `lib/erp/client.ts`) instead of a fixed timeout.
 - **Storage.** MongoDB database `skipwise`: `users` (accounts, sealed passwords in `creds`, picked semester, timings, holidays, room changes), `snapshots`, `erpSessions`, `programs`, `locks`. `/api/health` reports a key fingerprint so both deployments can be checked for the same `SESSION_SECRET`, and the backend sync workflow fails if they differ. To change or unify the secret without anyone re-entering a password, put the old value in `SESSION_SECRET_PREVIOUS` (comma-separated). A deployment that can't open a saved password never pauses the account for the others: it only asks for the password on its own screen, and keeps the other site's copy.
 - **Trimester (PBL) students.** Course codes ending in "E" are matched against the batch's programme site (`y25btech.klef.in`, `y26btech.klef.in`) in `lib/klef.ts`, which tells Attenly the trimester and estimates the last instruction day from twelve teaching weeks.
+
+## License
+
+This repository is closed source — see [LICENSE](LICENSE). This README is the exception: it may be freely read, copied, shared, and quoted.

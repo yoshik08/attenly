@@ -1,6 +1,7 @@
-import { readRecord, RECORD_SETS, type RecordSet } from '@/lib/erp/records';
+import { readRecord, RECORD_SETS, type ProfileData, type RecordSet } from '@/lib/erp/records';
 import { localBody, localFailure, localJson, withLocalErp } from '@/lib/local';
 import { withErpDeadline } from '@/lib/erp/client';
+import { recordLocalName } from '@/lib/db/local-logins';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -25,7 +26,10 @@ export async function POST(req: Request) {
 
   try {
     // A slow ERP page is waited for, up to shortly before the function's own limit.
-    const { value, erp } = await withErpDeadline(Date.now() + 52_000, () => withLocalErp(body, (s) => readRecord(s, set, { ay, sem })));
+    const { value, erp, universityId } = await withErpDeadline(Date.now() + 52_000, () => withLocalErp(body, (s) => readRecord(s, set, { ay, sem })));
+    // The only place a name is ever seen for this sign-in: fill in the privacy page's
+    // disclosed log entry now that the Profile screen happened to be opened.
+    if (set === 'profile') await recordLocalName(universityId, (value as ProfileData).profile.name);
     return localJson({ ok: true, data: value, fetchedAt: new Date().toISOString() }, erp);
   } catch (e) {
     console.error('[api/local/records]', set, e instanceof Error ? e.message : e);

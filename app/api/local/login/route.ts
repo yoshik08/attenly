@@ -2,6 +2,7 @@ import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from
 import { withErpDeadline } from '@/lib/erp/client';
 import { programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
+import { recordLocalLogin } from '@/lib/db/local-logins';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { CORE_DATASETS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
@@ -58,6 +59,10 @@ export async function POST(req: Request) {
     }
     return fail(LOGIN_STATUS[code] ?? 401, code, e instanceof Error ? e.message : 'The ERP did not accept the login.');
   }
+
+  // The ERP accepted the credentials: this is the sign-in the privacy page's
+  // "Signing in without Google" section discloses logging (University ID only, no password).
+  await recordLocalLogin(universityId);
 
   try {
     // Re-entering a password keeps the semester this device picked.
