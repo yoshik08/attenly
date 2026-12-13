@@ -7,6 +7,18 @@ import { AppShell } from '@/components/shell';
 import { BASE_PATH } from '@/lib/api';
 import { LOCAL_KEY } from '@/components/local';
 import { THEME_SCRIPT } from '@/lib/theme';
+import { Analytics } from '@vercel/analytics/next';
+
+/**
+ * Vercel Web Analytics. Vercel serves its script and intake at /_vercel/insights on the
+ * deployment's own root, and never adds the Next.js basePath. At the root (attenly-kl) the
+ * defaults work. Under /attenly the requests go to yoshik.xyz/attenly/_vercel/insights/*,
+ * which the main site must rewrite to this project's /_vercel/insights/* (a Next.js rewrite
+ * here can't do it: Vercel answers /_vercel/* before the app runs).
+ */
+const ANALYTICS = BASE_PATH
+  ? { scriptSrc: `${BASE_PATH}/_vercel/insights/script.js`, endpoint: `${BASE_PATH}/_vercel/insights` }
+  : {};
 
 /**
  * Starts the app's data request while the HTML is still parsing, so it runs alongside the
@@ -54,6 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppShell>{children}</AppShell>
           </StoreProvider>
         </AuthProvider>
+        <Analytics {...ANALYTICS} />
       </body>
     </html>
   );

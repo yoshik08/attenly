@@ -49,6 +49,10 @@ export default function PrivacyPage() {
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
         <li>It never stores your password unencrypted, shows it back to you, or sends it anywhere except the KL ERP login.</li>
         <li>It never shares, sells or rents your data, and never uses it for advertising.</li>
+        <li>
+          It counts visits with Vercel Web Analytics, which records the page, referrer, country and device type without cookies, and
+          nothing about your account or attendance.
+        </li>
         <li>It only shows your data to your own Google account.</li>
         <li>It never changes anything on the ERP, except the feedback forms you submit yourself from the Feedback screen.</li>
       </ul>
