@@ -6,11 +6,29 @@ import { useStore } from './store';
 import { useRecord } from './records';
 import { RecordLine, RecordProblem, RecordSkeleton, marks, nameCase } from './record-ui';
 import { Figure } from './motion';
+import { Segmented } from './segmented';
 import { cn } from './cn';
 import { averageSoFar, buildEstimates, project, type CourseEstimate, type Expectations } from '@/lib/estimate';
 import type { GradeRow } from '@/lib/gpa';
 
 const STORE_PREFIX = 'attenly:estimate:v1:';
+/** The term picked inside Estimate CGPA, per account. It never changes the app's synced term. */
+const TERM_PREFIX = 'attenly:estimate-term:v1:';
+
+/** "2026-2027" → "2026–27". */
+const shortYear = (label: string) => label.replace(/^(\d{4})\s*[-–]\s*\d{2}(\d{2})$/, '$1–$2');
+/** Odd, then Even, then Term 3 / summer. */
+const semRank = (s: string) => (/odd/i.test(s) ? 1 : /even/i.test(s) ? 2 : 3);
+
+type Pick = { ay: string; sem: string };
+function readPick(key: string): Pick | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Pick | null;
+    return v && typeof v.ay === 'string' && typeof v.sem === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 interface Saved {
   fallback: number | null;
@@ -41,7 +59,24 @@ function gradeTone(grade: string) {
  */
 export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onClose: () => void }) {
   const { snapshot, active } = useStore();
-  const want = snapshot?.term ? { ay: snapshot.term.academicyear, sem: snapshot.term.semesterid } : {};
+  // The synced term unless a year and semester were picked here (kept for this account only).
+  const termKey = `${TERM_PREFIX}${active ?? '-'}`;
+  const [picked, setPicked] = useState<Pick | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- this device's pick, read after hydration
+    setPicked(readPick(termKey));
+  }, [termKey]);
+  const choose = (p: Pick | null) => {
+    setPicked(p);
+    try {
+      if (p) localStorage.setItem(termKey, JSON.stringify(p));
+      else localStorage.removeItem(termKey);
+    } catch {
+      /* storage unavailable: the pick lasts this visit */
+    }
+  };
+  const synced = snapshot?.term ? { ay: snapshot.term.academicyear, sem: snapshot.term.semesterid } : null;
+  const want = picked ?? synced ?? {};
   const internals = useRecord('marks', want);
   const handouts = useRecord('handouts', want);
 
@@ -52,6 +87,22 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
   const average = useMemo(() => averageSoFar(courses), [courses]);
 
   const term = internals.data?.term ?? handouts.data?.term ?? null;
+  const terms = useMemo(() => internals.data?.terms ?? handouts.data?.terms ?? [], [internals.data, handouts.data]);
+  const years = useMemo(() => {
+    const by = new Map<string, string>();
+    for (const t of terms) by.set(t.academicyear, t.yearLabel);
+    return [...by.entries()].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [terms]);
+  const selAy = picked?.ay ?? term?.academicyear ?? '';
+  const selSem = picked?.sem ?? term?.semesterid ?? '';
+  const semesters = terms.filter((t) => t.academicyear === selAy).sort((a, b) => semRank(a.semester) - semRank(b.semester));
+  const pickYear = (ay: string) => {
+    const inYear = terms.filter((t) => t.academicyear === ay).sort((a, b) => semRank(a.semester) - semRank(b.semester));
+    const current = terms.find((t) => t.academicyear === selAy && t.semesterid === selSem);
+    const next = inYear.find((t) => current && t.semester === current.semester) ?? [...inYear].reverse().find((t) => semRank(t.semester) < 3) ?? inYear[0];
+    if (next) choose({ ay, sem: next.semesterid });
+  };
+  const onSynced = !picked || (synced != null && picked.ay === synced.ay && picked.sem === synced.sem);
   const storeKey = `${STORE_PREFIX}${active ?? '-'}:${term ? `${term.academicyear}:${term.semesterid}` : '-'}`;
   const [saved, setSaved] = useState<Saved>({ fallback: null, expect: {}, credits: {} });
   useEffect(() => {
@@ -102,6 +153,30 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
           <X size={16} aria-hidden /> Close
         </button>
       </div>
+
+      {years.length > 0 && selAy && (
+        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <Segmented
+            label="Estimate year"
+            value={selAy}
+            onChange={pickYear}
+            options={years.map((y) => ({ value: y.id, label: shortYear(y.label), hint: y.label }))}
+          />
+          {semesters.length > 0 && (
+            <Segmented
+              label="Estimate semester"
+              value={selSem}
+              onChange={(sem) => choose({ ay: selAy, sem })}
+              options={semesters.map((t) => ({ value: t.semesterid, label: t.semester }))}
+            />
+          )}
+          {!onSynced && (
+            <button type="button" className="link text-[13px]" onClick={() => choose(null)}>
+              Back to the synced semester
+            </button>
+          )}
+        </div>
+      )}
 
       <RecordProblem error={internals.error} code={internals.code} hasData={Boolean(internals.data)} />
       {!internals.error && <RecordProblem error={handouts.error} code={handouts.code} hasData={Boolean(handouts.data)} />}

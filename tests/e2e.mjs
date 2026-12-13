@@ -696,7 +696,23 @@ test('CGPA: Estimate CGPA reads internals and handouts and asks for the rest in 
   await cards.first().getByLabel('End Semester Exam').fill('100');
   await page.reload();
   await page.getByRole('button', { name: 'Estimate CGPA' }).click();
-  await page.getByRole('region', { name: 'Estimate CGPA' }).locator('article').first().getByText('100%').waitFor();
+  const est2 = page.getByRole('region', { name: 'Estimate CGPA' });
+  await est2.locator('article').first().getByText('100%').waitFor();
+  // A year and semester picked here only change the estimate, and stay picked.
+  const sem = est2.getByRole('tablist', { name: 'Estimate semester' });
+  assert.equal(await sem.getByRole('tab', { name: 'Even Sem' }).getAttribute('aria-selected'), 'true');
+  await sem.getByRole('tab', { name: 'Odd Sem' }).click();
+  await est2.getByText('No courses for this term on the ERP yet, so there is nothing to estimate.').waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Estimate CGPA' }).click();
+  const est3 = page.getByRole('region', { name: 'Estimate CGPA' });
+  await est3.getByText('No courses for this term on the ERP yet, so there is nothing to estimate.').waitFor();
+  await page.goto(`${st.app}/marks`);
+  assert.equal(await page.getByRole('tablist', { name: 'Semester' }).getByRole('tab', { name: 'Even Sem' }).getAttribute('aria-selected'), 'true', 'the rest of the app keeps its semester');
+  await page.goto(`${st.app}/cgpa`);
+  await page.getByRole('button', { name: 'Estimate CGPA' }).click();
+  await page.getByRole('button', { name: 'Back to the synced semester' }).click();
+  await page.getByRole('region', { name: 'Estimate CGPA' }).locator('article').first().waitFor();
   await ctx.close();
 });
 
