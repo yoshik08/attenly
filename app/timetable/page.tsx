@@ -93,6 +93,8 @@ interface Course {
   title: string;
   hue: number;
   pct: number | null;
+  /** pct as printed: two decimals under Settings → Exact percentages. */
+  pctText: string;
   status: Status | null;
   budget: string | null;
   perWeek: number;
@@ -133,14 +135,16 @@ function Timetable() {
         code: p.subjectCode,
         title: s?.title ?? courseTitle(p.subjectTitle, p.subjectCode),
         hue: hues.get(p.subjectCode) ?? 260,
-        pct: s?.pct ?? null,
+        // Settings → Exact percentages prints two decimals; the band and budget still follow the ERP's figure.
+        pct: (settings.exactPct ? s?.exact : s?.pct) ?? null,
+        pctText: settings.exactPct ? (s?.exact ?? 0).toFixed(2) : String(s?.pct ?? ''),
         status: s?.status ?? null,
         budget: budgetShort(s),
         perWeek: 1,
       });
     }
     return [...seen.values()].sort((a, b) => b.perWeek - a.perWeek || a.title.localeCompare(b.title));
-  }, [all, summaries, hues]);
+  }, [all, summaries, hues, settings.exactPct]);
   const byCode = useMemo(() => new Map(courses.map((c) => [c.code, c])), [courses]);
 
   /** Every period number the week uses, with a gap row wherever numbers skip (a break). */
@@ -361,7 +365,7 @@ function Legend({
                 <span className="max-w-[150px] truncate text-[13px] font-semibold sm:max-w-[210px]">{c.title}</span>
                 {c.pct != null && (
                   <span data-tone={c.status ?? 'none'} className="text-[13px] font-bold text-tone tnum">
-                    {c.pct}%
+                    {c.pctText}%
                   </span>
                 )}
                 {c.budget && <span className="whitespace-nowrap text-[11.5px] text-fg-3">{c.budget}</span>}
@@ -691,7 +695,7 @@ function DayAgenda({
                   {c?.pct != null && (
                     <span className="shrink-0 text-right">
                       <span data-tone={c.status ?? 'none'} className="figure block text-[19px] text-tone">
-                        {c.pct}%
+                        {c.pctText}%
                       </span>
                       {c.budget && <span className="hue-meta mt-1 block text-[11px]">{c.budget}</span>}
                     </span>

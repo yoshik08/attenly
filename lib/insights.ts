@@ -13,9 +13,11 @@ import {
   courseTcbr,
   effectiveConducted,
   emptyPlan,
+  sandboxExact,
   sandboxPct,
   statusOf,
   weightedPct,
+  weightedExact,
   type Budget,
   type ComponentKey,
   type Status,
@@ -42,7 +44,10 @@ export interface ComponentSummary {
 export interface CourseSummary {
   code: string;
   title: string;
+  /** The ERP's figure: weighted, rounded up. Bands, budgets and verdicts use this. */
   pct: number | null;
+  /** The same figure to two decimals, not rounded (Settings → Exact percentages shows it). */
+  exact: number | null;
   /** The target this course aims at: its own, else the app-wide one. */
   target: Target;
   /** The college's band for this figure (fixed cut-offs). */
@@ -158,6 +163,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
   const target = targetOf(settings, subj.code);
   const tcbr = courseTcbr(subj.code, settings.tcbr);
   const pct = weightedPct(subj, weights, tcbr);
+  const exact = weightedExact(subj, weights, tcbr);
   const status = statusOf(pct);
   const scheduledTypes = new Set<ComponentKey>();
   for (const day of timetable) {
@@ -222,6 +228,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     title: cleanTitle(subj.title, subj.code),
     target,
     pct,
+    exact,
     status,
     components,
     verdict,
@@ -418,6 +425,9 @@ export interface SkipCall {
   needed: number | null;
   /** The target the call is made against (the course's own, else the app-wide one). */
   target: Target;
+  /** now and after to two decimals, not rounded (Settings → Exact percentages prints these). */
+  exactNow: number | null;
+  exactAfter: number | null;
 }
 
 /**
@@ -437,7 +447,15 @@ export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: 
   if (now != null && now < target) {
     needed = componentBudget(subj, settings.weights, target, k, tcbr)?.needed ?? null;
   }
-  return { now, after, skippable, needed, target };
+  return {
+    now,
+    after,
+    skippable,
+    needed,
+    target,
+    exactNow: weightedExact(subj, settings.weights, tcbr),
+    exactAfter: sandboxExact(subj, settings.weights, plan, tcbr),
+  };
 }
 
 /* ------------------------------------------------------------------ */

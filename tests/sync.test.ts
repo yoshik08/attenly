@@ -715,7 +715,12 @@ test('a trimester student’s programme is read from the batch’s site, kept fo
   assert.deepEqual(r.snapshot?.program, {
     batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: `${MOCK}/__program/y25btech/`,
   });
-  const stored = await db.collection('programs').findOne({ _id: '25' as never });
+  // The database copy is written in the background (lib/klef.ts refresh): give it a moment.
+  let stored = await db.collection('programs').findOne({ _id: '25' as never });
+  for (let i = 0; i < 40 && !stored; i++) {
+    await new Promise((r) => setTimeout(r, 25));
+    stored = await db.collection('programs').findOne({ _id: '25' as never });
+  }
   assert.ok(stored?.map?.branches?.CSE?.['25CS2205E'], 'the cut-down structure is stored for every server instance');
   assert.ok(!JSON.stringify(stored).includes(C), 'nothing about the student is stored with it');
   // Read once: the next syncs use the copy (memory, then the database) for a day.

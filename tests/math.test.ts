@@ -8,12 +8,16 @@ import {
   DEFAULT_TARGET,
   DEFAULT_WEIGHTS,
   emptyPlan,
+  exactPctOf,
+  fmtPct,
   overallPct,
+  sandboxExact,
   sandboxPct,
   simpleAttendance,
   statusOf,
   STATUS_AT,
   STATUS_LABEL,
+  weightedExact,
   weightedPct,
   type ComponentKey,
   type SubjectAttendance,
@@ -173,4 +177,50 @@ test('what-if: planned classes of a type that has not been held yet still count'
   assert.equal(sandboxPct(s, DEFAULT_WEIGHTS, plan), 91);
   // Nothing planned for it: an unheld component still doesn't count.
   assert.equal(sandboxPct(s, DEFAULT_WEIGHTS, emptyPlan()), 100);
+});
+
+test('exact percentages: two decimals, cut not rounded, never past the ERP figure', () => {
+  assert.equal(exactPctOf(11, 13), 84.61); // 84.615… cut, not 84.62
+  assert.equal(exactPctOf(2, 3), 66.66); // 66.666… cut, not 66.67
+  assert.equal(exactPctOf(17, 20), 85); // exact values stay exact
+  assert.equal(exactPctOf(1, 3), 33.33);
+  assert.equal(exactPctOf(0, 7), 0);
+  assert.ok(!Object.is(exactPctOf(0, 7), -0));
+  assert.equal(exactPctOf(7, 7), 100);
+  assert.equal(exactPctOf(3, 0), 0);
+  // 0.29 * 100 is 28.999999999999996 in floating point: must still read 29.
+  assert.equal(exactPctOf(29, 100), 29);
+  assert.equal(exactPctOf(57, 100), 57);
+  // Every a/t up to 200: the exact figure never exceeds the true value, is within 0.01 of it,
+  // and never exceeds the ERP's rounded-up figure.
+  for (let t = 1; t <= 200; t++) {
+    for (let a = 0; a <= t; a++) {
+      const v = exactPctOf(a, t);
+      const truth = (a * 100) / t;
+      assert.ok(v <= truth + 1e-9 && truth - v < 0.01 + 1e-9, `${a}/${t} → ${v}`);
+      assert.ok(v <= ceilPct(a, t), `${a}/${t}`);
+      assert.equal(Math.round(v * 100), v * 100 > 0 ? Math.round(v * 100) : 0);
+    }
+  }
+});
+
+test('exact percentages: weighted like the ERP figure, plans included', () => {
+  const s = subj({ L: [34, 40], T: [10, 12], P: [18, 22] });
+  const erp = weightedPct(s, W)!;
+  const exact = weightedExact(s, W)!;
+  assert.equal(erp, 85);
+  assert.ok(exact <= erp && erp - exact < 1, `${exact}`);
+  assert.equal(weightedExact(subj({}), W), null);
+  // A plan moves the exact figure the same way it moves the ERP one.
+  const plan = emptyPlan();
+  plan.L.skip = 3;
+  assert.ok(sandboxExact(s, W, plan)! < exact);
+  assert.ok(Math.ceil(sandboxExact(s, W, plan)! - 1e-9) <= sandboxPct(s, W, plan)!);
+  assert.equal(sandboxExact(s, W, emptyPlan()), exact);
+});
+
+test('fmtPct prints two decimals only when asked', () => {
+  assert.equal(fmtPct(84.6), '85%');
+  assert.equal(fmtPct(84.6, true), '84.60%');
+  assert.equal(fmtPct(null, true), '—');
 });

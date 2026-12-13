@@ -23,16 +23,19 @@ interface Call {
   chip: string;
 }
 
-function callFor(call: SkipCall | null, k: ComponentKey, target: number): Call {
+function callFor(call: SkipCall | null, k: ComponentKey, target: number, exact = false): Call {
   if (!call || call.now == null) {
     return { tone: 'none', skippable: false, head: 'Not counted yet', sub: 'No classes of this course are on the ERP yet.', chip: 'Not counted' };
   }
+  // Settings → Exact percentages: the sentences quote two decimals; the call itself is the ERP's.
+  const nowText = exact && call.exactNow != null ? call.exactNow.toFixed(2) : String(call.now);
+  const afterText = exact && call.exactAfter != null ? call.exactAfter.toFixed(2) : String(call.after);
   if (call.skippable) {
     return {
       tone: 'safe',
       skippable: true,
       head: 'Skippable',
-      sub: `Miss it and you’d still show ${call.after}%.`,
+      sub: `Miss it and you’d still show ${afterText}%.`,
       chip: 'Skippable',
     };
   }
@@ -41,7 +44,7 @@ function callFor(call: SkipCall | null, k: ComponentKey, target: number): Call {
       tone: statusOf(call.after) === 'safe' ? 'condonation' : (statusOf(call.after) ?? 'condonation'),
       skippable: false,
       head: 'Go to this one',
-      sub: `Missing it drops you to ${call.after}%, under ${target}%.`,
+      sub: `Missing it drops you to ${afterText}%, under ${target}%.`,
       chip: 'Attend',
     };
   }
@@ -52,8 +55,8 @@ function callFor(call: SkipCall | null, k: ComponentKey, target: number): Call {
     head: 'Go to this one',
     sub:
       call.needed != null && Number.isFinite(call.needed)
-        ? `You’re at ${call.now}%: ${countOf(call.needed, k)} in a row gets you to ${target}%.`
-        : `You’re at ${call.now}%: every class counts from here.`,
+        ? `You’re at ${nowText}%: ${countOf(call.needed, k)} in a row gets you to ${target}%.`
+        : `You’re at ${nowText}%: every class counts from here.`,
     chip: 'Attend',
   };
 }
@@ -133,7 +136,7 @@ export function UpNext({
       sameDay[ok] = (sameDay[ok] ?? 0) + 1;
     }
     const skip = subj ? skipCall(subj, settings, k, sameDay) : null;
-    const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode));
+    const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode), settings.exactPct);
     const who = faculty?.[p.subjectCode]?.[k] ?? '';
     const where = roomOn(roomChanges, p.room);
     return { p, k, call, who, where, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };

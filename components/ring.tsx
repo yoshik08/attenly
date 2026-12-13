@@ -19,6 +19,7 @@ export function Ring({
   target,
   countUp = false,
   delay = 0,
+  decimals = 0,
   className,
 }: {
   /** 0–100; null prints the track and an em dash. */
@@ -33,6 +34,8 @@ export function Ring({
   countUp?: boolean;
   /** Stagger for the sweep, in ms. */
   delay?: number;
+  /** Digits after the point (Settings → Exact percentages); the figure shrinks to fit. */
+  decimals?: number;
   className?: string;
 }) {
   const v = value == null || !Number.isFinite(value) ? 0 : Math.min(100, Math.max(0, value));
@@ -53,7 +56,13 @@ export function Ring({
   const cx = size / 2;
   const small = size < 64;
   const inner = size - 2 * (stroke + pad);
-  const fontSize = Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
+  // "84.61" is twice as wide as "85": a decimal figure is set smaller so it stays inside the ring.
+  // A decimal figure is also set at normal width (the whole-number figure is expanded), and
+  // small rings drop the % sign: "84.12" alone, the ring already says it's a share.
+  const fontSize = decimals
+    ? Math.max(small ? 9 : 12, Math.round(inner * (small ? 0.27 : 0.25) * 2) / 2)
+    : Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
+  const showSign = !decimals || !small;
 
   // Notch: a short cut across the ring at the target, plus a tick just outside it.
   let notch: { x1: number; y1: number; x2: number; y2: number } | null = null;
@@ -90,9 +99,12 @@ export function Ring({
           <line {...notch} style={{ stroke: 'var(--color-surface)' }} strokeWidth={small ? 2 : 2.5} strokeLinecap="butt" />
         )}
       </svg>
-      <span className="figure relative flex items-start leading-none" style={{ fontSize }}>
-        <Figure value={value} suffix="" countUp={countUp} />
-        {value != null && (
+      <span
+        className="figure relative flex items-start leading-none"
+        style={{ fontSize, fontVariationSettings: decimals ? '"wdth" 100' : undefined, letterSpacing: decimals ? '-0.02em' : undefined }}
+      >
+        <Figure value={value} suffix="" countUp={countUp} decimals={decimals} />
+        {value != null && showSign && (
           <span className="ml-[1px] mt-[0.08em] font-sans font-semibold text-fg-2" style={{ fontSize: Math.round(fontSize * 0.42) }}>
             %
           </span>

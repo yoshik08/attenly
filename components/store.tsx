@@ -44,6 +44,8 @@ export interface Settings {
   tcbr: TcbrSettings;
   /** Settings → Up next: the Up next bar on Attendance is removed. */
   hideUpNext: boolean;
+  /** Settings → Exact percentages: figures to two decimals instead of the ERP's rounded-up whole number. Off by default. */
+  exactPct: boolean;
 }
 
 /** 'auto' is the app's own refresh, 'force' the Sync now button, 'patient' Force sync. */
@@ -171,7 +173,7 @@ export const LOCAL_AUTO_MS = 3 * 60 * 1000;
 /** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
-const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false };
+const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false, exactPct: false };
 
 function read<T>(key: string): T | null {
   try {
@@ -252,6 +254,7 @@ function loadSettings(): Settings {
       perCourse: s.tcbr?.perCourse && typeof s.tcbr.perCourse === 'object' ? s.tcbr.perCourse : {},
     },
     hideUpNext: s.hideUpNext === true,
+    exactPct: s.exactPct === true,
   };
 }
 

@@ -10,7 +10,7 @@ import { DayStrip, defaultDayOf, FULL_DAY, nextDateOf, WEEK_ORDER } from '@/comp
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
 import { Ring } from '@/components/ring';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { clockOf, courseTitle, localDayKey, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import type { TimetablePeriod } from '@/lib/erp/parsers';
 import { termText } from '@/lib/terms';
@@ -122,6 +122,20 @@ function PlanTheDay() {
     if (!plan) return summary.pct;
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
+  // Settings → Exact percentages: what the screen prints, to two decimals. Bands still use afterFor.
+  const ex = settings.exactPct;
+  const nowShown = (code: string): number | null => {
+    const summary = byCode.get(code);
+    return (ex ? summary?.exact : summary?.pct) ?? null;
+  };
+  const afterShown = (code: string): number | null => {
+    if (!ex) return afterFor(code);
+    const subj = subjects.find((s) => s.code === code);
+    const plan = plans.get(code);
+    if (!subj || !plan) return nowShown(code);
+    return sandboxExact(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
+  };
+  const pctText = (v: number) => (ex ? v.toFixed(2) : String(v));
 
   const decided = open.filter((p) => decisions[slotKey(dayKeyOf, p)]).length;
   const resetDay = () =>
@@ -194,23 +208,24 @@ function PlanTheDay() {
         >
           {subjects.map((s) => {
             const summary = byCode.get(s.code);
-            const after = afterFor(s.code);
-            const status = statusOf(after);
-            const changed = !!summary && after != null && summary.pct != null && after !== summary.pct;
+            const status = statusOf(afterFor(s.code));
+            const now = nowShown(s.code);
+            const after = afterShown(s.code);
+            const changed = !!summary && after != null && now != null && after !== now;
             return (
               <li
                 key={s.code}
-                data-tone={changed ? (after! > summary!.pct! ? 'safe' : 'detained') : 'none'}
+                data-tone={changed ? (after! > now! ? 'safe' : 'detained') : 'none'}
                 className={cn(
                   'flex shrink-0 items-center gap-2.5 rounded-[18px] bg-surface py-2 pl-2 pr-3.5 hair transition-shadow',
                   changed && '!shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--tone)_45%,transparent)]',
                 )}
               >
-                <Ring value={after} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
+                <Ring value={after} decimals={ex ? 2 : 0} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
                 <span className="min-w-0">
                   <span className="mono block text-[11.5px] text-fg-3">{s.code}</span>
                   <span className="block max-w-[150px] truncate text-[13px] font-semibold">{summary?.title ?? s.code}</span>
-                  {changed && <span className="block text-[11.5px] font-semibold text-tone tnum">was {summary.pct}%</span>}
+                  {changed && <span className="block text-[11.5px] font-semibold text-tone tnum">was {pctText(now!)}%</span>}
                 </span>
               </li>
             );
@@ -270,8 +285,10 @@ function PlanTheDay() {
           const choice = done === undefined ? decisions[key] : undefined;
           const summary = byCode.get(p.subjectCode);
           const name = summary?.title ?? courseTitle(p.subjectTitle, p.subjectCode);
-          const after = afterFor(p.subjectCode);
-          const changed = summary?.pct != null && after != null && after !== summary.pct;
+          const afterErp = afterFor(p.subjectCode);
+          const now = nowShown(p.subjectCode);
+          const after = afterShown(p.subjectCode);
+          const changed = now != null && after != null && after !== now;
           const where = roomOn(roomChanges, p.room);
           return (
             <li
@@ -301,14 +318,14 @@ function PlanTheDay() {
                 </div>
 
                 <span className="flex items-center justify-end gap-1.5 text-[13px] tnum">
-                  {summary?.pct != null ? (
+                  {now != null ? (
                     <>
-                      <span className={changed ? 'text-fg-3' : 'font-semibold text-fg'}>{summary.pct}%</span>
+                      <span className={changed ? 'text-fg-3' : 'font-semibold text-fg'}>{pctText(now)}%</span>
                       {changed && (
                         <>
                           <ArrowRight size={12} className="text-fg-3" aria-hidden />
-                          <span data-tone={statusOf(after) ?? 'none'} className="font-semibold text-tone">
-                            {after}%
+                          <span data-tone={statusOf(afterErp) ?? 'none'} className="font-semibold text-tone">
+                            {pctText(after!)}%
                           </span>
                         </>
                       )}

@@ -145,6 +145,29 @@ export function weightedSums(
   return { attW, condW };
 }
 
+/**
+ * attended / conducted as a percent, cut (never rounded) to two decimals, so
+ * 84.996 reads 84.99 and a figure never shows past a line it hasn't reached.
+ * Display only: bands, budgets and verdicts use the ERP's rounded-up figure.
+ */
+export function exactPctOf(num: number, den: number): number {
+  if (!(den > 0)) return 0;
+  const v = Math.floor((num * 10000) / den + 1e-7) / 100;
+  return v === 0 ? 0 : v;
+}
+
+/** Weighted course %, to two decimals, not rounded. Null when nothing counts yet. */
+export function weightedExact(subj: SubjectAttendance, weights: Weights, tcbr?: TcbrMap): number | null {
+  const { attW, condW } = weightedSums(subj, weights, tcbr);
+  return condW > 0 ? exactPctOf(attW, condW) : null;
+}
+
+/** Projected % after a what-if plan, to two decimals, not rounded. */
+export function sandboxExact(subj: SubjectAttendance, weights: Weights, plan: SandboxPlan, tcbr?: TcbrMap): number | null {
+  const { attW, condW } = weightedSums(subj, weights, tcbr, plan);
+  return condW > 0 ? exactPctOf(attW, condW) : null;
+}
+
 /** Weighted course %, rounded up like the ERP. Null when nothing counts yet. */
 export function weightedPct(subj: SubjectAttendance, weights: Weights, tcbr?: TcbrMap): number | null {
   const { attW, condW } = weightedSums(subj, weights, tcbr);
@@ -297,8 +320,8 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 /** Format a percentage; null renders as an em dash. */
-export function fmtPct(pct: number | null): string {
-  return pct == null ? '—' : `${Math.round(pct)}%`;
+export function fmtPct(pct: number | null, exact = false): string {
+  return pct == null ? '—' : exact ? `${pct.toFixed(2)}%` : `${Math.round(pct)}%`;
 }
 
 /** "1 lecture" / "3 lectures". */

@@ -11,6 +11,7 @@ import {
   courseTcbr,
   countOf,
   emptyPlan,
+  sandboxExact,
   sandboxPct,
   COMPONENT_PLURAL,
   STATUS_LABEL,
@@ -121,6 +122,10 @@ export function CourseRow({
   const planning = Object.values(plan).some((p) => p.attend > 0 || p.skip > 0);
   const projected = planning ? sandboxPct(subject, settings.weights, plan, tcbr) : summary.pct;
   const projectedStatus = statusOf(projected);
+  // Settings → Exact percentages: the figures read to two decimals; bands still follow the ERP's figure.
+  const ex = settings.exactPct;
+  const dec = ex ? 2 : 0;
+  const projectedShown = ex ? (planning ? sandboxExact(subject, settings.weights, plan, tcbr) : summary.exact) : projected;
   const status = summary.status;
   const { target } = summary;
   const hasDelta = delta.length > 0;
@@ -196,7 +201,7 @@ export function CourseRow({
           <h3 className="mt-2 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] pretty">{summary.title}</h3>
           <p className="mt-1.5 text-[14px] leading-snug text-fg-2 pretty">{summary.verdict}</p>
         </div>
-        <Ring value={summary.pct} tone={status} target={target} countUp={countUp} delay={Math.min(index, 8) * 70} size={92} stroke={8} />
+        <Ring value={ex ? summary.exact : summary.pct} decimals={dec} tone={status} target={target} countUp={countUp} delay={Math.min(index, 8) * 70} size={92} stroke={8} />
       </div>
 
       {summary.components.length > 0 ? (
@@ -350,7 +355,7 @@ export function CourseRow({
                     </button>
                   )}
                   <span data-tone={planning && projectedStatus ? projectedStatus : 'none'}>
-                    <Figure value={projected} className={cn('figure text-[38px]', planning && projectedStatus ? 'text-tone' : 'text-fg-3')} />
+                    <Figure value={projectedShown} decimals={dec} className={cn('figure text-[38px]', planning && projectedStatus ? 'text-tone' : 'text-fg-3')} />
                   </span>
                 </div>
               </div>

@@ -11,7 +11,7 @@ import { Band } from '@/components/course';
 import { Footnote, Notice, PageHeader } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
-import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { planBunkDays } from '@/lib/bunk';
 import { TargetStepper } from '@/components/target-stepper';
 import { aheadToday, localDayKey, markedOn, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
@@ -188,6 +188,16 @@ function Forecast() {
     const plan = plans.get(code);
     if (!plan) return summary.pct;
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
+  };
+  // Settings → Exact percentages: the rings and the change read to two decimals; bands still use projectedOf.
+  const ex = settings.exactPct;
+  const projectedShown = (code: string): number | null => {
+    const subj = subjects.find((s) => s.code === code);
+    const summary = byCode.get(code);
+    if (!subj || !summary) return null;
+    const plan = plans.get(code);
+    if (!plan) return summary.exact;
+    return sandboxExact(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
 
   const cycle = (key: string, fixed: boolean) => {
@@ -418,10 +428,11 @@ function Forecast() {
           <ul className="mt-4 flex flex-col gap-2">
             {subjects.map((s, i) => {
               const summary = byCode.get(s.code);
-              const before = summary?.pct ?? null;
-              const after = projectedOf(s.code);
-              const status = statusOf(after);
-              const delta = before != null && after != null ? after - before : null;
+              const status = statusOf(projectedOf(s.code));
+              const before = (ex ? summary?.exact : summary?.pct) ?? null;
+              const after = ex ? projectedShown(s.code) : projectedOf(s.code);
+              // In hundredths, so 84.61 − 84.6 doesn't print 0.010000000000005.
+              const delta = before != null && after != null ? Math.round((after - before) * 100) / 100 : null;
               return (
                 <li key={s.code} data-tone={status ?? 'none'} className="card rise flex items-center gap-3 p-3.5 sm:p-4" style={{ '--i': i } as React.CSSProperties}>
                   <div className="min-w-0 flex-1">
@@ -432,19 +443,19 @@ function Forecast() {
                     </p>
                   </div>
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={before} tone={null} target={summary?.target ?? target} size={52} stroke={5} />
+                    <Ring value={before} decimals={ex ? 2 : 0} tone={null} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Now</span>
                   </span>
                   <ArrowRight size={13} className="mb-4 shrink-0 text-fg-3" aria-hidden />
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={after} tone={status} target={summary?.target ?? target} size={52} stroke={5} />
+                    <Ring value={after} decimals={ex ? 2 : 0} tone={status} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Projected</span>
                   </span>
                   <span
                     data-tone={delta == null || delta === 0 ? 'none' : delta > 0 ? 'safe' : 'detained'}
-                    className="figure mb-4 w-[46px] shrink-0 text-right text-[16px] text-tone"
+                    className={cn('figure mb-4 shrink-0 text-right text-tone', ex ? 'w-[58px] text-[13px]' : 'w-[46px] text-[16px]')}
                   >
-                    {delta == null || delta === 0 ? '0%' : `${delta > 0 ? '+' : ''}${delta}%`}
+                    {delta == null || delta === 0 ? '0%' : `${delta > 0 ? '+' : ''}${ex ? delta.toFixed(2) : delta}%`}
                   </span>
                 </li>
               );

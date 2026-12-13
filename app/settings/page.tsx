@@ -847,6 +847,28 @@ function Settings() {
         )}
       </Section>
 
+      <Section
+        id="exact"
+        title="Exact percentages"
+        note="Off, every figure is the whole number the ERP shows, rounded up. On, figures read to two decimals and are never rounded. Bands, budgets and verdicts still follow the ERP's figure. On this device."
+      >
+        <div className="grouped">
+          <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+            <span id="exact-pct-label" className="text-[15px] font-medium">
+              Show two decimals
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.exactPct}
+              aria-labelledby="exact-pct-label"
+              onClick={() => updateSettings({ exactPct: !settings.exactPct })}
+              className="switch press"
+            />
+          </div>
+        </div>
+      </Section>
+
       <RoomChangesSection />
 
       <Section
