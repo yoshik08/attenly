@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { getDb, isMongoMisconfigured } from '@/lib/db/mongo';
-import { canSealPasswords, passwordKeyFingerprint } from '@/lib/db/password-seal';
+import { canSealPasswords, passwordKeyFingerprint, previousKeyFingerprints } from '@/lib/db/password-seal';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +40,7 @@ export async function GET() {
       solver: SOLVER_FILES.every((f) => existsSync(f)),
       passwords: canSealPasswords() ? 'encrypted' : 'unencrypted',
       passwordKey: passwordKeyFingerprint(),
+      previousPasswordKeys: previousKeyFingerprints(),
       ms: Date.now() - started,
     },
     { status: db === 'ok' ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },

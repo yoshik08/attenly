@@ -1,5 +1,5 @@
 import { getDb } from './mongo';
-import { recordSync, resolvePassword, type ErpAccount } from './users';
+import { passwordUnreadableHere, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type ErpAccount } from './users';
 import { isSessionExpiredError, sealSession, unsealSession, type AuthedSession } from '../erp/client';
 import { autoLogin } from '../erp/full-sync';
 import { coded } from '../erp/errors';
@@ -80,12 +80,15 @@ export async function clearErpSessions(universityId: string): Promise<number> {
  * this login is the one rejected, the account is paused the same way a sync pauses it.
  */
 export async function withErpSession<T>(account: ErpAccount, fn: (session: AuthedSession) => Promise<T>, googleId?: string): Promise<T> {
-  const creds = account.needsPassword ? null : resolvePassword(account);
+  const paused = Boolean(account.needsPassword) && !pausedByUnreadableSeal(account);
+  const creds = paused ? null : resolvePassword(account);
   const missing = () =>
     coded(
-      account.needsPassword
+      paused
         ? 'The ERP rejected the saved password. Enter your current ERP password to read this.'
-        : 'Enter your ERP password once to read this from the ERP.',
+        : passwordUnreadableHere(account)
+          ? UNREADABLE_HERE
+          : 'Enter your ERP password once to read this from the ERP.',
       'needs_password',
     );
   const login = async (password: string) => {

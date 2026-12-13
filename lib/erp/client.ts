@@ -257,7 +257,12 @@ let devKey: Buffer | null = null;
  */
 export function configuredSessionKey(): Buffer | null {
   const s = process.env.SESSION_SECRET;
-  if (!s) return null;
+  if (!s || !s.trim()) return null;
+  return decodeSessionSecret(s);
+}
+
+/** A SESSION_SECRET value as its 32 key bytes (64 hex chars or base64); throws otherwise. */
+export function decodeSessionSecret(s: string): Buffer {
   const hex = s.replace(/[^0-9a-f]/gi, '');
   if (hex.length === 64) return Buffer.from(hex, 'hex');
   const b64 = Buffer.from(s.replace(/\s/g, ''), 'base64');

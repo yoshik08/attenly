@@ -1,4 +1,5 @@
-import { findAccount, getUser, OLD_BUILD_UNREADABLE, recordSync, resolvePassword, type UserDoc } from './db/users';
+import { findAccount, getUser, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type UserDoc } from './db/users';
+import { passwordKeyFingerprint, sealFingerprint } from './db/password-seal';
 import { deleteSnapshots, getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
 import { waitForLock, withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
@@ -168,19 +169,22 @@ export async function syncAccount(opts: {
     return { ok: true, code: 'fresh', snapshot: prevView };
   }
 
-  // A pause the previous build left only because it couldn't read the new encryption is
-  // not a reason to stop: a sync that works lifts it (see OLD_BUILD_UNREADABLE).
-  const stalePause = account.lastError?.message === OLD_BUILD_UNREADABLE && resolvePassword(account) != null;
-  if (account.needsPassword && !stalePause) {
+  // A pause written only because some deployment couldn't open the seal is not a reason to
+  // stop: the ERP never rejected the password (see pausedByUnreadableSeal).
+  if (account.needsPassword && !pausedByUnreadableSeal(account)) {
     return { ok: false, code: 'needs_password', message: account.lastError?.message ?? MESSAGES.needs_password, snapshot: prevView };
   }
   const creds = resolvePassword(account);
   if (!creds) {
-    const message = account.creds
-      ? 'Attenly can’t decrypt your saved ERP password anymore. Enter it once to resume syncing.'
-      : MESSAGES.needs_password;
-    await recordSync(user.googleId, universityId, { ok: false, code: 'needs_password', message, needsPassword: true });
-    return { ok: false, code: 'needs_password', message, snapshot: prevView };
+    if (!account.creds && !account.otherSeals?.length) {
+      await recordSync(user.googleId, universityId, { ok: false, code: 'needs_password', message: MESSAGES.needs_password, needsPassword: true });
+      return { ok: false, code: 'needs_password', message: MESSAGES.needs_password, snapshot: prevView };
+    }
+    // Saved, but sealed with a key this deployment doesn't have. Nothing is written: the
+    // deployment whose key it is keeps syncing it, and this one asks for it on its own screen.
+    const theirs = [account.creds, ...(account.otherSeals ?? [])].map(sealFingerprint).filter(Boolean).join(',') || 'pre-p2';
+    console.error(`[sync] …${universityId.slice(-3)} password sealed with key ${theirs}; this deployment has ${passwordKeyFingerprint() ?? 'none'}. Set the same SESSION_SECRET on every deployment.`);
+    return { ok: false, code: 'needs_password', message: UNREADABLE_HERE, snapshot: prevView };
   }
 
   const lockKey = `sync:${universityId}`;

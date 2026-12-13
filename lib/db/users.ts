@@ -1,6 +1,6 @@
 import type { WithId } from 'mongodb';
 import { getDb } from './mongo';
-import { canSealPasswords, isCurrentSeal, openPassword, sealPassword } from './password-seal';
+import { canSealPasswords, isCurrentSeal, openPassword, sealFingerprint, sealPassword } from './password-seal';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '../prefs';
 import { cleanLabel } from '../label';
 import { cleanTimings, type PeriodTime } from '../timings';
@@ -26,6 +26,12 @@ export interface ErpAccount {
   universityId: string;
   erpPass?: string;
   creds?: string;
+  /**
+   * The same password sealed by deployments configured with another key (p2 seals, one per
+   * key, newest first). A deployment that can't open `creds` uses the one it can, so a
+   * password entered on one site never stops another from syncing.
+   */
+  otherSeals?: string[];
   label?: string;
   addedAt: Date;
   /** The saved password is missing, unreadable or was rejected; syncing waits for it. */
@@ -91,17 +97,35 @@ export function findAccount(user: UserDoc, universityId?: string | null): ErpAcc
  * stored (`migrated`: the next write seals it). Null when neither is usable.
  */
 export function resolvePassword(account: ErpAccount): { password: string; migrated: boolean } | null {
-  if (account.creds) {
-    const opened = openPassword(account.universityId, account.creds);
-    if (opened) return { password: opened, migrated: !isCurrentSeal(account.creds) };
+  for (const sealed of [account.creds, ...(account.otherSeals ?? [])]) {
+    if (!sealed) continue;
+    const opened = openPassword(account.universityId, sealed);
+    if (opened) return { password: opened, migrated: !isCurrentSeal(sealed) };
   }
   if (account.erpPass) return { password: account.erpPass, migrated: true };
   return null;
 }
 
+/**
+ * True when a password is saved but none of its seals opens on this server: it was saved on a
+ * deployment whose SESSION_SECRET differs. That is this server's problem, not the account's,
+ * so it is never written to the database as a pause; the view and the sync work it out here.
+ */
+export function passwordUnreadableHere(account: ErpAccount): boolean {
+  return !account.erpPass && Boolean(account.creds || account.otherSeals?.length) && canSealPasswords() && resolvePassword(account) === null;
+}
+
+/** What the account shows on a deployment that can't open its saved password. */
+export const UNREADABLE_HERE =
+  'This Attenly site can’t open the ERP password saved on your other Attenly site. Enter it once here; the other site keeps working.';
+
 /** The account's password as it is written to the database: sealed whenever a key is configured. */
 function storedPassword(universityId: string, password: string): Pick<ErpAccount, 'creds' | 'erpPass'> {
   if (canSealPasswords()) return { creds: sealPassword(universityId, password) };
+  if (process.env.VERCEL) {
+    // Never store a readable password on a real deployment because its secret went missing.
+    throw new Error('SESSION_SECRET is not set on this deployment, so the ERP password can’t be saved safely.');
+  }
   console.warn('[users] SESSION_SECRET is not set: keeping the ERP password unencrypted on this dev server.');
   return { erpPass: password };
 }
@@ -120,16 +144,25 @@ export interface AccountView {
 }
 
 export function viewAccounts(user: UserDoc): AccountView[] {
-  return accountsOf(user).map((a, i) => ({
+  return accountsOf(user).map((a, i) => {
+    const paused = Boolean(a.needsPassword) && !pausedByUnreadableSeal(a);
+    const unreadable = !paused && passwordUnreadableHere(a);
+    const lastError = unreadable
+      ? { code: 'needs_password', message: UNREADABLE_HERE, at: new Date().toISOString() }
+      : a.lastError && !pausedByUnreadableSeal(a)
+        ? { code: a.lastError.code, message: a.lastError.message, at: new Date(a.lastError.at).toISOString() }
+        : null;
+    return {
     universityId: a.universityId,
     label: a.label ?? null,
     primary: i === 0,
-    needsPassword: Boolean(a.needsPassword) || (!a.erpPass && !a.creds),
-    lastError: a.lastError ? { code: a.lastError.code, message: a.lastError.message, at: new Date(a.lastError.at).toISOString() } : null,
+    needsPassword: paused || unreadable || (!a.erpPass && !a.creds && !a.otherSeals?.length),
+    lastError,
     lastSyncAt: a.lastSyncAt ? new Date(a.lastSyncAt).toISOString() : null,
     term: a.term ? { academicyear: a.term.academicyear, semesterid: a.term.semesterid } : null,
     timings: a.timings?.length ? cleanTimings(a.timings) : null,
-  }));
+    };
+  });
 }
 
 /**
@@ -142,14 +175,45 @@ function cleanAccount(a: ErpAccount): ErpAccount {
     if (out.erpPass) delete out.creds;
     return out;
   }
-  if (out.creds && isCurrentSeal(out.creds) && openPassword(out.universityId, out.creds)) {
-    delete out.erpPass;
-    return out;
+  const others = [...(out.otherSeals ?? [])];
+  if (!(out.creds && isCurrentSeal(out.creds) && openPassword(out.universityId, out.creds))) {
+    const opened = out.creds ? openPassword(out.universityId, out.creds) : null;
+    const plain = opened ?? out.erpPass ?? null;
+    if (plain) {
+      // A seal this server can't open is another deployment's: it is kept, never overwritten.
+      if (out.creds && !opened) others.unshift(out.creds);
+      out.creds = sealPassword(out.universityId, plain);
+    }
   }
-  const plain = (out.creds ? openPassword(out.universityId, out.creds) : null) ?? out.erpPass ?? null;
-  delete out.erpPass;
-  if (plain) out.creds = sealPassword(out.universityId, plain);
+  if (out.creds) delete out.erpPass;
+  out.otherSeals = otherSealsFor(out.universityId, out.creds, others);
+  if (out.otherSeals.length === 0) delete out.otherSeals;
   return out;
+}
+
+/**
+ * The seals worth keeping next to `creds`: one per key, newest first, none with the key
+ * `creds` was sealed with. One opened with an old key of this server's is resealed with
+ * the current key.
+ */
+function otherSealsFor(universityId: string, creds: string | undefined, seals: string[]): string[] {
+  const seen = new Set<string>();
+  const mine = sealFingerprint(creds);
+  if (mine) seen.add(mine);
+  const out: string[] = [];
+  for (const raw of seals) {
+    let sealed = raw;
+    if (typeof sealed !== 'string' || !sealed) continue;
+    if (!isCurrentSeal(sealed)) {
+      const plain = openPassword(universityId, sealed);
+      if (plain) sealed = sealPassword(universityId, plain);
+    }
+    const fp = sealFingerprint(sealed);
+    if (!fp || seen.has(fp)) continue; // only p2 seals say whose they are
+    seen.add(fp);
+    out.push(sealed);
+  }
+  return out.slice(0, 4);
 }
 
 /** Top-level mirror of the primary account, plus the fields that must go. */
@@ -229,9 +293,13 @@ export async function linkAccount(input: {
     (accounts) => {
       const i = accounts.findIndex((a) => a.universityId === input.universityId);
       const prev = i >= 0 ? accounts[i] : null;
+      const stored = storedPassword(input.universityId, input.password);
+      // Seals other deployments made stay, so entering the password here doesn't lock them out.
+      const others = prev ? [prev.creds, ...(prev.otherSeals ?? [])].filter((x): x is string => Boolean(x) && !openPassword(input.universityId, x as string)) : [];
       const account: ErpAccount = {
         universityId: input.universityId,
-        ...storedPassword(input.universityId, input.password),
+        ...stored,
+        ...(stored.creds && others.length ? { otherSeals: others } : {}),
         label: input.label?.trim() || prev?.label,
         addedAt: prev?.addedAt ?? now,
         needsPassword: false,
@@ -390,23 +458,29 @@ export async function setPrefs(googleId: string, patch: Partial<UserPrefs>): Pro
  */
 export const OLD_BUILD_UNREADABLE = 'Your ERP password was saved by an older version of Attenly and can’t be read here. Enter it once.';
 
-function pausedByOldBuild(a: ErpAccount): boolean {
-  return (
-    Boolean(a.needsPassword) &&
-    a.lastError?.code === 'needs_password' &&
-    a.lastError.message === OLD_BUILD_UNREADABLE &&
-    Boolean(a.creds && openPassword(a.universityId, a.creds))
-  );
+/**
+ * What the Nov–Dec 2026 builds wrote when a deployment couldn't decrypt a saved password. A
+ * deployment with a different SESSION_SECRET paused the account for every site that way, so
+ * the cron (on the other site) stopped too. Those pauses are lifted: unreadability is now
+ * worked out per deployment (passwordUnreadableHere) and never stored.
+ */
+export const CANT_DECRYPT = 'Attenly can’t decrypt your saved ERP password anymore. Enter it once to resume syncing.';
+
+const UNREADABLE_PAUSES = new Set([OLD_BUILD_UNREADABLE, CANT_DECRYPT, UNREADABLE_HERE]);
+
+/** A pause written only because some deployment couldn't open the seal; the password itself was never rejected. */
+export function pausedByUnreadableSeal(a: ErpAccount): boolean {
+  return Boolean(a.needsPassword) && a.lastError?.code === 'needs_password' && UNREADABLE_PAUSES.has(a.lastError.message) && Boolean(a.creds || a.erpPass);
 }
 
 /** Lifts those pauses on one user's accounts; true when any was lifted. */
 export async function liftOldBuildPauses(user: UserDoc): Promise<boolean> {
-  if (!accountsOf(user).some(pausedByOldBuild)) return false;
+  if (!accountsOf(user).some(pausedByUnreadableSeal)) return false;
   let lifted = false;
   await mutateAccounts(user.googleId, (accounts) => {
-    if (!accounts.some(pausedByOldBuild)) return null;
+    if (!accounts.some(pausedByUnreadableSeal)) return null;
     lifted = true;
-    return accounts.map((a) => (pausedByOldBuild(a) ? { ...a, needsPassword: false, lastError: null } : a));
+    return accounts.map((a) => (pausedByUnreadableSeal(a) ? { ...a, needsPassword: false, lastError: null } : a));
   });
   return lifted;
 }
@@ -424,7 +498,7 @@ export async function sealPlaintextPasswords(): Promise<number> {
     .toArray();
   for (const u of users) await mutateAccounts(u.googleId, (accounts) => accounts);
   // And lifts the pauses the previous build left while both were live (see OLD_BUILD_UNREADABLE).
-  const paused = await col.find({ 'accounts.lastError.message': OLD_BUILD_UNREADABLE }).toArray();
+  const paused = await col.find({ 'accounts.lastError.message': { $in: [...UNREADABLE_PAUSES] } }).toArray();
   for (const u of paused) await liftOldBuildPauses(u);
   return users.length;
 }

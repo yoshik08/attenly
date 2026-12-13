@@ -32,4 +32,17 @@ jobs:
           echo "HTTP $code"
           cat /tmp/sync.json
           test "$code" = "200"
+
+      # Both deployments share the database, so they must share SESSION_SECRET: a password
+      # saved on one is only readable on the other with the same key. Fail loudly if not.
+      - name: Check both deployments use the same password key
+        if: always()
+        run: |
+          a=$(curl -s --max-time 30 https://yoshik.xyz/attenly/api/health | python3 -c "import sys,json; print(json.load(sys.stdin).get('passwordKey'))")
+          b=$(curl -s --max-time 30 https://attenly-kl.vercel.app/api/health | python3 -c "import sys,json; print(json.load(sys.stdin).get('passwordKey'))")
+          echo "yoshik.xyz/attenly: $a   attenly-kl: $b"
+          if [ "$a" = "None" ] || [ "$b" = "None" ] || [ "$a" != "$b" ]; then
+            echo "::error::SESSION_SECRET differs between the Vercel projects (or is missing). Copy one value to both and redeploy; put the other in SESSION_SECRET_PREVIOUS."
+            exit 1
+          fi
 # Schedule re-registration 202610041458

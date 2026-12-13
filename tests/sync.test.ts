@@ -93,7 +93,7 @@ test('linking encrypts the password before it reaches the database, mirrored as 
   assert.equal(u?.erpUid, A);
   assert.equal(u?.erpPass, undefined);
   assert.equal(u?.accounts[0].erpPass, undefined);
-  assert.match(u?.creds, /^p1\./);
+  assert.match(u?.creds, /^p2\.[0-9a-f]{10}\./);
   assert.equal(u?.accounts[0].creds, u?.creds);
   assert.ok(!JSON.stringify(u).includes('kl-test-pass'), 'no readable password anywhere in the document');
   assert.equal(seal.openPassword(A, u?.creds), 'kl-test-pass');
@@ -190,7 +190,7 @@ test('a legacy sealed password this server can open is resealed with the passwor
   const u = await userDoc();
   assert.equal(u?.erpPass, undefined);
   assert.equal(u?.accounts[0].erpPass, undefined);
-  assert.match(u?.accounts[0].creds, /^p1\./);
+  assert.match(u?.accounts[0].creds, /^p2\.[0-9a-f]{10}\./);
   assert.equal(u?.creds, u?.accounts[0].creds);
   assert.equal(seal.openPassword(A, u?.creds), 'kl-test-pass');
 });
@@ -215,7 +215,7 @@ test('a plain-text password an older build stored is sealed by a sync and by the
   assert.equal(await users.sealPlaintextPasswords(), 0, 'nothing left to seal');
 });
 
-test('a sealed password from another server pauses the account without touching the ERP', async () => {
+test('a password saved on a deployment with another key never pauses the account for the others', async () => {
   const saved = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'c'.repeat(64);
   const foreign = erp.sealSession({ pw: 'kl-test-pass' });
@@ -230,10 +230,67 @@ test('a sealed password from another server pauses the account without touching 
   assert.ok(r.snapshot, 'still returns the last good data');
   assert.equal((await counters()).logins, before);
   const view = users.viewAccounts((await users.getUser(G))!)[0];
-  assert.equal(view.needsPassword, true);
-  // Re-entering the password (the link flow) resumes syncing.
+  assert.equal(view.needsPassword, true, 'this site asks for it');
+  assert.equal(view.lastError?.message, users.UNREADABLE_HERE);
+  assert.equal((await userDoc())?.accounts[0].needsPassword ?? false, false, 'but nothing is stored: the other site keeps syncing');
+  assert.equal((await userDoc())?.accounts[0].creds, foreign, 'and its seal is untouched');
+  // Re-entering the password here resumes syncing here, and keeps the other site's seal.
   await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
   assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+  assert.deepEqual((await userDoc())?.accounts[0].otherSeals, undefined, 'a pre-p2 seal names no key, so it is not kept');
+  await db.collection('users').updateOne({ googleId: G }, { $unset: { 'accounts.0.otherSeals': '' } });
+});
+
+test('two deployments with different keys both keep syncing once the password is entered on each', async () => {
+  const mine = process.env.SESSION_SECRET;
+  const theirs = 'c'.repeat(64);
+  // Entered on the other site: sealed with its key.
+  process.env.SESSION_SECRET = theirs;
+  const theirSeal = seal.sealPassword(A, 'kl-test-pass');
+  await db.collection('users').updateOne({ googleId: G }, { $set: { creds: theirSeal, 'accounts.0.creds': theirSeal }, $unset: { 'accounts.0.otherSeals': '' } });
+  // Here it can't be read: no pause is written, this site asks for it once.
+  process.env.SESSION_SECRET = mine;
+  assert.equal((await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true })).code, 'needs_password');
+  assert.equal((await userDoc())?.accounts[0].needsPassword ?? false, false);
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
+  assert.deepEqual((await userDoc())?.accounts[0].otherSeals, [theirSeal], 'the other site’s seal is kept');
+  assert.equal((await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true })).code, 'synced');
+  // And the other site still reads its own, after this site's writes.
+  process.env.SESSION_SECRET = theirs;
+  const there = users.findAccount((await users.getUser(G))!, A)!;
+  assert.equal(users.resolvePassword(there)?.password, 'kl-test-pass');
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+  process.env.SESSION_SECRET = mine;
+  await db.collection('users').updateOne({ googleId: G }, { $unset: { 'accounts.0.otherSeals': '' } });
+});
+
+test('SESSION_SECRET_PREVIOUS opens passwords saved with an old key and reseals them', async () => {
+  const mine = process.env.SESSION_SECRET!;
+  const old = 'c'.repeat(64);
+  process.env.SESSION_SECRET = old;
+  const sealed = seal.sealPassword(A, 'kl-test-pass');
+  process.env.SESSION_SECRET = mine;
+  process.env.SESSION_SECRET_PREVIOUS = old;
+  try {
+    await db.collection('users').updateOne({ googleId: G }, { $set: { creds: sealed, 'accounts.0.creds': sealed } });
+    const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
+    assert.equal(r.code, 'synced');
+    const creds = (await userDoc())?.accounts[0].creds;
+    assert.ok(seal.isCurrentSeal(creds), 'resealed with the current key');
+  } finally {
+    delete process.env.SESSION_SECRET_PREVIOUS;
+  }
+  assert.equal(seal.openPassword(A, (await userDoc())?.accounts[0].creds), 'kl-test-pass');
+});
+
+test('the “can’t decrypt” pause older builds stored for every site is lifted', async () => {
+  await db.collection('users').updateOne(
+    { googleId: G },
+    { $set: { 'accounts.0.needsPassword': true, 'accounts.0.lastError': { code: 'needs_password', message: users.CANT_DECRYPT, at: new Date() } } },
+  );
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false, 'not shown where it opens');
+  assert.equal(await users.sealPlaintextPasswords(), 0);
+  assert.equal((await userDoc())?.accounts[0].needsPassword, false, 'lifted by the backend sweep');
 });
 
 test('a pause the previous build left over the new encryption is lifted, on load and by a sync', async () => {
@@ -242,7 +299,7 @@ test('a pause the previous build left over the new encryption is lifted, on load
     'accounts.0.lastError': { code: 'needs_password', message: users.OLD_BUILD_UNREADABLE, at: new Date() },
   };
   await db.collection('users').updateOne({ googleId: G }, { $set: pause });
-  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, true);
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false, 'never shown');
   assert.equal(await users.liftOldBuildPauses((await users.getUser(G))!), true);
   assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
   assert.equal(await users.liftOldBuildPauses((await users.getUser(G))!), false, 'nothing left to lift');
@@ -531,7 +588,7 @@ test('a nickname is cleaned, saved on its own account, and cleared with null or 
   // The password and the other account are untouched.
   const doc = await userDoc();
   const acc = (doc?.accounts as { universityId: string; creds?: string }[]).find((a) => a.universityId === A);
-  assert.match(String(acc?.creds), /^p1\./);
+  assert.match(String(acc?.creds), /^p2\.[0-9a-f]{10}\./);
   assert.equal(await users.setAccountLabel(G, A, '   '), true);
   view = users.viewAccounts((await users.getUser(G))!);
   assert.equal(view.find((a) => a.universityId === A)?.label, null);
