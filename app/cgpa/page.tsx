@@ -1,12 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
-import { ArrowsClockwise, GraduationCap } from '@phosphor-icons/react';
+import { useMemo, useState } from 'react';
+import { ArrowsClockwise, Calculator, GraduationCap } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Figure } from '@/components/motion';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
+import { EstimateCgpa } from '@/components/estimate-cgpa';
 import { computeCGPA, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
 
 export default function CgpaPage() {
@@ -46,11 +47,30 @@ function Cgpa() {
   const overall = useMemo(() => computeCGPA(rows), [rows]);
   const newestFirst = useMemo(() => [...semesters].reverse(), [semesters]);
   const graded = semesters.filter((s) => s.gpa != null);
+  const [estimating, setEstimating] = useState(false);
+  const estimateButton = (
+    <button
+      type="button"
+      className="btn btn-secondary press"
+      aria-expanded={estimating}
+      aria-controls="estimate-cgpa"
+      onClick={() => setEstimating((v) => !v)}
+    >
+      <Calculator size={18} aria-hidden />
+      Estimate CGPA
+    </button>
+  );
+  const estimate = estimating && (
+    <div id="estimate-cgpa">
+      <EstimateCgpa pastRows={rows} onClose={() => setEstimating(false)} />
+    </div>
+  );
 
   if (rows.length === 0) {
     return (
       <section className="page-in">
-        <PageHeader title="CGPA" />
+        <PageHeader title="CGPA" actions={estimateButton} />
+        {estimate}
         <Empty
           icon={GraduationCap}
           title="No graded semesters on the ERP yet."
@@ -76,7 +96,8 @@ function Cgpa() {
 
   return (
     <div className="page-in">
-      <PageHeader title="CGPA" />
+      <PageHeader title="CGPA" actions={estimateButton} />
+      {estimate}
 
       <section
         data-tone="mark"

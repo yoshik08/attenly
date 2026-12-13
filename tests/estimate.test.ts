@@ -1,0 +1,128 @@
+/**
+ * Course handouts (lib/erp/records-parse.ts) and Estimate CGPA (lib/estimate.ts).
+ * The handout HTML follows the real ERP's layout: "Label : value" rows up top, a
+ * delivery plan with its own "EvaluationComponents" column, then the evaluation plan
+ * as Weightage / Max Marks row pairs under rowspanned evaluation types.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseHandout, parseHandoutList } from '../lib/erp/records-parse';
+import { averageSoFar, buildEstimates, gradeFor, project, projectedTotal, type InternalLike } from '../lib/estimate';
+import type { GradeRow } from '../lib/gpa';
+
+const field = (k: string, v: string) => `<tr><td><strong>${k}</strong></td><td><strong class="course-handout">: ${v}</strong></td></tr>`;
+const comp = (name: string, w: string, max: string, lead = '') =>
+  `<tr>${lead}<td rowspan="2"> <b>${name}</b> </td> <td> <p >Weightage</p> </td> <td colspan= "2 "> <p>${w}</p> </td> <td rowspan= "2 " colspan= "2"> <p></p> </td> <td rowspan= "2 " colspan= "2"> <p>180</p> </td> <td colspan="2"><p>3</p></td></tr>` +
+  `<tr> <td ><p >Max Marks</p> </td> <td colspan="2"> <p>${max}</p> </td> <td colspan="2"><p>10</p></td></tr>`;
+const type = (label: string, n: number) => `<td rowspan=${n * 2}> <p ><b>${label.replace(/ /g, '<br/> ')}<br/>Total= 40 %</b></p></td>`;
+
+const HANDOUT = `<html><body>
+<table>${field('Course Title', 'MACHINE LEARNING')}${field('Course Code', '25SC2107E')}${field('L-T-P-S Structure ', '2-0-2-4')}<tr><td><strong>Pre-requisite</strong></td><td>: 25SC1306E-SOMETHING</td></tr>${field('Credits', '4')}</table>
+<table><thead><tr><th>Sess.No.</th><th>Topic</th><th>EvaluationComponents</th></tr></thead><tbody><tr><td>1</td><td>Intro</td><td>End Semester Exam,Mid-Term Examination (Descriptive)</td></tr></tbody></table>
+<table class="table table-bordered"><thead class="table-info"><tr><th><b>Evaluation Type</b></th><th><b>Evaluation Component</b></th><th colspan="3"><b>Weightage/Marks</b></th><th colspan="2">CO1</th></tr></thead><br><p><b>EVALUATION PLAN:</b></p>
+${comp('Term End Project Defence &amp; Demonstration', '16', '60', type('End Semester Summative Evaluation', 2))}${comp('End Semester Exam', '24', '90')}</tr>
+${comp('Hackathon', '12', '150', type('In Semester Formative Evaluation', 1))}</tr>
+${comp('Mid-Term Examination (Descriptive)', '12', '45', type('In Semester Summative Evaluation', 1))}</tr>
+</table></body></html>`;
+
+test('handout: credits, L-T-P-S and the evaluation plan, not the delivery plan', () => {
+  const h = parseHandout(HANDOUT);
+  assert.equal(h.code, '25SC2107E');
+  assert.equal(h.title, 'MACHINE LEARNING');
+  assert.equal(h.credits, 4);
+  assert.equal(h.ltps, '2-0-2-4');
+  assert.deepEqual(h.components, [
+    { type: 'End Semester Summative Evaluation', name: 'Term End Project Defence & Demonstration', weight: 16, max: 60 },
+    { type: 'End Semester Summative Evaluation', name: 'End Semester Exam', weight: 24, max: 90 },
+    { type: 'In Semester Formative Evaluation', name: 'Hackathon', weight: 12, max: 150 },
+    { type: 'In Semester Summative Evaluation', name: 'Mid-Term Examination (Descriptive)', weight: 12, max: 45 },
+  ]);
+});
+
+test('handout: a page without a plan still gives what it has', () => {
+  const h = parseHandout(`<table>${field('Course Code', 'X1')}${field('Credits', '0')}</table>`);
+  assert.equal(h.credits, 0);
+  assert.deepEqual(h.components, []);
+});
+
+test('handouts list: course code, title and the eye icon\'s link', () => {
+  const html = `<div class="summary">Total <b>2</b> items.</div><table class="table"><thead><tr><th>#</th><th>Coursecode</th><th>Coursedesc</th><th>Offerring Year</th><th>Semester</th><th>Offerd By</th><th class="action-column">&nbsp;</th></tr></thead><tbody>
+<tr data-key="0"><td>1</td><td>25SC2107E</td><td>MACHINE LEARNING</td><td>2</td><td>Odd Sem</td><td>CSE-1</td><td><a class="crudjax3" href="/index.php?r=studentinfo%2Fstudentcoursemappingmasterinfoview%2Fviewhandout&amp;id=%A8%23" title="Handout"><span></span></a></td></tr>
+<tr data-key="1"><td>2</td><td>25SP2114</td><td>VOLLEYBALL</td><td>2</td><td>Odd Sem</td><td>CSE-1</td><td></td></tr>
+</tbody></table>`;
+  assert.deepEqual(parseHandoutList(html), [
+    { code: '25SC2107E', title: 'MACHINE LEARNING', href: '/index.php?r=studentinfo%2Fstudentcoursemappingmasterinfoview%2Fviewhandout&id=%A8%23' },
+  ]);
+});
+
+test('grades from a total out of 100, rounded to a whole mark', () => {
+  assert.deepEqual(gradeFor(89.5), { grade: 'O', point: 10 });
+  assert.deepEqual(gradeFor(89.4), { grade: 'A+', point: 9 });
+  assert.deepEqual(gradeFor(70), { grade: 'A', point: 8 });
+  assert.deepEqual(gradeFor(44.6), { grade: 'C', point: 5 });
+  assert.deepEqual(gradeFor(40), { grade: 'P', point: 4 });
+  assert.deepEqual(gradeFor(39.4), { grade: 'F', point: 0 });
+});
+
+const ML: InternalLike = {
+  code: '25SC2107E',
+  title: 'MACHINE LEARNING',
+  components: [
+    { name: 'Mid-Term Examination (Descriptive)', marked: true, weight: 12, weighted: 6.8 },
+    { name: 'Hackathon', marked: true, weight: 12, weighted: 11.44 },
+  ],
+};
+
+test('estimate: marked internals count as they are, the handout\'s other components are asked for', () => {
+  const [c] = buildEstimates([ML], [parseHandout(HANDOUT)]);
+  assert.equal(c.secured, 18.24);
+  assert.equal(c.credits, 4);
+  assert.ok(c.fromHandout);
+  assert.deepEqual(
+    c.unknown.map((u) => [u.name, u.weight]),
+    [
+      ['Term End Project Defence & Demonstration', 16],
+      ['End Semester Exam', 24],
+    ],
+  );
+  // 18.24 + 16 × 50% + 24 × 100% = 50.24
+  assert.equal(projectedTotal(c, { endsemesterexam: 100 }, 50), 50.24);
+  assert.equal(averageSoFar([c]), 76);
+});
+
+test('estimate: with no handout, unmarked internals and the rest of 100 become bars; credits are asked for', () => {
+  const [c] = buildEstimates(
+    [{ ...ML, components: [...ML.components, { name: 'MOOCs Progress Review', marked: false, weight: 8, weighted: null }] }],
+    [],
+  );
+  assert.equal(c.credits, null);
+  assert.ok(!c.fromHandout);
+  assert.deepEqual(
+    c.unknown.map((u) => [u.key, u.weight]),
+    [
+      ['moocsprogressreview', 8],
+      ['rest', 68],
+    ],
+  );
+});
+
+test('estimate: SGPA from the projected grades, CGPA with the past semesters (0-credit courses count nowhere)', () => {
+  const handouts = [parseHandout(HANDOUT), { code: '25SP2114', title: 'VOLLEYBALL', credits: 0, ltps: '', components: [{ type: '', name: 'Viva', weight: 100, max: 40 }] }];
+  const courses = buildEstimates([ML], handouts);
+  assert.equal(courses.length, 2, 'a course only in the handouts is estimated too');
+  const past: GradeRow[] = [
+    { courseCode: 'A1', courseName: 'A1', grade: 'A+', gradePoint: 9, credits: 4, academicYear: '2025-2026', semester: 'Odd Sem' },
+    // A stale row for this term's course is replaced by the projection.
+    { courseCode: '25SC2107E', courseName: 'ML', grade: 'F', gradePoint: 0, credits: 4, academicYear: '2026-2027', semester: 'Odd Sem' },
+  ];
+  // ML: 18.24 + 40 × 100% = 58.24 → B (6). Credits 4 → SGPA 6.00; CGPA (36 + 24) / 8 = 7.50.
+  const p = project(courses, {}, {}, past, 100);
+  assert.equal(p.courses[0].grade, 'B');
+  assert.equal(p.sgpa, 6);
+  assert.equal(p.cgpa, 7.5);
+  assert.equal(p.termCredits, 4);
+  // Credits typed in for a course without them.
+  const noCredits = buildEstimates([ML], []);
+  assert.equal(project(noCredits, {}, {}, [], 100).sgpa, null);
+  assert.equal(project(noCredits, {}, { '25SC2107E': 3 }, [], 100).termCredits, 3);
+});

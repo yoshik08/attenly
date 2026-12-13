@@ -629,3 +629,109 @@ export function paperScanHref(html: string): string | null {
   if (!m) return null;
   return m[1].replace(/&amp;/g, '&').replace(/^index/, '/index');
 }
+
+/* ------------------------------------------------------------------ */
+/* Course handouts (Courses › Handouts)                                */
+/* ------------------------------------------------------------------ */
+
+export interface HandoutRef {
+  code: string;
+  title: string;
+  href: string;
+}
+
+/** The handouts list for a term: one row per course, its eye icon a link to the handout. */
+export function parseHandoutList(html: string): HandoutRef[] {
+  const g = gridWith(html, ['coursecode', 'course code'], ['offer', 'semester']);
+  if (!g) return [];
+  const code = g.headers.findIndex((h) => /course\s*code/i.test(h));
+  const title = g.headers.findIndex((h) => /course\s*(desc|name|title)/i.test(h));
+  return g.rows
+    .map((r) => ({
+      code: at(r, code),
+      title: at(r, title),
+      href: (r.flatMap((c) => c.links).find((l) => /viewhandout/i.test(l.href))?.href ?? '').replace(/^index/, '/index'),
+    }))
+    .filter((h) => h.code && h.href);
+}
+
+export interface HandoutComponent {
+  /** "End Semester Summative Evaluation", "In Semester Formative Evaluation", … */
+  type: string;
+  name: string;
+  /** Share of the course's 100, as the evaluation plan prints it. */
+  weight: number;
+  max: number | null;
+}
+
+export interface Handout {
+  code: string;
+  title: string;
+  credits: number | null;
+  /** "2-0-2-4". */
+  ltps: string;
+  components: HandoutComponent[];
+}
+
+/** A handout's "Label : value" line (Credits, L-T-P-S Structure, Course Code…). */
+function handoutField($: cheerio.CheerioAPI, label: RegExp): string {
+  let out = '';
+  $('tr').each((_, tr) => {
+    if (out) return;
+    const tds = $(tr).children('td');
+    if (tds.length < 2) return;
+    if (label.test(clean($(tds[0]).text()))) out = clean($(tds[1]).text()).replace(/^:\s*/, '');
+  });
+  return out;
+}
+
+/**
+ * One course handout: its credits and its evaluation plan. The plan is a table of
+ * pairs of rows per component (a "Weightage" row, then a "Max Marks" row), grouped
+ * under an evaluation type ("End Semester Summative Evaluation Total= 40 %").
+ */
+export function parseHandout(html: string): Handout {
+  const $ = cheerio.load(html);
+  const credits = numOrNull(handoutField($, /^credits$/i));
+  const out: Handout = {
+    code: handoutField($, /^course\s*code$/i),
+    title: handoutField($, /^course\s*title$/i),
+    credits,
+    ltps: handoutField($, /^l-?t-?p-?s/i).replace(/\s+/g, ''),
+    components: [],
+  };
+  const table = $('table')
+    .toArray()
+    .find((t) => {
+      // The delivery plan has an "EvaluationComponents" column too; the plan is the one with weightage.
+      const head = $(t).find('th').text();
+      return /evaluation\s*component/i.test(head) && /weightage/i.test(head);
+    });
+  if (!table) return out;
+  let type = '';
+  let last: HandoutComponent | null = null;
+  $(table)
+    .find('tr')
+    .each((_, tr) => {
+      const cells = $(tr)
+        .children('td')
+        .toArray()
+        .map((td) => clean($(td).text()));
+      if (cells.length === 0) return;
+      const w = cells.findIndex((c) => /^weightage$/i.test(c));
+      const m = cells.findIndex((c) => /^max\.?\s*marks$/i.test(c));
+      if (w >= 0) {
+        // [type?] [component] Weightage <weight> …
+        const before = cells.slice(0, w);
+        if (before.length >= 2) type = before[before.length - 2].replace(/\s*total\s*=.*$/i, '').trim();
+        const name = before[before.length - 1] ?? '';
+        const weight = numOrNull(cells[w + 1]);
+        last = name && weight != null ? { type, name, weight, max: null } : null;
+        if (last) out.components.push(last);
+      } else if (m >= 0 && last) {
+        last.max = numOrNull(cells[m + 1]);
+        last = null;
+      }
+    });
+  return out;
+}

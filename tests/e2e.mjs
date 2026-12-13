@@ -670,6 +670,36 @@ test('CGPA: one SGPA per semester, each from its own courses; the CGPA over all'
   await ctx.close();
 });
 
+test('CGPA: Estimate CGPA reads internals and handouts and asks for the rest in bars', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/cgpa`);
+  await page.getByRole('button', { name: 'Estimate CGPA' }).click();
+  const est = page.getByRole('region', { name: 'Estimate CGPA' });
+  // Marked so far: mid-term 24/45 of 20 and practicals 93/100 of 15 → 24.62 of 35, a 70% average.
+  const all = est.getByLabel('Everything not marked yet');
+  await est.getByText('Your internals so far average 70%').waitFor();
+  const cards = est.locator('article');
+  await cards.first().waitFor();
+  const n = await cards.count();
+  await cards.first().getByText('24.62 of 35 secured', { exact: false }).waitFor();
+  // From the handout: the end exam, home assignment and the unmarked MOOCs are asked for.
+  for (const name of ['End Semester Exam', 'Home Assignment and Textbook', 'MOOCs Evaluation (Certificate + Test)']) {
+    await cards.first().getByLabel(name).waitFor();
+  }
+  assert.equal(await cards.first().getByLabel('Mid-Term Examination (Descriptive)').count(), 0, 'a marked component is not asked for');
+  await all.fill('100');
+  // 24.62 + 65 = 89.62 → 90 → O in every course.
+  await est.getByLabel('Estimated grade O').nth(n - 1).waitFor();
+  await all.fill('0');
+  await est.getByLabel('Estimated grade F').nth(n - 1).waitFor();
+  // One bar moved on its own; it is kept for next time.
+  await cards.first().getByLabel('End Semester Exam').fill('100');
+  await page.reload();
+  await page.getByRole('button', { name: 'Estimate CGPA' }).click();
+  await page.getByRole('region', { name: 'Estimate CGPA' }).locator('article').first().getByText('100%').waitFor();
+  await ctx.close();
+});
+
 test('calculator: rounding, both lines, validation, saved results', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(`${st.app}/calculator`);

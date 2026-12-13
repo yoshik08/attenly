@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { RecordData } from '@/lib/erp/records';
-import { RECORD_MAX_AGE, type RecordSet } from '@/lib/record-sets';
+import { RECORD_MAX_AGE, TERMED_SETS, type RecordSet } from '@/lib/record-sets';
 import { localPost } from './local';
 import { useStore } from './store';
 
@@ -106,9 +106,9 @@ export function useRecord<S extends RecordSet>(
           return;
         }
         const fetchedAt = d.fetchedAt ?? new Date().toISOString();
-        // Marks for a term the ERP didn't have come back for another one: not kept under the term asked for.
+        // Marks (or handouts) for a term the ERP didn't have come back for another one: not kept under the term asked for.
         const got = (d.data as { term?: { academicyear?: string; semesterid?: string } | null }).term;
-        const otherTerm = set === 'marks' && ay && sem && got != null && (got.academicyear !== ay || got.semesterid !== sem);
+        const otherTerm = TERMED_SETS.includes(set) && ay && sem && got != null && (got.academicyear !== ay || got.semesterid !== sem);
         if (!otherTerm) writeLocal(key, { data: d.data, fetchedAt });
         setState({ data: d.data, fetchedAt, loading: false, error: d.stale ? (d.error ?? null) : null, code: null, stale: Boolean(d.stale) });
       } catch {

@@ -68,6 +68,50 @@ function componentPage(id, user) {
   return title + grid(headers, [[1, code, 'COURSE', '', user, ...parts, max, weight, total, ((total / max) * weight).toFixed(3)]]);
 }
 
+/**
+ * A course handout's evaluation plan, as the real ERP lays it out: per component a
+ * "Weightage" row and a "Max Marks" row, under its evaluation type. Weights add to 100;
+ * three of them match COMPONENTS above by name.
+ */
+const PLAN = [
+  ['End Semester Summative Evaluation', [['End Semester Exam', 40, 90]]],
+  ['In Semester Formative Evaluation', [['Practical Continuous Evaluation', 15, 100], ['Home Assignment and Textbook', 5, 60]]],
+  ['In Semester Summative Evaluation', [['Mid-Term Examination (Descriptive)', 20, 45], ['MOOCs Evaluation (Certificate + Test)', 20, 100]]],
+];
+
+function handoutList(term, yearLabel, semLabel) {
+  const rows = (term?.courses ?? []).map((c, i) => [
+    i + 1,
+    c.code,
+    c.title.toUpperCase(),
+    2,
+    semLabel,
+    'CSE-1',
+    `<a class="crudjax3" href="/index.php?r=studentinfo%2Fstudentcoursemappingmasterinfoview%2Fviewhandout&amp;id=${c.code}~${encodeURIComponent(c.title)}" title="Handout" data-pjax="0"><span class="fa-eye"></span></a>`,
+  ]);
+  return `<h4 class="redflag">Course Handouts</h4>${grid(['#', 'Coursecode', 'Coursedesc', 'Offerring Year', 'Semester', 'Offerd By', ''], rows)}`;
+}
+
+function handoutPage(id) {
+  const [code, title] = String(id).split('~');
+  const field = (k, v) => `<tr><td><strong>${k}</strong></td><td><strong>: ${esc(v)}</strong></td></tr>`;
+  const head = `<table>${field('Course Title', decodeURIComponent(title ?? '').toUpperCase())}${field('Course Code', code)}${field('L-T-P-S Structure ', '3-0-2-0')}${field('Credits', 4)}</table>`;
+  // The delivery plan's own "EvaluationComponents" column, which isn't the plan.
+  const delivery = `<table><thead><tr><th>Sess.No.</th><th>Topic</th><th>EvaluationComponents</th></tr></thead><tbody><tr><td>1</td><td>Intro</td><td>End Semester Exam</td></tr></tbody></table>`;
+  const rows = PLAN.map(([type, comps]) => {
+    const first = `<td rowspan=${comps.length * 2}><p><b>${type.replace(/ /g, '<br/> ')}<br/>Total= ${comps.reduce((a, c) => a + c[1], 0)} %</b></p></td>`;
+    return comps
+      .map(
+        ([name, w, max], i) =>
+          `<tr>${i === 0 ? first : ''}<td rowspan="2"><b>${esc(name)}</b></td><td><p>Weightage</p></td><td colspan="2"><p>${w}</p></td><td rowspan="2" colspan="2"><p></p></td><td rowspan="2" colspan="2"><p>180</p></td></tr>` +
+          `<tr><td><p>Max Marks</p></td><td colspan="2"><p>${max}</p></td></tr>`,
+      )
+      .join('');
+  }).join('');
+  const plan = `<table class="table table-bordered"><thead class="table-info"><tr><th><b>Evaluation Type</b></th><th><b>Evaluation Component</b></th><th colspan="3"><b>Weightage/Marks</b></th><th colspan="2"><b>Assessment Dates</b></th><th colspan="2"><b>Duration (Minutes)</b></th></tr></thead><br><p><b>EVALUATION PLAN:</b></p>${rows}</table>`;
+  return `<div>Course Handout</div>${head}${delivery}${plan}`;
+}
+
 const PAPERS = [
   ['24CS2201', 'DESIGN AND ANALYSIS OF ALGORITHMS'],
   ['24CS2203', 'OPERATING SYSTEMS'],
@@ -273,6 +317,17 @@ export async function handleRecords({ r, req, url, s, user, st, readBody, send, 
     const sl = semesters.find(([id]) => id === sem)?.[1] ?? '';
     return ok(internalsList(st.terms[`${ay}:${sem}`], yl, sl));
   }
+  if (r === 'studentinfo/studentcoursemappingmasterinfoview/getstudentcourseshandouts') {
+    if (failing('handouts')) return send(500, 'Internal Server Error'), true;
+    if (req.method === 'GET') return ok(internalsForm(s.csrf, years, semesters));
+    const form = new URLSearchParams(await readBody());
+    const ay = form.get('DynamicModel[academicyear]');
+    const sem = form.get('DynamicModel[semester]');
+    const yl = years.find(([id]) => id === ay)?.[1] ?? '';
+    const sl = semesters.find(([id]) => id === sem)?.[1] ?? '';
+    return ok(handoutList(st.terms[`${ay}:${sem}`], yl, sl));
+  }
+  if (r === 'studentinfo/studentcoursemappingmasterinfoview/viewhandout') return ok(handoutPage(url.searchParams.get('id')));
   if (/^examsection\/examstudentcourseinternal(summative|formative)[a-z]*\/index_student_marks$/.test(r)) {
     return ok(componentPage(url.searchParams.get('id'), user));
   }

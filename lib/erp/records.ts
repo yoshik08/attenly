@@ -22,6 +22,8 @@ import {
   parseDues,
   parseFeeLedger,
   parseFormTerms,
+  parseHandout,
+  parseHandoutList,
   parseInternalLinks,
   parsePaperList,
   parsePaperQuestions,
@@ -34,6 +36,7 @@ import {
   type DueLine,
   type ExamSeat,
   type FormTerm,
+  type Handout,
   type InternalCourse,
   type LedgerRow,
   type Paper,
@@ -50,9 +53,10 @@ const ROUTES = {
   dues: 'nodues/noduesstudentdocumentsinfo/my_dues_fines_student',
   circulars: 'registraroffice/registrarofficecircularsvisibilitylistinfo/tab_index_personal',
   courses: 'studentinfo/studentcoursemappingmasterinfoview/tab_index_personal',
+  handouts: 'studentinfo/studentcoursemappingmasterinfoview/getstudentcourseshandouts',
 } as const;
 
-export { RECORD_MAX_AGE, RECORD_SETS, type RecordSet } from '../record-sets';
+export { RECORD_MAX_AGE, RECORD_SETS, TERMED_SETS, type RecordSet } from '../record-sets';
 
 export interface MarksData {
   /** The year × semester pairs the ERP offers this student, newest first. */
@@ -81,6 +85,12 @@ export interface CoursesData {
   /** Every class the student was mapped to: course × L/T/P/S, with section and faculty. */
   classes: CourseClass[];
 }
+export interface HandoutsData {
+  terms: FormTerm[];
+  term: FormTerm | null;
+  /** Each course's credits and evaluation plan (component weightages out of 100). */
+  handouts: Handout[];
+}
 export interface RecordData {
   marks: MarksData;
   papers: PapersData;
@@ -88,6 +98,7 @@ export interface RecordData {
   fees: FeesData;
   circulars: CircularsData;
   courses: CoursesData;
+  handouts: HandoutsData;
 }
 
 /** Runs `fn` over `items`, at most `n` at a time, keeping order. */
@@ -107,6 +118,10 @@ async function pool<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): P
 
 const sameTerm = (t: FormTerm, ay?: string, sem?: string) => Boolean(ay && sem && t.academicyear === ay && t.semesterid === sem);
 
+/** The term asked for when the form offers it, else the newest regular semester. */
+const pickTerm = (terms: FormTerm[], want: { ay?: string; sem?: string }) =>
+  terms.find((t) => sameTerm(t, want.ay, want.sem)) ?? terms.find((t) => !/term\s*3|summer/i.test(t.semester)) ?? terms[0] ?? null;
+
 async function readMarks(session: AuthedSession, want: { ay?: string; sem?: string }): Promise<MarksData> {
   // Exam seating is a page of its own: when it fails, the marks still show (without seats).
   const seatingRead = erpPage(session, ROUTES.seating).catch((e: unknown) => {
@@ -116,7 +131,7 @@ async function readMarks(session: AuthedSession, want: { ay?: string; sem?: stri
   });
   const [form, seatingPage] = await Promise.all([erpPage(session, ROUTES.internals), seatingRead]);
   const terms = parseFormTerms(form.html);
-  const term = terms.find((t) => sameTerm(t, want.ay, want.sem)) ?? terms.find((t) => !/term\s*3|summer/i.test(t.semester)) ?? terms[0] ?? null;
+  const term = pickTerm(terms, want);
   const seating = seatingPage ? parseSeating(seatingPage.html) : [];
   if (!term) return { terms, term: null, courses: [], seating };
   const list = await erpSearch(
@@ -134,6 +149,32 @@ async function readMarks(session: AuthedSession, want: { ay?: string; sem?: stri
     courses[ci].components.push(m ? { name: comp.name, marked: m.total != null || m.weighted != null, ...m } : { name: comp.name, marked: false });
   });
   return { terms, term, courses, seating };
+}
+
+/** Courses › Handouts for a term: every course's handout, for its credits and evaluation plan. */
+async function readHandouts(session: AuthedSession, want: { ay?: string; sem?: string }): Promise<HandoutsData> {
+  const form = await erpPage(session, ROUTES.handouts);
+  const terms = parseFormTerms(form.html);
+  const term = pickTerm(terms, want);
+  if (!term) return { terms, term: null, handouts: [] };
+  const list = await erpSearch(
+    session,
+    ROUTES.handouts,
+    { 'DynamicModel[academicyear]': term.academicyear, 'DynamicModel[semester]': term.semesterid },
+    form.html,
+  );
+  const refs = parseHandoutList(list.html);
+  // A handout that fails to load still leaves its course listed, without a plan.
+  const handouts = await pool(refs, 4, async (ref) => {
+    try {
+      const h = parseHandout((await erpPage(session, ref.href)).html);
+      return { ...h, code: h.code || ref.code, title: h.title || ref.title };
+    } catch (e) {
+      if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
+      return { code: ref.code, title: ref.title, credits: null, ltps: '', components: [] };
+    }
+  });
+  return { terms, term, handouts };
 }
 
 async function readPapers(session: AuthedSession): Promise<PapersData> {
@@ -202,6 +243,8 @@ export async function readRecord<S extends RecordSet>(
       return (await readFees(session)) as RecordData[S];
     case 'courses':
       return (await readCourses(session)) as RecordData[S];
+    case 'handouts':
+      return (await readHandouts(session, opts)) as RecordData[S];
     default:
       return (await readCirculars(session)) as RecordData[S];
   }

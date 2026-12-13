@@ -17,6 +17,7 @@ It's a student project and has nothing to do with KL University officially.
 - Plan the day, Forecast up to the last instruction day, and Estimate bunk days: give it a target and it picks the days you can take off.
 - History of every class, holidays, room changes and class timings.
 - Marks, answer booklets, courses, CGPA, fee payments, circulars and your profile.
+- Estimate CGPA: takes the internals already on the ERP and each course's handout (Courses › Handouts) for its credits and evaluation plan, then gives you a bar for every mark that isn't in yet (end exam, project, …) and shows the SGPA and CGPA they'd come to.
 - Feedback: fills every pending feedback form with the answer you pick.
 - Dark, light and OLED themes, and an iOS widget through Scriptable.
 
