@@ -33,8 +33,8 @@ export default function PrivacyPage() {
       <h2 className="h2 mt-12">Signing in without Google</h2>
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
         <li>
-          Attenly logs the University ID and the name shown on the ERP login screen for every sign-in this way. It does
-          not log or store the password.
+          Attenly logs the University ID for every sign-in this way, and the name on your ERP profile too once you’ve
+          opened Profile at least once. It does not log or store the password.
         </li>
         <li>Beyond that log entry, Attenly’s database stores nothing else about you: no account, no synced data.</li>
         <li>
