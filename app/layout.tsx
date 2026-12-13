@@ -56,13 +56,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </StoreProvider>
         </AuthProvider>
         {/* Pin the endpoints: the default per-project hashed observability path
-            404s behind the yoshik.xyz proxy, /_vercel/insights is rewritten there. */}
-        <Analytics
-          scriptSrc="/_vercel/insights/script.js"
-          viewEndpoint="/_vercel/insights/view"
-          eventEndpoint="/_vercel/insights/event"
-          sessionEndpoint="/_vercel/insights/session"
-        />
+            404s behind the yoshik.xyz proxy, /_vercel/insights is rewritten there.
+            Only on Vercel: anywhere else /_vercel/insights doesn't exist and 404s. */}
+        {process.env.VERCEL ? (
+          <Analytics
+            scriptSrc="/_vercel/insights/script.js"
+            viewEndpoint="/_vercel/insights/view"
+            eventEndpoint="/_vercel/insights/event"
+            sessionEndpoint="/_vercel/insights/session"
+          />
+        ) : null}
       </body>
     </html>
   );

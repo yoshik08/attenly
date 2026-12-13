@@ -106,7 +106,9 @@ test('health check reports the database and the built-in captcha reader without 
   // Passwords are sealed with a key from SESSION_SECRET; the fingerprint lets both deployments be compared.
   assert.equal(d.passwords, 'encrypted');
   assert.match(d.passwordKey, /^[0-9a-f]+$/);
-  assert.deepEqual(Object.keys(d).sort(), ['db', 'linkedUsers', 'ms', 'ok', 'passwordKey', 'passwords', 'solver']);
+  // Old keys from SESSION_SECRET_PREVIOUS, by fingerprint (none in the test stack).
+  assert.ok(Array.isArray(d.previousPasswordKeys));
+  assert.deepEqual(Object.keys(d).sort(), ['db', 'linkedUsers', 'ms', 'ok', 'passwordKey', 'passwords', 'previousPasswordKeys', 'solver']);
 });
 
 test('signed out: the gate explains the app and starts Google sign-in', async () => {
@@ -1321,7 +1323,8 @@ test('a password changed on the ERP pauses syncing until it is re-entered', asyn
   await page.getByRole('button', { name: /Synced just now/ }).waitFor({ timeout: 30_000 });
   const doc = await mongo.db('skipwise').collection('users').findOne({ googleId: st.users.main.sub });
   assert.equal(doc.erpPass, undefined);
-  assert.match(doc.creds, /^p1\./, 'the new password is stored encrypted');
+  // Sealed, and the seal names its key (p2.<fingerprint>.) so other deployments can tell it apart.
+  assert.match(doc.creds, /^p2\.[0-9a-f]+\./, 'the new password is stored encrypted');
   assert.ok(!JSON.stringify(doc).includes('new-erp-pass'));
   await control({ password: { id: '9900000001', value: 'kl-test-pass' } });
   // Back to the original password, as an older build's plain-text copy: the next write seals it.
@@ -1724,14 +1727,23 @@ test('motion: the sign-in rings sweep on the shared easing token', async () => {
 
 test('accessibility: no serious or critical WCAG 2.2 AA issues on any screen', async () => {
   const problems = [];
-  for (const [who, viewport] of [[null, { width: 390, height: 844 }], ['main', { width: 390, height: 844 }], ['main', { width: 1440, height: 900 }]]) {
+  // The light theme has its own palette (warm cream), so its contrast is checked too, on phones.
+  const runs = [
+    [null, { width: 390, height: 844 }, null],
+    ['main', { width: 390, height: 844 }, null],
+    ['main', { width: 1440, height: 900 }, null],
+    ['main', { width: 390, height: 844 }, 'light'],
+  ];
+  for (const [who, viewport, theme] of runs) {
     const { ctx, page } = await ctxFor(who, { viewport, reducedMotion: 'reduce' });
+    if (theme) await ctx.addInitScript((t) => localStorage.setItem('attenly:theme', t), theme);
     for (const path of who ? ['/', '/timetable', '/plan', '/forecast', '/history', '/payments', '/cgpa', '/marks', '/booklets', '/courses', '/profile', '/circulars', '/calculator', '/settings', '/privacy'] : ['/', '/privacy']) {
       await page.goto(st.app + path, { waitUntil: 'networkidle' });
       await page.waitForTimeout(500);
+      if (theme) assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       for (const v of r.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) {
-        problems.push(`${who ?? 'signed-out'} ${viewport.width}px ${path}: ${v.id} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+        problems.push(`${who ?? 'signed-out'} ${viewport.width}px${theme ? ' ' + theme : ''} ${path}: ${v.id} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
       }
     }
     await ctx.close();
