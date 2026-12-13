@@ -86,6 +86,7 @@ export function cleanHolidays(input: unknown): Holiday[] {
   if (!Array.isArray(input)) return [];
   const out: Holiday[] = [];
   const seen = new Set<string>();
+  const ids = new Set<string>();
   for (const raw of input) {
     if (!raw || typeof raw !== 'object') continue;
     const h = raw as Record<string, unknown>;
@@ -95,7 +96,10 @@ export function cleanHolidays(input: unknown): Holiday[] {
     const dupe = `${range.from}|${range.to}|${name.toLowerCase()}`;
     if (seen.has(dupe)) continue;
     seen.add(dupe);
-    const id = typeof h.id === 'string' && ID.test(h.id) ? h.id : newId();
+    // Ids name an entry to edit or delete: two entries never share one.
+    let id = typeof h.id === 'string' && ID.test(h.id) && !ids.has(h.id) ? h.id : newId();
+    while (ids.has(id)) id = newId();
+    ids.add(id);
     out.push({ id, ...range, name });
   }
   out.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));

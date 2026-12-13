@@ -207,3 +207,53 @@ test('scriptable: each account’s widget keeps its own fallback file', () => {
   assert.ok(file(a) && file(b) && file(a) !== file(b));
   assert.ok(!file(a)!.includes('2500000001'));
 });
+
+test('booklet scans: a gzipped ERP answer doesn’t pass its compressed Content-Length on', async () => {
+  const { createServer } = await import('node:http');
+  const { gzipSync } = await import('node:zlib');
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(4000, 0x20)]);
+  const gz = gzipSync(pdf);
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip', 'Content-Length': String(gz.length) });
+    res.end(gz);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address() as { port: number };
+  // The client reads ERP_BASE when it loads: point it at this server first.
+  const before = process.env.ERP_BASE;
+  process.env.ERP_BASE = `http://127.0.0.1:${port}`;
+  try {
+    const { erpStream, ERP_BASE } = await import('../lib/erp/client');
+    assert.equal(ERP_BASE, `http://127.0.0.1:${port}`, 'the ERP client loaded before this test could point it here');
+    const scan = await erpStream({ jar: { a: '1' }, csrf: 'x', exp: Date.now() + 60_000 }, '/scan.pdf');
+    assert.notEqual(scan.length, gz.length);
+    const res = await scanResponse(scan, { courseCode: 'CS1', exam: 'Mid 1', academicYear: '30', semester: '1' });
+    assert.equal(Buffer.from(await res.arrayBuffer()).length, pdf.length);
+  } finally {
+    if (before === undefined) delete process.env.ERP_BASE;
+    else process.env.ERP_BASE = before;
+    server.close();
+  }
+});
+
+test('holidays: two entries never keep the same id (deleting one would delete both)', async () => {
+  const { cleanHolidays } = await import('../lib/prefs');
+  const list = cleanHolidays([
+    { id: 'same', from: '2026-12-24', to: '2026-12-25', name: 'Christmas' },
+    { id: 'same', from: '2027-01-14', to: '2027-01-15', name: 'Sankranti' },
+  ]);
+  assert.equal(list.length, 2);
+  assert.notEqual(list[0].id, list[1].id);
+  assert.equal(list[0].id, 'same');
+});
+
+test('widget: settings missing or malformed become usable ones, never a crash', async () => {
+  const { cleanWidgetSettings } = await import('../lib/widget-token');
+  const { summarize } = await import('../lib/insights');
+  const s = cleanWidgetSettings({ target: '80', weights: { L: 'x', P: 50 }, tcbr: null, courseTargets: { C1: 300, C2: 'no' } });
+  assert.equal(s.target, 80);
+  assert.deepEqual(s.weights, { ...DEFAULT_WEIGHTS, P: 50 });
+  assert.deepEqual(s.tcbr, { enabled: false, perCourse: {} });
+  assert.deepEqual(s.courseTargets, { C1: 100 });
+  assert.equal(summarize(L('C1', 10, 9), cleanWidgetSettings(undefined)).pct, 90);
+});
