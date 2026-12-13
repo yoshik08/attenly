@@ -6,7 +6,7 @@ import { useStore } from '@/components/store';
 import { BootScreen, LoadError } from '@/components/states';
 import { FirstLink, SignIn } from '@/components/gate';
 import { Footnote, PageHeader } from '@/components/page';
-import { MonthCalendar, dayCellClass, MONTHS } from '@/components/month-calendar';
+import { DayMarks, DayNum, MonthCalendar, dayCellClass, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { dateOfKey, fmtRange } from '@/components/dates';
 import { WEEK } from '@/lib/insights';
@@ -163,7 +163,6 @@ function Holidays() {
                   onClick={() => pick(key)}
                   className={cn(
                     dayCellClass,
-                    'gap-1',
                     selected
                       ? 'bg-fg text-black'
                       : h
@@ -176,8 +175,8 @@ function Holidays() {
                     isToday && !selected && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
-                  {date.getDate()}
-                  {h && !selected && <span className="h-[4px] w-[4px] rounded-full bg-fg/70" aria-hidden />}
+                  <DayNum day={date.getDate()} marked />
+                  {h && !selected && <DayMarks dots={['bg-fg/70']} />}
                 </button>
               );
             }}

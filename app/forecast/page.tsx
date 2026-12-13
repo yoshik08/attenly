@@ -9,7 +9,7 @@ import { Ring } from '@/components/ring';
 import { Sheet } from '@/components/overlay';
 import { Band } from '@/components/course';
 import { Footnote, Notice, PageHeader } from '@/components/page';
-import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
+import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { courseTcbr, emptyPlan, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { planBunkDays } from '@/lib/bunk';
@@ -335,7 +335,6 @@ function Forecast() {
                   onClick={() => cycle(key, fixed)}
                   className={cn(
                     dayCellClass,
-                    'gap-1',
                     !live
                       ? 'text-fg-3/50'
                       : state === 'present'
@@ -347,14 +346,10 @@ function Forecast() {
                     isToday && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
-                  {date.getDate()}
-                  {live && saved && <span className="h-[4px] w-[4px] rounded-full bg-fg/70" aria-hidden />}
+                  <DayNum day={date.getDate()} marked />
+                  {live && saved && <DayMarks dots={['bg-fg/70']} />}
                   {live && state !== 'holiday' && classes > 0 && (
-                    <span className="flex gap-[2.5px]" aria-hidden>
-                      {Array.from({ length: Math.min(classes, 6) }, (_, i) => (
-                        <span key={i} className={cn('h-[4px] w-[4px] shrink-0 rounded-full', state === 'absent' ? 'bg-det' : 'bg-fg/55')} />
-                      ))}
-                    </span>
+                    <DayMarks dots={Array.from({ length: Math.min(classes, 6) }, () => (state === 'absent' ? 'bg-det' : 'bg-fg/55'))} />
                   )}
                 </button>
               );
@@ -626,7 +621,7 @@ function Forecast() {
                   isToday && !picked && 'shadow-[inset_0_0_0_2px_var(--color-fg)]',
                 )}
               >
-                {date.getDate()}
+                <DayNum day={date.getDate()} />
               </button>
             );
           }}

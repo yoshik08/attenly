@@ -303,6 +303,13 @@ button:disabled {
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+/* A time of day: the UI face with fixed-width figures, so 9:00 and 11:50
+   line up in a column without switching to the mono face. */
+.clock {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 520;
+  letter-spacing: 0;
+}
 .balance {
   text-wrap: balance;
 }
@@ -1305,4 +1312,54 @@ select optgroup {
 .range:focus-visible::-moz-range-thumb {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Calendar day cells (components/month-calendar.tsx). The number is placed, not
+   flowed, so a day with marks, a day without, a holiday and a weekend all put
+   their date on the same line; the marks hang from a fixed foot. */
+.day-cell {
+  line-height: 1;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  letter-spacing: -0.01em;
+}
+.day-num {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  line-height: 1;
+}
+.day-num-up {
+  transform: translateY(calc(-50% - 0.3em));
+}
+.day-marks {
+  --d: 4.5px;
+  --g: 2.5px;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 20%;
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--g);
+  /* Exactly --m dots wide, so a long day breaks into two balanced rows. */
+  max-width: calc(var(--m) * var(--d) + (var(--m) - 1) * var(--g) + 0.5px);
+}
+.day-marks-dense {
+  --d: 4px;
+  --g: 2px;
+  bottom: 15%;
+}
+@media (min-width: 640px) {
+  .day-marks {
+    max-width: calc(var(--n) * var(--d) + (var(--n) - 1) * var(--g) + 0.5px);
+  }
+}
+.day-marks > span {
+  width: var(--d);
+  height: var(--d);
+  flex: none;
+  border-radius: 999px;
 }

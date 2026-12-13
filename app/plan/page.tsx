@@ -283,7 +283,7 @@ function PlanTheDay() {
               <div className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 lg:grid-cols-[64px_minmax(0,1fr)_auto_auto] lg:gap-x-5">
                 <div>
                   <span className="figure block text-[22px] leading-none">{p.period.replace(/\D/g, '')}</span>
-                  <span className="mono mt-1 block text-[11px] text-fg-3">{clockOf(startOf(p)).split(' ')[0]}</span>
+                  <span className="clock mt-1 block text-[11.5px] text-fg-3">{clockOf(startOf(p)).split(' ')[0]}</span>
                 </div>
 
                 <div className="min-w-0">

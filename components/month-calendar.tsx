@@ -25,7 +25,35 @@ export const dayKey = (d: Date) =>
 
 /** The one day-cell shape: a rounded square that fills its column. Callers add the tone. */
 export const dayCellClass =
-  'press relative flex aspect-square w-full flex-col items-center justify-center rounded-[14px] text-[14px] font-semibold tnum disabled:cursor-not-allowed';
+  'press day-cell relative flex aspect-square w-full flex-col items-center justify-center rounded-[14px] text-[14px] font-semibold tnum disabled:cursor-not-allowed';
+
+/**
+ * The date in a cell. In a calendar that marks days, every number sits at the
+ * same height whether or not its day has marks, so a row reads level.
+ */
+export function DayNum({ day, marked = false }: { day: number; marked?: boolean }) {
+  return <span className={marked ? 'day-num day-num-up' : 'day-num'}>{day}</span>;
+}
+
+/**
+ * A day's marks: dots pinned to the cell's foot, centred, never wider than
+ * the cell. A long day folds into two rows on phones (top row the longer one).
+ */
+export function DayMarks({ dots }: { dots: string[] }) {
+  const n = dots.length;
+  if (n === 0) return null;
+  const style = {
+    '--m': n > 5 ? Math.ceil(n / 2) : n,
+    '--n': n > 8 ? Math.ceil(n / 2) : n,
+  } as React.CSSProperties;
+  return (
+    <span className={n > 6 ? 'day-marks day-marks-dense' : 'day-marks'} style={style} aria-hidden>
+      {dots.map((c, i) => (
+        <span key={i} className={c} />
+      ))}
+    </span>
+  );
+}
 
 /**
  * The month grid History, Forecast and the last-instruction-day picker share:
@@ -76,7 +104,7 @@ export function MonthCalendar({
       <div className="mt-5" role="group" aria-label={label}>
         <div className="grid grid-cols-7 gap-1.5">
           {DAY_HEADS.map((d) => (
-            <span key={d} className="pb-1 text-center text-[11.5px] font-semibold text-fg-3" aria-hidden>
+            <span key={d} className="pb-1 text-center text-[11.5px] font-semibold tracking-[0.01em] text-fg-3" aria-hidden>
               {d}
             </span>
           ))}

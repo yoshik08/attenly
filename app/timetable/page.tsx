@@ -453,7 +453,7 @@ function WeekGrid({
           r.kind === 'period' ? (
             <div key={`h${r.n}`} className="flex flex-col items-end pr-1 pt-1.5" style={{ gridColumn: 1, gridRow: i + 2 }}>
               <span className="figure text-[16px] text-fg-2">{r.n}</span>
-              {startOf(r.sample) && <span className="mono mt-0.5 whitespace-nowrap text-[11px] text-fg-3">{clockOf(startOf(r.sample))}</span>}
+              {startOf(r.sample) && <span className="clock mt-0.5 whitespace-nowrap text-[11.5px] text-fg-3">{clockOf(startOf(r.sample))}</span>}
             </div>
           ) : (
             <div key={`g${r.after}`} aria-hidden className="flex items-center" style={{ gridColumn: '2 / -1', gridRow: i + 2 }}>
@@ -663,7 +663,7 @@ function DayAgenda({
               >
                 <span className="relative z-10 flex w-[44px] shrink-0 flex-col items-center pt-3.5">
                   <span className={cn('figure rounded-full bg-black px-1 text-[16px] leading-none', live ? 'text-fg' : 'text-fg-2')}>{range(b)}</span>
-                  {start && <span className="mono mt-1.5 bg-black text-[10.5px] text-fg-3">{clockOf(start).split(' ')[0]}</span>}
+                  {start && <span className="clock mt-1.5 bg-black text-[11px] text-fg-3">{clockOf(start).split(' ')[0]}</span>}
                 </span>
                 <Link
                   href={`/#course-${b.code}`}

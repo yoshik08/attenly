@@ -220,7 +220,7 @@ export function UpNext({
           <ol className="mt-2 flex-1">
             {[first, ...rest].map((r, i) => (
               <li key={`${r.p.period}-${r.p.subjectCode}`} data-tone={r.call.tone} className={cn('flex items-center gap-3 py-2.5', i > 0 && 'hair-t')}>
-                <span className="mono w-[62px] shrink-0 text-[12.5px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
+                <span className="clock w-[62px] shrink-0 text-[13px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
                 <span className="min-w-0 flex-1">
                   <span className={cn('block truncate text-[14px] font-medium', i === 0 && 'text-fg')}>{r.title}</span>
                   <span className="block truncate text-[12px] text-fg-3">

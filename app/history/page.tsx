@@ -5,7 +5,7 @@ import { ClockCounterClockwise } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
-import { MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
+import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey } from '@/lib/math';
 import { aheadToday, clockOf, courseTitle, endOf, minutesOf, sortPeriods, startOf, WEEK } from '@/lib/insights';
@@ -194,9 +194,6 @@ function History() {
                 : off
                   ? `holiday${off.name ? `, ${off.name}` : ''}`
                   : 'no classes recorded';
-              const n = rows.length;
-              // Phones fold a long day into two rows; wider cells keep one.
-              const dots = { '--n': n, '--m': n > 5 ? Math.ceil(n / 2) : n } as React.CSSProperties;
               return (
                 <button
                   key={key}
@@ -207,28 +204,14 @@ function History() {
                   onClick={() => setPicked(key)}
                   className={cn(
                     dayCellClass,
-                    'gap-1.5',
                     CELL_TONE[t],
                     off && t === 'empty' && 'hatch',
                     isToday && 'underline decoration-2 underline-offset-4',
                     selected && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
-                  {date.getDate()}
-                  {n > 0 && (
-                    <span
-                      style={dots}
-                      className={cn(
-                        'grid max-w-full grid-cols-[repeat(var(--m),auto)] justify-center sm:grid-cols-[repeat(var(--n),auto)]',
-                        n > 6 ? 'gap-[2px]' : 'gap-[2.5px]',
-                      )}
-                      aria-hidden
-                    >
-                      {rows.map((r) => (
-                        <span key={r.key} className={cn('rounded-full', n > 6 ? 'size-[4px]' : 'size-[4.5px]', DOT[r.state])} />
-                      ))}
-                    </span>
-                  )}
+                  <DayNum day={date.getDate()} marked />
+                  <DayMarks dots={rows.map((r) => DOT[r.state])} />
                 </button>
               );
             }}
