@@ -265,7 +265,7 @@ function Forecast() {
                 setBunkTarget(null);
                 setBunkOpen(true);
               }}
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-fg px-3.5 text-[13px] font-semibold text-black hover:opacity-90"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-raised px-3.5 text-[13px] text-fg-2 hair hover:bg-raised-2"
             >
               <CalendarMinus size={16} aria-hidden />
               Estimate bunk days
@@ -516,7 +516,8 @@ function Forecast() {
               </p>
             ) : (
               <>
-                <ul className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-3" aria-label="Days to skip">
+                <p className="mt-4 text-[13px] font-semibold text-fg-2">Days you can skip</p>
+                <ul className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3" aria-label="Days you can skip">
                   {bunk.skip.map((k) => {
                     const date = new Date(`${k}T00:00:00`);
                     const n = periodsOn(date).length;
@@ -532,7 +533,36 @@ function Forecast() {
                     );
                   })}
                 </ul>
-                <p className="mt-4 text-[13px] font-semibold text-fg-2">Where each course ends up</p>
+                {bunk.attend.length > 0 && (
+                  <>
+                    <p className="mt-5 text-[13px] font-semibold text-fg-2">Days you need to go</p>
+                    <p className="mt-0.5 text-[12.5px] text-fg-3 pretty">Skip one of these as well and a course drops below {goal}%.</p>
+                    <ul className="mt-2 flex flex-col gap-1.5" aria-label="Days you need to go" data-testid="bunk-attend">
+                      {bunk.attend.map(({ key, need }) => {
+                        const date = new Date(`${key}T00:00:00`);
+                        const n = periodsOn(date).length;
+                        const names = need.map((c) => byCode.get(c)?.title ?? c);
+                        return (
+                          <li key={key} className="flex items-baseline gap-3 rounded-[12px] bg-raised/60 px-3 py-2 hair">
+                            <span className="w-[92px] shrink-0 text-[13.5px] font-semibold">
+                              {date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                            </span>
+                            <span className="shrink-0 text-[12px] text-fg-3 tnum">
+                              {n} {n === 1 ? 'class' : 'classes'}
+                            </span>
+                            {names.length > 0 && (
+                              <span className="min-w-0 truncate text-[12px] text-fg-2" title={names.join(', ')}>
+                                for {names.slice(0, 2).join(', ')}
+                                {names.length > 2 ? ` +${names.length - 2}` : ''}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+                <p className="mt-5 text-[13px] font-semibold text-fg-2">Where each course ends up</p>
                 <ul className="mt-2 flex flex-col gap-1">
                   {subjects.map((s) => {
                     const after = bunk.final[s.code];

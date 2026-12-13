@@ -77,3 +77,15 @@ test('no class days in the window: nothing to skip, nothing broken', () => {
   assert.equal(r.classDays, 0);
   assert.equal(r.final.X, 90);
 });
+
+test('the days not on the list are the days to go, each with the courses that need it', () => {
+  const subjects = [course('A', [20, 20]), course('B', [20, 17])];
+  const days = [day('2026-12-14', 'B'), day('2026-12-15', 'A'), day('2026-12-16', 'A'), day('2026-12-17', 'A', 'B')];
+  const r = run(subjects, days, 85);
+  assert.equal(r.skip.length + r.attend.length, r.classDays);
+  for (const a of r.attend) {
+    assert.ok(!r.skip.includes(a.key));
+    assert.ok(a.need.length > 0, `${a.key} says who needs it`);
+  }
+  assert.deepEqual(r.attend.map((a) => a.key), [...r.attend.map((a) => a.key)].sort());
+});

@@ -739,8 +739,12 @@ test('forecast: Estimate bunk days asks for a target and marks the best days to 
   const shortNote = await sheet.getByText(/can’t reach 75% even going to every class left/).count();
   if (!shortNote) for (const f of finals) if (/^\d+%/.test(f)) assert.ok(Number(f.match(/^(\d+)%/)[1]) >= 75, `ends at ${f}`);
   if (at75 > 0) {
-    const days = await sheet.getByRole('list', { name: 'Days to skip' }).getByRole('listitem').count();
+    const days = await sheet.getByRole('list', { name: 'Days you can skip' }).getByRole('listitem').count();
     assert.equal(days, at75);
+    // Every other class day is listed as a day to go.
+    const classDays = Number((await sheet.getByText(/of \d+ class days? left/).innerText()).match(/of (\d+)/)[1]);
+    const go = await sheet.getByRole('list', { name: 'Days you need to go' }).getByRole('listitem').count().catch(() => 0);
+    assert.equal(days + go, classDays);
     await sheet.getByRole('button', { name: 'Show on the calendar' }).click();
     await sheet.waitFor({ state: 'hidden' });
     await page.getByText(new RegExp(`· ${at75} absent`)).waitFor();

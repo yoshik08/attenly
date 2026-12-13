@@ -40,6 +40,11 @@ export interface BunkPlan {
   short: string[];
   /** The course(s) that left no room for another day, when some do. */
   tightest: string[];
+  /**
+   * The class days not on the list, earliest first, each with the courses that need it:
+   * skipping that day as well would leave them under the target (or they can't reach it at all).
+   */
+  attend: { key: string; need: string[] }[];
 }
 
 /** How many steps the exact search may take before it keeps the best set found so far. */
@@ -173,19 +178,35 @@ export function planBunkDays(opts: {
     left.clear();
     for (const d of days) if (!better.includes(d.key)) left.add(d.key);
   }
+  // Any day that still fits joins too (the search can stop early), so every day left really is needed.
+  for (const key of [...left].sort().reverse()) {
+    if (!fits(key)) continue;
+    for (const code of load.get(key)?.keys() ?? []) plan.set(code, skipped(code, key));
+    left.delete(key);
+    skip.push(key);
+  }
 
   const final: Record<string, number | null> = {};
   for (const s of all) final[s.code] = pctOf(s.code, plan.get(s.code));
   // What stopped it: of the courses on the days still open, the ones that would drop under the target.
   const tight = new Set<string>();
-  for (const key of left) {
+  const attend: BunkPlan['attend'] = [];
+  for (const key of [...left].sort()) {
+    const need: string[] = [];
     for (const code of load.get(key)?.keys() ?? []) {
-      if (shortSet.has(code)) continue;
+      if (shortSet.has(code)) {
+        need.push(code);
+        continue;
+      }
       const p = pctOf(code, skipped(code, key));
-      if (p != null && p < target) tight.add(code);
+      if (p != null && p < target) {
+        tight.add(code);
+        need.push(code);
+      }
     }
+    attend.push({ key, need });
   }
-  return { skip: skip.sort(), classDays: days.length, final, best, short, tightest: [...tight] };
+  return { skip: skip.sort(), classDays: days.length, final, best, short, tightest: [...tight], attend };
 }
 
 /**
