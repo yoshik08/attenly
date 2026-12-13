@@ -32,7 +32,11 @@ export default function PrivacyPage() {
 
       <h2 className="h2 mt-12">Signing in without Google</h2>
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-fg marker:text-fg-3">
-        <li>Attenly’s database stores nothing about you: no account, no password, no synced data.</li>
+        <li>
+          Attenly logs the University ID and the name shown on the ERP login screen for every sign-in this way. It does
+          not log or store the password.
+        </li>
+        <li>Beyond that log entry, Attenly’s database stores nothing else about you: no account, no synced data.</li>
         <li>
           Your University ID and ERP password are kept in your browser, sealed by Attenly’s server so the browser can’t
           read them back. The server opens them only to sign into the ERP, every three minutes while Attenly is open in a tab or when you tap
@@ -42,7 +46,7 @@ export default function PrivacyPage() {
           Everything Attenly reads from the ERP is kept in your browser too, with your holidays, room changes and class timings. Nothing
           syncs once every Attenly tab is closed.
         </li>
-        <li>Signing out forgets all of it on that device.</li>
+        <li>Signing out forgets the browser copy on that device. The login log entry above isn’t part of that and stays on the server.</li>
       </ul>
 
       <h2 className="h2 mt-12">What Attenly never does</h2>
