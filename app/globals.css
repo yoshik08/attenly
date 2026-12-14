@@ -889,6 +889,51 @@ select optgroup {
     transition: transform 130ms var(--ease-smooth), opacity 130ms var(--ease-smooth);
   }
 }
+/* One day's classes on Forecast (components/day-popover.tsx): grows out of the day that
+   was right-clicked, from the edge nearest it, and settles without a bounce. */
+.t-daypop {
+  width: clamp(360px, 30vw, 460px);
+  opacity: 0;
+  transform: scale(0.9);
+  filter: blur(3px);
+  pointer-events: none;
+  transition: transform 150ms var(--ease-smooth), opacity 110ms var(--ease-smooth), filter 150ms var(--ease-smooth);
+}
+.t-daypop.is-open {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  pointer-events: auto;
+  transition: transform 320ms var(--ease-out), opacity 180ms var(--ease-smooth), filter 220ms var(--ease-smooth);
+}
+.t-daypop.is-closing {
+  opacity: 0;
+  transform: scale(0.96);
+  filter: blur(2px);
+  pointer-events: none;
+  transition: transform 140ms var(--ease-smooth), opacity 120ms var(--ease-smooth), filter 140ms var(--ease-smooth);
+}
+/* Aimed at another day while open: it glides across instead of jumping. */
+.t-daypop.is-open[data-glide] {
+  transition: left 300ms var(--ease-smooth), top 300ms var(--ease-smooth), transform 320ms var(--ease-out),
+    opacity 180ms var(--ease-smooth);
+}
+/* Touch and hold a day: it sinks while the hold charges, and the sheet rises when it fires. */
+.hold-target {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.press.day-cell.is-holding:not(:disabled) {
+  transform: scale(0.88);
+  transition: transform 420ms var(--ease-smooth), background-color 150ms ease;
+}
+/* The day whose classes are open. */
+.day-cell[data-open] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .scrim {
   background: var(--scrim);
   opacity: 0;
@@ -1064,8 +1109,17 @@ select optgroup {
   }
   /* Popovers and sheets fade in place: no scale, no slide from the edge. */
   .t-dropdown,
-  .t-modal {
+  .t-modal,
+  .t-daypop {
     transform: none !important;
+    filter: none !important;
+  }
+  .t-daypop,
+  .t-daypop.is-open[data-glide] {
+    transition: opacity 150ms ease !important;
+  }
+  .press.day-cell.is-holding:not(:disabled) {
+    transform: none;
   }
   .t-dropdown {
     transition: opacity 150ms ease !important;

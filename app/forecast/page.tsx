@@ -1,25 +1,31 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Target } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Check, Minus, Target, X } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
 import { Ring } from '@/components/ring';
 import { Sheet } from '@/components/overlay';
+import { AnchoredPanel, useHold } from '@/components/day-popover';
 import { Band } from '@/components/course';
 import { Footnote, Notice, PageHeader } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
-import { courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan, type Status } from '@/lib/math';
 import { planBunkDays } from '@/lib/bunk';
 import { TargetStepper } from '@/components/target-stepper';
-import { aheadToday, localDayKey, markedOn, recordedOn, slotKeyOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import { aheadToday, clockOf, courseTitle, localDayKey, markedOn, recordedOn, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import type { TimetablePeriod } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
 import { holidayOn, type Holiday } from '@/lib/prefs';
 import { instructionEnd, lastTeachingWeekday, programName, teachingWeekdays } from '@/lib/program';
 
 type DayMark = 'absent' | 'holiday';
+type ClassMark = 'present' | 'absent';
+
+/** One class of a day, as the day's panel marks it: its course and period. */
+const slotOf = (p: TimetablePeriod) => slotKeyOf(p.subjectCode, p.period);
 
 export default function ForecastPage() {
   return (
@@ -36,6 +42,14 @@ function Forecast() {
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [marks, setMarks] = useState<Record<string, DayMark>>({});
+  /**
+   * Classes missed on a day that is otherwise attended (slots, as slotOf), picked one by one
+   * in the day's panel. A day with all of them missed is an absent day in `marks` instead.
+   */
+  const [skipped, setSkipped] = useState<Record<string, string[]>>({});
+  /** The day whose classes are open: beside it for a right-click, a sheet for a touch and hold. */
+  const [openDay, setOpenDay] = useState<{ key: string; sheet: boolean; el: HTMLElement | null } | null>(null);
+  const [dayOpen, setDayOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [pickError, setPickError] = useState<string | null>(null);
@@ -139,16 +153,17 @@ function Forecast() {
     const m = new Map<string, SandboxPlan>();
     for (const day of days) {
       if (day.state === 'holiday') continue;
+      const off = skipped[day.key];
       for (const p of periodsOn(day.date)) {
         const plan = m.get(p.subjectCode) ?? emptyPlan();
         const k: ComponentKey = p.type ?? 'L';
-        if (day.state === 'present') plan[k].attend += 1;
+        if (day.state === 'present' && !off?.includes(slotOf(p))) plan[k].attend += 1;
         else plan[k].skip += 1;
         m.set(p.subjectCode, plan);
       }
     }
     return m;
-  }, [days, periodsOn]);
+  }, [days, periodsOn, skipped]);
 
   /**
    * The most whole days to skip through the window with every course still at the target
@@ -172,6 +187,7 @@ function Forecast() {
       for (const k of bunk.skip) next[k] = 'absent';
       return next;
     });
+    setSkipped({});
     if (bunk.skip[0]) {
       // The window the plan was made for stays, wherever the calendar goes to show its first day.
       if (!lastDay) setHorizon(windowEnd);
@@ -202,25 +218,73 @@ function Forecast() {
 
   const cycle = (key: string, fixed: boolean) => {
     if (fixed) return;
+    // A day with some classes missed goes on to all of them.
+    const part = !!skipped[key];
+    if (part) setSkipped((s) => without(s, key));
     setMarks((m) => {
       const next = { ...m };
-      if (!next[key]) next[key] = 'absent';
+      if (part || !next[key]) next[key] = 'absent';
       else if (next[key] === 'absent') next[key] = 'holiday';
       else delete next[key];
       return next;
     });
   };
   /** Mark every day of the window at once. */
-  const markAll = (state: DayMark) =>
+  const markAll = (state: DayMark) => {
     setMarks((m) => {
       const next = { ...m };
       for (const day of days) if (!day.fixed) next[day.key] = state;
       return next;
     });
+    setSkipped({});
+  };
+
+  /** The classes of a day still to come, in the timetable's order (today's: the ones not over). */
+  const classesOn = (date: Date) => sortPeriods(periodsOn(date));
+  /** Whether one class of a marked day is missed: the day is absent, or this class was picked. */
+  const missed = (key: string, state: DayMark | 'present', p: TimetablePeriod) =>
+    state === 'absent' || (state === 'present' && !!skipped[key]?.includes(slotOf(p)));
+  /**
+   * One day's classes from its panel: those in `off` missed, the rest attended. All of them
+   * missed is an absent day, none a present one; only a mix is kept class by class.
+   */
+  const setClasses = (key: string, list: TimetablePeriod[], off: Set<string>) => {
+    const slots = list.map(slotOf);
+    const all = slots.length > 0 && slots.every((s) => off.has(s));
+    const some = slots.some((s) => off.has(s));
+    setMarks((m) => (all ? { ...m, [key]: 'absent' } : without(m, key)));
+    setSkipped((s) => (some && !all ? { ...s, [key]: slots.filter((x) => off.has(x)) } : without(s, key)));
+  };
+  const pickClass = (key: string, list: TimetablePeriod[], p: TimetablePeriod, v: ClassMark) => {
+    const state = marks[key] ?? 'present';
+    // From a holiday, one class picked brings the day back with the others attended.
+    const off = new Set(list.filter((q) => missed(key, state, q)).map(slotOf));
+    if (v === 'absent') off.add(slotOf(p));
+    else off.delete(slotOf(p));
+    setClasses(key, list, off);
+  };
+  const pickDay = (key: string, list: TimetablePeriod[], v: ClassMark | 'holiday') => {
+    if (v !== 'holiday') return setClasses(key, list, new Set(v === 'absent' ? list.map(slotOf) : []));
+    // Holiday again: back to a day of classes.
+    if (marks[key] === 'holiday') return setClasses(key, list, new Set());
+    setMarks((m) => ({ ...m, [key]: 'holiday' }));
+    setSkipped((s) => without(s, key));
+  };
+
+  /** Right-click (or Shift+F10) a day: its panel beside it; a touch and hold or a phone: a sheet. */
+  const openClasses = (key: string, el: HTMLElement, touch: boolean) => {
+    const sheet = touch || !window.matchMedia('(min-width: 640px)').matches;
+    setOpenDay({ key, sheet, el: sheet ? null : el });
+    setDayOpen(true);
+  };
+  const closeClasses = useCallback(() => setDayOpen(false), []);
+  const hold = useHold((el) => {
+    if (el.dataset.day) openClasses(el.dataset.day, el, true);
+  });
   /** A day can be marked only inside the window: attendance stops at its end. */
   const inWindow = (date: Date) => date >= startOfToday && date <= windowEnd;
 
-  const pickDay = async (key: string) => {
+  const pickLastDay = async (key: string) => {
     setPickError(null);
     // A day already behind ends nothing: the forecast would go on ignoring it.
     if (key < todayKey) {
@@ -243,7 +307,10 @@ function Forecast() {
   // Courses of this term that aim at a target of their own.
   const ownTargets = subjects.filter((s) => settings.courseTargets[s.code] != null).length;
   const counted = days.filter((d) => d.state !== 'holiday' && periodsOn(d.date).length > 0);
-  const absent = counted.filter((d) => d.state === 'absent').length;
+  // Days with every class missed, and days with only some.
+  const missedOn = (d: (typeof days)[number]) => periodsOn(d.date).filter((p) => missed(d.key, d.state, p)).length;
+  const absent = counted.filter((d) => missedOn(d) === periodsOn(d.date).length).length;
+  const partly = counted.filter((d) => missedOn(d) > 0 && missedOn(d) < periodsOn(d.date).length).length;
   const endLabel = lastDay ? fmtDay(lastDay) : `the end of ${MONTHS[windowEnd.getMonth()]}`;
   const openPicker = () => {
     setPickerMonth(lastDay ? new Date(`${lastDay}T00:00:00`) : new Date(today.getFullYear(), today.getMonth(), 1));
@@ -332,34 +399,54 @@ function Forecast() {
               const markable = inWindow(date) && !fixed;
               const past = date < startOfToday;
               const isToday = key === dayKey(today);
-              const classes = fixed ? 0 : periodsOn(date).length;
+              const list = fixed || beyond || past ? [] : classesOn(date);
+              const off = list.filter((p) => missed(key, state, p)).length;
+              // A day with some of its classes missed: partly absent.
+              const look = state === 'present' && off > 0 ? (off === list.length ? 'absent' : 'partly') : state;
               const live = !beyond && !past;
               return (
                 <button
                   key={key}
                   type="button"
-                  aria-pressed={state !== 'present'}
-                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : saved ? `holiday, ${saved.name || 'saved on the Holidays tab'}` : state}`}
+                  data-day={key}
+                  data-open={(dayOpen && openDay?.key === key) || undefined}
+                  aria-pressed={look !== 'present'}
+                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : saved ? `holiday, ${saved.name || 'saved on the Holidays tab'}` : look === 'partly' ? `${off} of ${list.length} classes absent` : look}`}
+                  aria-describedby={markable ? 'forecast-day-hint' : undefined}
                   title={saved ? saved.name || 'Holiday' : undefined}
                   disabled={!markable}
-                  onClick={() => cycle(key, fixed)}
+                  onClick={(e) => {
+                    // The click that ends a touch and hold opened the day; it doesn't mark it as well.
+                    if (e.detail !== 0 && hold.consumeClick()) return;
+                    cycle(key, fixed);
+                  }}
+                  onContextMenu={(e) => {
+                    if (!markable) return;
+                    e.preventDefault();
+                    if (hold.fromTouch()) hold.holdNow(e.currentTarget);
+                    else openClasses(key, e.currentTarget, false);
+                  }}
+                  {...(markable ? hold.handlers : {})}
                   className={cn(
                     dayCellClass,
+                    markable && 'hold-target',
                     !live
                       ? 'text-fg-3/50'
-                      : state === 'present'
+                      : look === 'present'
                         ? 'bg-surface text-fg hair hover:bg-raised'
-                        : state === 'holiday'
+                        : look === 'holiday'
                           ? 'hatch text-fg-3'
-                          : 'bg-det/16 text-det hover:bg-det/24',
+                          : look === 'partly'
+                            ? 'bg-det/8 text-fg shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_34%,transparent)] hover:bg-det/14'
+                            : 'bg-det/16 text-det hover:bg-det/24',
                     past && 'opacity-50',
                     isToday && '!shadow-[inset_0_0_0_2px_var(--color-fg)]',
                   )}
                 >
                   <DayNum day={date.getDate()} marked />
                   {live && saved && <DayMarks dots={['bg-fg/70']} />}
-                  {live && state !== 'holiday' && classes > 0 && (
-                    <DayMarks dots={Array.from({ length: Math.min(classes, 6) }, () => (state === 'absent' ? 'bg-det' : 'bg-fg/55'))} />
+                  {live && state !== 'holiday' && list.length > 0 && (
+                    <DayMarks dots={list.map((p) => (missed(key, state, p) ? 'bg-det' : 'bg-fg/55'))} />
                   )}
                 </button>
               );
@@ -377,6 +464,7 @@ function Forecast() {
               className="btn btn-ghost btn-sm press"
               onClick={() => {
                 setMarks({});
+                setSkipped({});
                 setHorizon(null);
               }}
             >
@@ -391,12 +479,23 @@ function Forecast() {
               <span className="h-3.5 w-3.5 rounded-[5px] bg-det/30" aria-hidden /> absent
             </li>
             <li className="inline-flex items-center gap-2">
+              <span
+                className="h-3.5 w-3.5 rounded-[5px] bg-det/8 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_34%,transparent)]"
+                aria-hidden
+              />{' '}
+              partly
+            </li>
+            <li className="inline-flex items-center gap-2">
               <span className="hatch h-3.5 w-3.5 rounded-[5px] hair" aria-hidden /> holiday
             </li>
             <li className="text-fg-3">
               {lastDay
                 ? `Attendance is taken until ${fmtDay(lastDay)}${end.source === 'estimate' ? ' (estimated)' : ''}. Days after it are left out.`
                 : 'Tap a day to cycle. Sundays and saved holidays stay holidays.'}
+            </li>
+            <li id="forecast-day-hint" className="w-full text-fg-3">
+              <span className="pointer-coarse:hidden">Right-click a day, or press Shift+F10 on it, to mark its classes one by one.</span>
+              <span className="hidden pointer-coarse:inline">Press and hold a day to mark its classes one by one.</span>
             </li>
           </ul>
           <Link
@@ -420,6 +519,7 @@ function Forecast() {
             <p className="text-[13px] text-fg-3 tnum">
               {counted.length} class {counted.length === 1 ? 'day' : 'days'}
               {absent > 0 ? ` · ${absent} absent` : ''}
+              {partly > 0 ? ` · ${partly} partly` : ''}
             </p>
           </div>
           <p className="mt-1.5 text-[14px] text-fg-2 pretty">
@@ -466,6 +566,51 @@ function Forecast() {
           </Footnote>
         </section>
       </div>
+
+      {openDay &&
+        (() => {
+          const date = new Date(`${openDay.key}T00:00:00`);
+          const list = classesOn(date);
+          const state = marks[openDay.key] ?? 'present';
+          const all = timetable.find((t) => t.day === WEEK[date.getDay()])?.periods.length ?? 0;
+          const plan = (id: string, onClose?: () => void) => (
+            <DayPlan
+              titleId={id}
+              date={date}
+              isToday={openDay.key === todayKey}
+              laterOnly={openDay.key === todayKey && list.length < all}
+              periods={list}
+              holiday={state === 'holiday'}
+              missed={(p) => missed(openDay.key, state, p)}
+              onPick={(p, v) => pickClass(openDay.key, list, p, v)}
+              onDay={(v) => pickDay(openDay.key, list, v)}
+              course={(code, fallback) => {
+                const summary = byCode.get(code);
+                const after = projectedOf(code);
+                return {
+                  name: summary?.title ?? courseTitle(fallback, code),
+                  now: (ex ? summary?.exact : summary?.pct) ?? null,
+                  after: ex ? projectedShown(code) : after,
+                  tone: statusOf(after),
+                };
+              }}
+              pct={(v) => (ex ? v.toFixed(2) : String(v))}
+              endLabel={endLabel}
+              onClose={onClose}
+            />
+          );
+          const label = `Classes on ${date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+          return (
+            <>
+              <AnchoredPanel anchor={openDay.el} open={dayOpen && !openDay.sheet} onClose={closeClasses} labelledBy="day-plan-pop">
+                {plan('day-plan-pop', closeClasses)}
+              </AnchoredPanel>
+              <Sheet open={dayOpen && openDay.sheet} onClose={closeClasses} title={label} bare>
+                {plan('day-plan-sheet')}
+              </Sheet>
+            </>
+          );
+        })()}
 
       <Sheet open={bunkOpen} onClose={() => setBunkOpen(false)} title="Estimate bunk days">
         <p className="text-[14px] text-fg-2 pretty">
@@ -624,7 +769,7 @@ function Forecast() {
                 aria-pressed={picked}
                 aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}${gone ? ', already passed' : ''}`}
                 disabled={gone}
-                onClick={() => void pickDay(key)}
+                onClick={() => void pickLastDay(key)}
                 className={cn(
                   dayCellClass,
                   picked ? 'bg-fg text-black' : 'text-fg hover:bg-raised',
@@ -651,6 +796,193 @@ function Forecast() {
           </button>
         </div>
       </Sheet>
+    </div>
+  );
+}
+
+/** A copy of `rec` without `key` (the same object when it has none). */
+function without<T>(rec: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in rec)) return rec;
+  const next = { ...rec };
+  delete next[key];
+  return next;
+}
+
+const DAY_CHOICES: { value: ClassMark | 'holiday'; label: string; Icon: typeof Check; on: string }[] = [
+  { value: 'present', label: 'All present', Icon: Check, on: 'bg-fg text-black' },
+  { value: 'absent', label: 'All absent', Icon: X, on: 'bg-det text-black' },
+  { value: 'holiday', label: 'Holiday', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
+];
+
+/**
+ * One day of the forecast, class by class, the way Plan the day lays a day out: the whole
+ * day at once on top, then each class present or absent. Every pick moves the projection
+ * at once, here (each course: now → projected) and on the page behind.
+ */
+function DayPlan({
+  titleId,
+  date,
+  isToday,
+  laterOnly,
+  periods,
+  holiday,
+  missed,
+  onPick,
+  onDay,
+  course,
+  pct,
+  endLabel,
+  onClose,
+}: {
+  titleId: string;
+  date: Date;
+  isToday: boolean;
+  /** Today, with some classes already on the ERP or over: only the rest are here. */
+  laterOnly: boolean;
+  periods: TimetablePeriod[];
+  holiday: boolean;
+  missed: (p: TimetablePeriod) => boolean;
+  onPick: (p: TimetablePeriod, v: ClassMark) => void;
+  onDay: (v: ClassMark | 'holiday') => void;
+  course: (code: string, title: string) => { name: string; now: number | null; after: number | null; tone: Status | null };
+  pct: (v: number) => string;
+  endLabel: string;
+  /** The panel's own close button (a sheet brings its own). */
+  onClose?: () => void;
+}) {
+  const n = periods.length;
+  const off = holiday ? 0 : periods.filter(missed).length;
+  const dayOn = (v: ClassMark | 'holiday') => (v === 'holiday' ? holiday : !holiday && n > 0 && (v === 'absent' ? off === n : off === 0));
+  return (
+    <div className={cn('@container', onClose ? 'p-4 sm:p-5' : '')}>
+      <div className={cn('flex items-start justify-between gap-3', !onClose && 'pr-11')}>
+        <div className="min-w-0">
+          <h2 id={titleId} className="h2 text-[20px]">
+            {date.toLocaleDateString('en-IN', { weekday: 'long' })}{' '}
+            <span className="font-sans text-[14px] font-medium tracking-normal text-fg-3">
+              {date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              {isToday ? ' · today' : ''}
+            </span>
+          </h2>
+          <p className="mt-1 text-[13px] text-fg-3 tnum" aria-live="polite">
+            {holiday
+              ? 'A holiday: counted for neither side.'
+              : n === 0
+                ? 'No classes left on this day.'
+                : off === 0
+                  ? `Going to ${n === 1 ? 'the one class' : `all ${n} classes`}`
+                  : off === n
+                    ? `Missing ${n === 1 ? 'the one class' : `all ${n} classes`}`
+                    : `${n - off} of ${n} classes · ${off} absent`}
+          </p>
+        </div>
+        {onClose && (
+          <button type="button" onClick={onClose} className="icon-btn press -mr-1 -mt-1 shrink-0" aria-label="Close">
+            <X size={16} weight="bold" />
+          </button>
+        )}
+      </div>
+
+      {n > 0 && (
+        <>
+          <div className="mt-4 flex gap-1 rounded-[14px] bg-black/40 p-1 hair" role="group" aria-label="The whole day">
+            {DAY_CHOICES.map((c, i) => {
+              const on = dayOn(c.value);
+              return (
+                <button
+                  key={c.value}
+                  type="button"
+                  // Keyboard focus lands on the day's first choice, not the close button before it.
+                  data-autofocus={i === 0 || undefined}
+                  aria-pressed={on}
+                  onClick={() => onDay(c.value)}
+                  className={cn(
+                    'press inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-2 text-[12.5px] font-semibold sm:h-9',
+                    on ? c.on : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
+                  )}
+                >
+                  <c.Icon size={13} weight="bold" aria-hidden className="hidden @[340px]:block" />
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <ol className="mt-3 flex flex-col gap-1.5" aria-label="Classes">
+            {periods.map((p) => {
+              const miss = !holiday && missed(p);
+              const c = course(p.subjectCode, p.subjectTitle);
+              const changed = c.now != null && c.after != null && c.after !== c.now;
+              const num = p.period.replace(/\D/g, '');
+              return (
+                <li
+                  key={`${p.period}|${p.subjectCode}`}
+                  className={cn(
+                    'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[16px] py-2 pl-2 pr-1.5 transition-[background-color,box-shadow,opacity] duration-200',
+                    holiday ? 'opacity-55 hair' : miss ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',
+                  )}
+                >
+                  <div className="text-center">
+                    <span className="figure block text-[17px] leading-none">{num}</span>
+                    <span className="clock mt-1 block text-[10.5px] text-fg-3">{clockOf(startOf(p)).split(' ')[0]}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13.5px] font-semibold leading-snug">{c.name}</p>
+                    <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-fg-2 tnum">
+                      <span className="truncate">{p.type ? COMPONENT_LABELS[p.type] : 'Class'}</span>
+                      {c.now != null && (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span className={changed ? 'text-fg-3' : 'font-semibold'}>{pct(c.now)}%</span>
+                          {changed && (
+                            <>
+                              <ArrowRight size={10} className="shrink-0 text-fg-3" aria-hidden />
+                              <span className="sr-only">projected</span>
+                              <span data-tone={c.tone ?? 'none'} className="font-semibold text-tone">
+                                {pct(c.after!)}%
+                              </span>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex gap-0.5 rounded-[12px] bg-black/40 p-0.5 hair" role="group" aria-label={`${c.name}, period ${num}`}>
+                    {(['present', 'absent'] as const).map((v) => {
+                      const on = !holiday && (v === 'absent') === miss;
+                      const Icon = v === 'present' ? Check : X;
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={v === 'present' ? 'Present' : 'Absent'}
+                          title={v === 'present' ? 'Present' : 'Absent'}
+                          onClick={() => onPick(p, v)}
+                          className={cn(
+                            'press inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-semibold @[400px]:px-2.5',
+                            on ? (v === 'present' ? 'bg-fg text-black' : 'bg-det text-black') : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
+                          )}
+                        >
+                          <Icon size={13} weight="bold" aria-hidden />
+                          <span className="hidden @[400px]:inline" aria-hidden>
+                            {v === 'present' ? 'Present' : 'Absent'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+
+      <p className="mt-3.5 text-[12px] leading-relaxed text-fg-3 pretty">
+        {laterOnly ? 'Only today’s classes still to come; the rest are on the ERP or over. ' : ''}
+        Each course: now, then where it lands through {endLabel}.
+      </p>
     </div>
   );
 }

@@ -14,7 +14,7 @@ It's a student project and has nothing to do with KL University officially.
 - How many lectures, tutorials, practicals or skilling sessions you can miss before dropping under your target (85% by default, or any number you set, per course if you want).
 - Up next: your next class and whether you can skip it.
 - Timetable, also as a calendar feed for Apple or Google Calendar.
-- Plan the day, Forecast up to the last instruction day, and Estimate bunk days: give it a target and it picks the days you can take off.
+- Plan the day, Forecast up to the last instruction day, and Estimate bunk days: give it a target and it picks the days you can take off. On Forecast, right-click a day (press and hold on a phone) to mark its classes present or absent one by one.
 - History of every class, holidays, room changes and class timings.
 - Marks, answer booklets, courses, CGPA, fee payments, circulars and your profile.
 - Estimate CGPA: takes the internals already on the ERP and each course's handout (Courses › Handouts) for its credits and evaluation plan, then gives you a bar for every mark that isn't in yet (end exam, project, …) and shows the SGPA and CGPA they'd come to.

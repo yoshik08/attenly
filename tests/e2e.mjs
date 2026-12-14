@@ -767,6 +767,86 @@ test('forecast: marking days moves the projection, Reset restores it', async () 
   await ctx.close();
 });
 
+test('forecast: right-click a day to mark its classes one by one; press and hold on a phone', async () => {
+  {
+    const { ctx, page } = await ctxFor('main', { viewport: { width: 1280, height: 860 } });
+    await page.goto(`${st.app}/forecast`);
+    await page.getByRole('heading', { name: 'Forecast' }).waitFor();
+    // Next month: a whole month of days inside the window, whatever today is.
+    await page.getByRole('button', { name: 'Next month' }).click();
+    // By date: a holiday has no dots, so a locator by dots would move on to another day.
+    const key = await page.locator('button[data-day]:not([disabled]):has(.day-marks)').nth(1).getAttribute('data-day');
+    const day = page.locator(`button[data-day="${key}"]`);
+    const impact = page.locator('section[aria-label="Projected impact"] ul');
+    const before = await impact.innerText();
+    await day.click({ button: 'right' });
+    const panel = page.getByRole('dialog', { name: /day \d+ \w+$/ });
+    await panel.waitFor();
+    await page.waitForTimeout(400);
+    // Beside the day it was opened on, inside the window.
+    const [d, p] = [await day.boundingBox(), await panel.boundingBox()];
+    assert.ok(p.x >= d.x + d.width || p.x + p.width <= d.x, 'beside the day');
+    assert.ok(p.y >= 0 && p.y + p.height <= 860 && p.x + p.width <= 1280, 'inside the window');
+    // One class missed: the day is partly absent and the projection moves.
+    const classes = panel.getByRole('list', { name: 'Classes' }).getByRole('listitem');
+    const n = await classes.count();
+    assert.ok(n > 1, 'a day with classes');
+    await classes.first().getByRole('button', { name: 'Absent', exact: true }).click();
+    await page.getByText('· 1 partly').waitFor();
+    assert.match(await day.getAttribute('aria-label'), new RegExp(`: 1 of ${n} classes absent$`));
+    assert.match(await panel.innerText(), new RegExp(`${n - 1} of ${n} classes · 1 absent`));
+    assert.notEqual(await impact.innerText(), before, 'one class missed moves the projection');
+    // The whole day at once, and back.
+    await panel.getByRole('button', { name: 'All absent' }).click();
+    assert.match(await day.getAttribute('aria-label'), /: absent$/);
+    await panel.getByRole('button', { name: 'Holiday' }).click();
+    assert.match(await day.getAttribute('aria-label'), /: holiday$/);
+    await panel.getByRole('button', { name: 'All present' }).click();
+    assert.match(await day.getAttribute('aria-label'), /: present$/);
+    assert.equal(await impact.innerText(), before, 'all present again brings the projection back');
+    // Escape closes it and gives the day its focus back; Shift+F10 opens it from the keyboard.
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-day')), key);
+    await page.keyboard.press('Shift+F10');
+    await panel.waitFor();
+    await page.mouse.click(4, 4);
+    await panel.waitFor({ state: 'detached' });
+    await ctx.close();
+  }
+  {
+    // A phone: press and hold opens the day as a sheet, and the lift that ends the hold doesn't mark it.
+    const { ctx, page } = await ctxFor('main', { hasTouch: true, isMobile: true });
+    await page.goto(`${st.app}/forecast`);
+    await page.getByRole('heading', { name: 'Forecast' }).waitFor();
+    await page.getByText('Press and hold a day to mark its classes one by one.').waitFor();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    const key = await page.locator('button[data-day]:not([disabled]):has(.day-marks)').nth(1).getAttribute('data-day');
+    const day = page.locator(`button[data-day="${key}"]`);
+    await day.scrollIntoViewIfNeeded();
+    const b = await day.boundingBox();
+    const touch = { pointerType: 'touch', isPrimary: true, pointerId: 5, button: 0, buttons: 1, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 };
+    await day.dispatchEvent('pointerdown', touch);
+    await page.waitForTimeout(650);
+    await day.dispatchEvent('pointerup', { ...touch, buttons: 0 });
+    await day.dispatchEvent('click', { detail: 1 });
+    const sheet = page.getByRole('dialog', { name: /^Classes on / });
+    await sheet.waitFor();
+    assert.match(await day.getAttribute('aria-label'), /: present$/, 'the hold opened the day without marking it');
+    await sheet.getByRole('list', { name: 'Classes' }).getByRole('listitem').nth(1).getByRole('button', { name: 'Absent', exact: true }).click();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await sheet.waitFor({ state: 'detached' });
+    assert.match(await day.getAttribute('aria-label'), /: 1 of \d+ classes absent$/);
+    // A tap still cycles: a partly absent day goes to absent.
+    await day.dispatchEvent('pointerdown', touch);
+    await day.dispatchEvent('pointerup', { ...touch, buttons: 0 });
+    await day.dispatchEvent('click', { detail: 1 });
+    assert.match(await day.getAttribute('aria-label'), /: absent$/);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await ctx.close();
+  }
+});
+
 test('forecast: Estimate bunk days asks for a target and marks the best days to skip', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(`${st.app}/forecast`);
