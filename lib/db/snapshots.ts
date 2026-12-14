@@ -4,7 +4,7 @@ import type { SubjectAttendance } from '../math';
 import type { CgpaRow, ClassRecord, FeeOrder, InternalRow, ResultRow, TimetableDay } from '../erp/parsers';
 import { termFromIds, type TermOptions } from '../terms';
 import { cleanProgram, type ProgramInfo } from '../program';
-import { withSgpaDisplayOverride } from '../gpa-display';
+import { withPersonalGpaDisplay } from '../gpa-display';
 
 /**
  * One synced term for one ERP account. Older documents may still carry a
@@ -50,6 +50,7 @@ export interface ClientSnapshot {
   cgpaRows: CgpaRow[];
   cgpa: number | null;
   sgpaTerms: FullSyncData['sgpaTerms'];
+  displayCgpa?: number;
   sgpaDisplayOverride?: number;
   /** Every online fee order (Payments). */
   feeOrders: FeeOrder[];
@@ -95,7 +96,7 @@ export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapsho
   const options = doc.termOptions ?? null;
   // Older snapshots stored only the ERP's internal year id ("30"); add its label.
   const term = doc.term.yearLabel || !options ? doc.term : { ...termFromIds(doc.term, options), semester: doc.term.semester || termFromIds(doc.term, options).semester };
-  return withSgpaDisplayOverride({
+  return withPersonalGpaDisplay({
     universityId: doc.universityId,
     term,
     syncedAt: new Date(doc.syncedAt).toISOString(),

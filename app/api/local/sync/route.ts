@@ -2,7 +2,7 @@ import { coded, pullAll } from '@/lib/erp/full-sync';
 import { withErpDeadline } from '@/lib/erp/client';
 import { localBody, localJson, openLogin, signedOut, withLocalErp } from '@/lib/local';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
-import { withSgpaDisplayOverride } from '@/lib/gpa-display';
+import { withPersonalGpaDisplay } from '@/lib/gpa-display';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, SYNC_STATUS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
 import { programOf, programRanker } from '@/lib/klef';
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
       throw coded(SYNC_MESSAGES.erp_unreachable, 'erp_unreachable');
     }
     const program = await programOf(data.attendance.map((c) => c.code), { waitMs: 1_500 });
-    const snapshot = withSgpaDisplayOverride(snapshotFromPull(universityId, data, termOptions, program));
+    const snapshot = withPersonalGpaDisplay(snapshotFromPull(universityId, data, termOptions, program));
     return localJson({ ok: true, code: 'synced', snapshot, failed: data.failed }, erp);
   } catch (e) {
     const code = (e as { code?: string }).code === 'needs_password' ? 'needs_password' : classifySyncError(e);

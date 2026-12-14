@@ -4,7 +4,7 @@ import { programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { recordLocalLogin } from '@/lib/db/local-logins';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
-import { withSgpaDisplayOverride } from '@/lib/gpa-display';
+import { withPersonalGpaDisplay } from '@/lib/gpa-display';
 import { CORE_DATASETS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
 
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
         ok: true,
         universityId,
         key: sealLogin(universityId, password),
-        snapshot: withSgpaDisplayOverride(snapshotFromPull(universityId, data, session.termOptions, program)),
+        snapshot: withPersonalGpaDisplay(snapshotFromPull(universityId, data, session.termOptions, program)),
         failed: data.failed,
       },
       sealErp(universityId, session),

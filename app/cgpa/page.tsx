@@ -58,7 +58,8 @@ function Cgpa() {
   const awaitingNames = [...awaiting.values()].flat().map((c) => courseTitle(c.title, c.code));
   const newestFirst = useMemo(() => [...semesters].reverse(), [semesters]);
   const graded = semesters.filter((s) => s.gpa != null);
-  const personalSgpa = snapshot?.universityId === active ? snapshot.sgpaDisplayOverride : undefined;
+  const activeSnapshot = snapshot?.universityId === active ? snapshot : null;
+  const personalSgpa = activeSnapshot?.sgpaDisplayOverride;
   const personalTerm = personalSgpa == null ? undefined : graded.find((t) =>
     /^2026\s*[-–—/]\s*(?:20)?27$/.test(t.academicYear) && /^odd(?:\s*sem(?:ester)?)?$/i.test(t.semester),
   );
@@ -120,7 +121,7 @@ function Cgpa() {
         aria-label="CGPA and SGPA by semester"
       >
         <div>
-          <Figure value={overall.gpa} suffix="" decimals={2} className="figure block text-[80px] sm:text-[104px]" />
+          <Figure value={activeSnapshot?.displayCgpa ?? overall.gpa} suffix="" decimals={2} className="figure block text-[80px] sm:text-[104px]" />
           <p className="mt-3 text-[15px] text-fg-2">
             out of 10 <span className="text-fg-3">·</span>{' '}
             <span className="tnum">
@@ -149,7 +150,7 @@ function Cgpa() {
                   className="press group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
-                    {t.semester} {t.academicYear}, SGPA{t === personalTerm ? ', personal override' : ''}{pending ? ', not final' : ''}
+                    {t.semester} {t.academicYear}, SGPA{pending ? ', not final' : ''}
                   </span>
                   <span data-tone={pending ? 'condonation' : undefined} className={cn('figure text-[15px]', pending ? 'text-tone' : 'text-fg')}>
                     {sgpaText(gpa)}
@@ -199,7 +200,6 @@ function SemesterSection({ sem, awaited, personalSgpa }: { sem: SemesterResult; 
         </h2>
         <p className="text-[13px] text-fg-2 tnum">
           SGPA <span className="font-semibold text-fg">{sgpaText(personalSgpa ?? sem.gpa)}</span>
-          {personalSgpa != null && ' (personal override)'}
           {awaited.length > 0 && (
             <span data-tone="condonation" className="font-semibold text-tone">
               {' '}
