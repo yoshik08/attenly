@@ -22,7 +22,8 @@ import { holidayOn, type Holiday } from '@/lib/prefs';
 import { instructionEnd, lastTeachingWeekday, programName, teachingWeekdays } from '@/lib/program';
 
 type DayMark = 'absent' | 'holiday';
-type ClassMark = 'present' | 'absent';
+/** One class: present, absent, or not taken (counted for neither side, like a holiday). */
+type ClassMark = 'present' | 'absent' | 'off';
 
 /** One class of a day, as the day's panel marks it: its course and period. */
 const slotOf = (p: TimetablePeriod) => slotKeyOf(p.subjectCode, p.period);
@@ -43,10 +44,11 @@ function Forecast() {
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [marks, setMarks] = useState<Record<string, DayMark>>({});
   /**
-   * Classes missed on a day that is otherwise attended (slots, as slotOf), picked one by one
-   * in the day's panel. A day with all of them missed is an absent day in `marks` instead.
+   * Classes of a day marked one by one in the day's panel, by slot (as slotOf): absent or not
+   * taken; any class not listed is attended. A day with every class absent is an absent day
+   * in `marks` instead, and one with none taken a holiday.
    */
-  const [skipped, setSkipped] = useState<Record<string, string[]>>({});
+  const [byClass, setByClass] = useState<Record<string, Record<string, Exclude<ClassMark, 'present'>>>>({});
   /** The day whose classes are open: beside it for a right-click, a sheet for a touch and hold. */
   const [openDay, setOpenDay] = useState<{ key: string; sheet: boolean; el: HTMLElement | null } | null>(null);
   const [dayOpen, setDayOpen] = useState(false);
@@ -153,17 +155,20 @@ function Forecast() {
     const m = new Map<string, SandboxPlan>();
     for (const day of days) {
       if (day.state === 'holiday') continue;
-      const off = skipped[day.key];
+      const own = day.state === 'present' ? byClass[day.key] : undefined;
       for (const p of periodsOn(day.date)) {
+        const mark = day.state === 'absent' ? 'absent' : (own?.[slotOf(p)] ?? 'present');
+        // A class not taken counts for neither side.
+        if (mark === 'off') continue;
         const plan = m.get(p.subjectCode) ?? emptyPlan();
         const k: ComponentKey = p.type ?? 'L';
-        if (day.state === 'present' && !off?.includes(slotOf(p))) plan[k].attend += 1;
+        if (mark === 'present') plan[k].attend += 1;
         else plan[k].skip += 1;
         m.set(p.subjectCode, plan);
       }
     }
     return m;
-  }, [days, periodsOn, skipped]);
+  }, [days, periodsOn, byClass]);
 
   /**
    * The most whole days to skip through the window with every course still at the target
@@ -175,10 +180,16 @@ function Forecast() {
     if (!bunkOpen) return null;
     const input = days
       .filter((d) => d.state !== 'holiday')
-      .map((d) => ({ key: d.key, periods: periodsOn(d.date).map((p) => ({ code: p.subjectCode, type: (p.type ?? 'L') as ComponentKey })) }))
+      .map((d) => ({
+        key: d.key,
+        periods: periodsOn(d.date)
+          // Classes marked not taken stay out, like holidays.
+          .filter((p) => byClass[d.key]?.[slotOf(p)] !== 'off')
+          .map((p) => ({ code: p.subjectCode, type: (p.type ?? 'L') as ComponentKey })),
+      }))
       .filter((d) => d.periods.length > 0);
     return planBunkDays({ subjects, weights: settings.weights, tcbrOf: (code) => courseTcbr(code, settings.tcbr), target: goal, days: input });
-  }, [bunkOpen, days, periodsOn, subjects, settings.weights, settings.tcbr, goal]);
+  }, [bunkOpen, days, periodsOn, byClass, subjects, settings.weights, settings.tcbr, goal]);
   const showBunk = () => {
     if (!bunk) return;
     setMarks((m) => {
@@ -187,7 +198,7 @@ function Forecast() {
       for (const k of bunk.skip) next[k] = 'absent';
       return next;
     });
-    setSkipped({});
+    setByClass({});
     if (bunk.skip[0]) {
       // The window the plan was made for stays, wherever the calendar goes to show its first day.
       if (!lastDay) setHorizon(windowEnd);
@@ -218,9 +229,9 @@ function Forecast() {
 
   const cycle = (key: string, fixed: boolean) => {
     if (fixed) return;
-    // A day with some classes missed goes on to all of them.
-    const part = !!skipped[key];
-    if (part) setSkipped((s) => without(s, key));
+    // A day marked class by class goes on to all of them absent.
+    const part = !!byClass[key];
+    if (part) setByClass((s) => without(s, key));
     setMarks((m) => {
       const next = { ...m };
       if (part || !next[key]) next[key] = 'absent';
@@ -236,39 +247,36 @@ function Forecast() {
       for (const day of days) if (!day.fixed) next[day.key] = state;
       return next;
     });
-    setSkipped({});
+    setByClass({});
   };
 
   /** The classes of a day still to come, in the timetable's order (today's: the ones not over). */
   const classesOn = (date: Date) => sortPeriods(periodsOn(date));
-  /** Whether one class of a marked day is missed: the day is absent, or this class was picked. */
-  const missed = (key: string, state: DayMark | 'present', p: TimetablePeriod) =>
-    state === 'absent' || (state === 'present' && !!skipped[key]?.includes(slotOf(p)));
+  /** One class of a marked day: absent with the day, not taken on a holiday, else as picked. */
+  const markOf = (key: string, state: DayMark | 'present', p: TimetablePeriod): ClassMark =>
+    state === 'absent' ? 'absent' : state === 'holiday' ? 'off' : (byClass[key]?.[slotOf(p)] ?? 'present');
+  const missed = (key: string, state: DayMark | 'present', p: TimetablePeriod) => markOf(key, state, p) === 'absent';
   /**
-   * One day's classes from its panel: those in `off` missed, the rest attended. All of them
-   * missed is an absent day, none a present one; only a mix is kept class by class.
+   * One day's classes from its panel. Every class absent is an absent day, none taken a
+   * holiday, all attended a plain day; only a mix is kept class by class.
    */
-  const setClasses = (key: string, list: TimetablePeriod[], off: Set<string>) => {
-    const slots = list.map(slotOf);
-    const all = slots.length > 0 && slots.every((s) => off.has(s));
-    const some = slots.some((s) => off.has(s));
-    setMarks((m) => (all ? { ...m, [key]: 'absent' } : without(m, key)));
-    setSkipped((s) => (some && !all ? { ...s, [key]: slots.filter((x) => off.has(x)) } : without(s, key)));
+  const setClasses = (key: string, list: TimetablePeriod[], pick: (p: TimetablePeriod) => ClassMark) => {
+    const picks = list.map((p) => [slotOf(p), pick(p)] as const);
+    const every = (v: ClassMark) => picks.length > 0 && picks.every(([, m]) => m === v);
+    const whole = every('absent') ? 'absent' : every('off') ? 'holiday' : null;
+    const own = Object.fromEntries(picks.filter(([, m]) => m !== 'present')) as Record<string, Exclude<ClassMark, 'present'>>;
+    setMarks((m) => (whole ? { ...m, [key]: whole } : without(m, key)));
+    setByClass((s) => (!whole && Object.keys(own).length > 0 ? { ...s, [key]: own } : without(s, key)));
   };
   const pickClass = (key: string, list: TimetablePeriod[], p: TimetablePeriod, v: ClassMark) => {
     const state = marks[key] ?? 'present';
     // From a holiday, one class picked brings the day back with the others attended.
-    const off = new Set(list.filter((q) => missed(key, state, q)).map(slotOf));
-    if (v === 'absent') off.add(slotOf(p));
-    else off.delete(slotOf(p));
-    setClasses(key, list, off);
+    setClasses(key, list, (q) => (q === p ? v : state === 'holiday' ? 'present' : markOf(key, state, q)));
   };
   const pickDay = (key: string, list: TimetablePeriod[], v: ClassMark | 'holiday') => {
-    if (v !== 'holiday') return setClasses(key, list, new Set(v === 'absent' ? list.map(slotOf) : []));
     // Holiday again: back to a day of classes.
-    if (marks[key] === 'holiday') return setClasses(key, list, new Set());
-    setMarks((m) => ({ ...m, [key]: 'holiday' }));
-    setSkipped((s) => without(s, key));
+    const all: ClassMark = v === 'holiday' ? (marks[key] === 'holiday' ? 'present' : 'off') : v;
+    setClasses(key, list, () => all);
   };
 
   /** Right-click (or Shift+F10) a day: its panel beside it; a touch and hold or a phone: a sheet. */
@@ -306,11 +314,13 @@ function Forecast() {
   const target = settings.target;
   // Courses of this term that aim at a target of their own.
   const ownTargets = subjects.filter((s) => settings.courseTargets[s.code] != null).length;
-  const counted = days.filter((d) => d.state !== 'holiday' && periodsOn(d.date).length > 0);
-  // Days with every class missed, and days with only some.
+  // A day's classes that are taken (present or absent), and the absent ones.
+  const takenOn = (d: (typeof days)[number]) => periodsOn(d.date).filter((p) => markOf(d.key, d.state, p) !== 'off').length;
   const missedOn = (d: (typeof days)[number]) => periodsOn(d.date).filter((p) => missed(d.key, d.state, p)).length;
-  const absent = counted.filter((d) => missedOn(d) === periodsOn(d.date).length).length;
-  const partly = counted.filter((d) => missedOn(d) > 0 && missedOn(d) < periodsOn(d.date).length).length;
+  const counted = days.filter((d) => d.state !== 'holiday' && takenOn(d) > 0);
+  // Days with every class missed, and days with only some.
+  const absent = counted.filter((d) => missedOn(d) === takenOn(d)).length;
+  const partly = counted.filter((d) => missedOn(d) > 0 && missedOn(d) < takenOn(d)).length;
   const endLabel = lastDay ? fmtDay(lastDay) : `the end of ${MONTHS[windowEnd.getMonth()]}`;
   const openPicker = () => {
     setPickerMonth(lastDay ? new Date(`${lastDay}T00:00:00`) : new Date(today.getFullYear(), today.getMonth(), 1));
@@ -401,8 +411,9 @@ function Forecast() {
               const isToday = key === dayKey(today);
               const list = fixed || beyond || past ? [] : classesOn(date);
               const off = list.filter((p) => missed(key, state, p)).length;
+              const taken = list.filter((p) => markOf(key, state, p) !== 'off').length;
               // A day with some of its classes missed: partly absent.
-              const look = state === 'present' && off > 0 ? (off === list.length ? 'absent' : 'partly') : state;
+              const look = state === 'present' && off > 0 ? (off === taken ? 'absent' : 'partly') : state;
               const live = !beyond && !past;
               return (
                 <button
@@ -411,7 +422,7 @@ function Forecast() {
                   data-day={key}
                   data-open={(dayOpen && openDay?.key === key) || undefined}
                   aria-pressed={look !== 'present'}
-                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : saved ? `holiday, ${saved.name || 'saved on the Holidays tab'}` : look === 'partly' ? `${off} of ${list.length} classes absent` : look}`}
+                  aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}: ${beyond ? 'after the last instruction day' : saved ? `holiday, ${saved.name || 'saved on the Holidays tab'}` : look === 'partly' ? `${off} of ${taken} classes absent` : look}`}
                   aria-describedby={markable ? 'forecast-day-hint' : undefined}
                   title={saved ? saved.name || 'Holiday' : undefined}
                   disabled={!markable}
@@ -446,7 +457,7 @@ function Forecast() {
                   <DayNum day={date.getDate()} marked />
                   {live && saved && <DayMarks dots={['bg-fg/70']} />}
                   {live && state !== 'holiday' && list.length > 0 && (
-                    <DayMarks dots={list.map((p) => (missed(key, state, p) ? 'bg-det' : 'bg-fg/55'))} />
+                    <DayMarks dots={list.map((p) => ({ present: 'bg-fg/55', absent: 'bg-det', off: 'bg-fg/15' })[markOf(key, state, p)])} />
                   )}
                 </button>
               );
@@ -464,7 +475,7 @@ function Forecast() {
               className="btn btn-ghost btn-sm press"
               onClick={() => {
                 setMarks({});
-                setSkipped({});
+                setByClass({});
                 setHorizon(null);
               }}
             >
@@ -581,7 +592,7 @@ function Forecast() {
               laterOnly={openDay.key === todayKey && list.length < all}
               periods={list}
               holiday={state === 'holiday'}
-              missed={(p) => missed(openDay.key, state, p)}
+              markOf={(p) => markOf(openDay.key, state, p)}
               onPick={(p, v) => pickClass(openDay.key, list, p, v)}
               onDay={(v) => pickDay(openDay.key, list, v)}
               course={(code, fallback) => {
@@ -808,10 +819,17 @@ function without<T>(rec: Record<string, T>, key: string): Record<string, T> {
   return next;
 }
 
-const DAY_CHOICES: { value: ClassMark | 'holiday'; label: string; Icon: typeof Check; on: string }[] = [
+const DAY_CHOICES: { value: Exclude<ClassMark, 'off'> | 'holiday'; label: string; Icon: typeof Check; on: string }[] = [
   { value: 'present', label: 'All present', Icon: Check, on: 'bg-fg text-black' },
   { value: 'absent', label: 'All absent', Icon: X, on: 'bg-det text-black' },
   { value: 'holiday', label: 'Holiday', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
+];
+
+/** Each class: ✓ present, ✕ absent, – not taken (counted for neither side). */
+const CLASS_CHOICES: { value: ClassMark; label: string; Icon: typeof Check; on: string }[] = [
+  { value: 'present', label: 'Present', Icon: Check, on: 'bg-fg text-black' },
+  { value: 'absent', label: 'Absent', Icon: X, on: 'bg-det text-black' },
+  { value: 'off', label: 'Not taken', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
 ];
 
 /**
@@ -826,7 +844,7 @@ function DayPlan({
   laterOnly,
   periods,
   holiday,
-  missed,
+  markOf,
   onPick,
   onDay,
   course,
@@ -841,7 +859,7 @@ function DayPlan({
   laterOnly: boolean;
   periods: TimetablePeriod[];
   holiday: boolean;
-  missed: (p: TimetablePeriod) => boolean;
+  markOf: (p: TimetablePeriod) => ClassMark;
   onPick: (p: TimetablePeriod, v: ClassMark) => void;
   onDay: (v: ClassMark | 'holiday') => void;
   course: (code: string, title: string) => { name: string; now: number | null; after: number | null; tone: Status | null };
@@ -851,8 +869,9 @@ function DayPlan({
   onClose?: () => void;
 }) {
   const n = periods.length;
-  const off = holiday ? 0 : periods.filter(missed).length;
-  const dayOn = (v: ClassMark | 'holiday') => (v === 'holiday' ? holiday : !holiday && n > 0 && (v === 'absent' ? off === n : off === 0));
+  const count = (v: ClassMark) => periods.filter((p) => markOf(p) === v).length;
+  const [here, away, off] = [count('present'), count('absent'), count('off')];
+  const dayOn = (v: ClassMark | 'holiday') => n > 0 && (v === 'holiday' ? holiday : (v === 'absent' ? away : here) === n);
   return (
     <div className={cn('@container', onClose ? 'p-4 sm:p-5' : '')}>
       <div className={cn('flex items-start justify-between gap-3', !onClose && 'pr-11')}>
@@ -869,11 +888,11 @@ function DayPlan({
               ? 'A holiday: counted for neither side.'
               : n === 0
                 ? 'No classes left on this day.'
-                : off === 0
+                : here === n
                   ? `Going to ${n === 1 ? 'the one class' : `all ${n} classes`}`
-                  : off === n
+                  : away === n
                     ? `Missing ${n === 1 ? 'the one class' : `all ${n} classes`}`
-                    : `${n - off} of ${n} classes · ${off} absent`}
+                    : [here && `${here} present`, away && `${away} absent`, off && `${off} not taken`].filter(Boolean).join(' · ')}
           </p>
         </div>
         {onClose && (
@@ -910,7 +929,7 @@ function DayPlan({
 
           <ol className="mt-3 flex flex-col gap-1.5" aria-label="Classes">
             {periods.map((p) => {
-              const miss = !holiday && missed(p);
+              const mark = markOf(p);
               const c = course(p.subjectCode, p.subjectTitle);
               const changed = c.now != null && c.after != null && c.after !== c.now;
               const num = p.period.replace(/\D/g, '');
@@ -919,7 +938,7 @@ function DayPlan({
                   key={`${p.period}|${p.subjectCode}`}
                   className={cn(
                     'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[16px] py-2 pl-2 pr-1.5 transition-[background-color,box-shadow,opacity] duration-200',
-                    holiday ? 'opacity-55 hair' : miss ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',
+                    mark === 'off' ? 'opacity-60 hair' : mark === 'absent' ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',
                   )}
                 >
                   <div className="text-center">
@@ -948,26 +967,22 @@ function DayPlan({
                     </p>
                   </div>
                   <div className="flex gap-0.5 rounded-[12px] bg-black/40 p-0.5 hair" role="group" aria-label={`${c.name}, period ${num}`}>
-                    {(['present', 'absent'] as const).map((v) => {
-                      const on = !holiday && (v === 'absent') === miss;
-                      const Icon = v === 'present' ? Check : X;
+                    {CLASS_CHOICES.map((o) => {
+                      const on = mark === o.value;
                       return (
                         <button
-                          key={v}
+                          key={o.value}
                           type="button"
                           aria-pressed={on}
-                          aria-label={v === 'present' ? 'Present' : 'Absent'}
-                          title={v === 'present' ? 'Present' : 'Absent'}
-                          onClick={() => onPick(p, v)}
+                          aria-label={o.label}
+                          title={o.label}
+                          onClick={() => onPick(p, o.value)}
                           className={cn(
-                            'press inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-semibold @[400px]:px-2.5',
-                            on ? (v === 'present' ? 'bg-fg text-black' : 'bg-det text-black') : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
+                            'press inline-flex h-9 min-w-9 items-center justify-center rounded-[9px] px-2 text-[12px] font-semibold',
+                            on ? o.on : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
                           )}
                         >
-                          <Icon size={13} weight="bold" aria-hidden />
-                          <span className="hidden @[400px]:inline" aria-hidden>
-                            {v === 'present' ? 'Present' : 'Absent'}
-                          </span>
+                          <o.Icon size={13} weight="bold" aria-hidden />
                         </button>
                       );
                     })}
@@ -981,7 +996,7 @@ function DayPlan({
 
       <p className="mt-3.5 text-[12px] leading-relaxed text-fg-3 pretty">
         {laterOnly ? 'Only today’s classes still to come; the rest are on the ERP or over. ' : ''}
-        Each course: now, then where it lands through {endLabel}.
+        ✓ present, ✕ absent, – not taken (counted for neither). Each course: now, then where it lands through {endLabel}.
       </p>
     </div>
   );

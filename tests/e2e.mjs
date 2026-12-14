@@ -794,7 +794,7 @@ test('forecast: right-click a day to mark its classes one by one; press and hold
     await classes.first().getByRole('button', { name: 'Absent', exact: true }).click();
     await page.getByText('· 1 partly').waitFor();
     assert.match(await day.getAttribute('aria-label'), new RegExp(`: 1 of ${n} classes absent$`));
-    assert.match(await panel.innerText(), new RegExp(`${n - 1} of ${n} classes · 1 absent`));
+    assert.match(await panel.innerText(), new RegExp(`${n - 1} present · 1 absent`));
     assert.notEqual(await impact.innerText(), before, 'one class missed moves the projection');
     // The whole day at once, and back.
     await panel.getByRole('button', { name: 'All absent' }).click();
