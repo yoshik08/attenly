@@ -533,7 +533,8 @@ test('timetable: Add to calendar subscribes Apple and Google Calendar to a live 
   const apple = sheet.getByRole('link', { name: 'Apple Calendar' });
   await page.waitForFunction(() => document.querySelector('a[href^="webcal:"]'));
   const webcal = await apple.getAttribute('href');
-  assert.match(webcal, /^webcal:\/\/localhost:3200\/attenly\/api\/calendar\?t=[\w-]+\.[\w-]+$/);
+  // The feed lives on whichever stack runs the tests (3200 started here, 3100 with E2E_REUSE).
+  assert.match(webcal, new RegExp(`^webcal://${new URL(st.app).host}/attenly/api/calendar\\?t=[\\w-]+\\.[\\w-]+$`));
   const google = new URL(await sheet.getByRole('link', { name: 'Google Calendar' }).getAttribute('href'));
   assert.equal(google.origin + google.pathname, 'https://calendar.google.com/calendar/render');
   assert.equal(google.searchParams.get('cid'), webcal, 'Google gets the same feed');

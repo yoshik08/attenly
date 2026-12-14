@@ -34,7 +34,7 @@ export function Ring({
   countUp?: boolean;
   /** Stagger for the sweep, in ms. */
   delay?: number;
-  /** Digits after the point (Settings → Exact percentages); the figure shrinks to fit. */
+  /** Digits after the point (Settings → Exact percentages): same face, sized to fit the ring. */
   decimals?: number;
   className?: string;
 }) {
@@ -56,13 +56,9 @@ export function Ring({
   const cx = size / 2;
   const small = size < 64;
   const inner = size - 2 * (stroke + pad);
-  // "84.61" is twice as wide as "85": a decimal figure is set smaller so it stays inside the ring.
-  // A decimal figure is also set at normal width (the whole-number figure is expanded), and
-  // small rings drop the % sign: "84.12" alone, the ring already says it's a share.
-  const fontSize = decimals
-    ? Math.max(small ? 9 : 12, Math.round(inner * (small ? 0.27 : 0.25) * 2) / 2)
-    : Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
+  // Small rings drop the % sign under two decimals: "84.12" alone, the ring already says it's a share.
   const showSign = !decimals || !small;
+  const fontSize = fitFigure(value, decimals, inner, small, showSign);
 
   // Notch: a short cut across the ring at the target, plus a tick just outside it.
   let notch: { x1: number; y1: number; x2: number; y2: number } | null = null;
@@ -99,10 +95,7 @@ export function Ring({
           <line {...notch} style={{ stroke: 'var(--color-surface)' }} strokeWidth={small ? 2 : 2.5} strokeLinecap="butt" />
         )}
       </svg>
-      <span
-        className="figure relative flex items-start leading-none"
-        style={{ fontSize, fontVariationSettings: decimals ? '"wdth" 100' : undefined, letterSpacing: decimals ? '-0.02em' : undefined }}
-      >
+      <span className="figure relative flex items-start leading-none" style={{ fontSize }}>
         <Figure value={value} suffix="" countUp={countUp} decimals={decimals} />
         {value != null && showSign && (
           <span className="ml-[1px] mt-[0.08em] font-sans font-semibold text-fg-2" style={{ fontSize: Math.round(fontSize * 0.42) }}>
@@ -112,4 +105,20 @@ export function Ring({
       </span>
     </span>
   );
+}
+
+/**
+ * The figure's size: a share of the ring's inner diameter, shrunk only when the text would run into
+ * the ring ("100%", or two decimals: "84.61" is more than twice as wide as "85"). One face either way
+ * (.figure: Archivo at wdth 125, weight 800, tabular figures). Widths in em of that face: a digit
+ * 0.757, the point 0.324; the % sign after it takes 0.41em of the figure plus its 1px gap.
+ */
+function fitFigure(value: number | null, decimals: number, inner: number, small: boolean, sign: boolean): number {
+  const base = Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
+  if (value == null || !Number.isFinite(value)) return base;
+  const text = value.toFixed(decimals);
+  const digits = text.replace(/\D/g, '').length;
+  const em = digits * 0.757 + (text.includes('.') ? 0.324 : 0) + (sign ? 0.41 : 0);
+  const room = inner * (small ? 0.86 : 0.9) - (sign ? 1 : 0);
+  return Math.min(base, Math.floor((room / em) * 2) / 2);
 }
