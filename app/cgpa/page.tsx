@@ -8,7 +8,12 @@ import { Figure } from '@/components/motion';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
 import { EstimateCgpa } from '@/components/estimate-cgpa';
-import { computeCGPA, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
+import { useRecord } from '@/components/records';
+import { awaitingResults, computeCGPA, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
+import { courseTitle } from '@/lib/insights';
+
+/** Courses the ERP lists for a semester but hasn't graded yet. */
+type Awaited = { code: string; title: string }[];
 
 export default function CgpaPage() {
   return (
@@ -45,6 +50,12 @@ function Cgpa() {
   // One SGPA per (academic year, semester), each from its own courses only (lib/gpa.ts).
   const { semesters, unclassified } = useMemo(() => groupBySemester(rows), [rows]);
   const overall = useMemo(() => computeCGPA(rows), [rows]);
+  // The Courses tab (this device's copy, read again after six hours): a course the ERP lists for a
+  // graded semester with no grade yet means that SGPA, and the CGPA, aren't final.
+  const registered = useRecord('courses', {}, true, { cacheFirst: true }).data?.classes;
+  const awaiting = useMemo(() => awaitingResults(semesters, registered ?? []), [semesters, registered]);
+  // In a sentence the ERP's capitals read as shouting: "Japanese Language Proficiency - 2".
+  const awaitingNames = [...awaiting.values()].flat().map((c) => courseTitle(c.title, c.code));
   const newestFirst = useMemo(() => [...semesters].reverse(), [semesters]);
   const graded = semesters.filter((s) => s.gpa != null);
   const [estimating, setEstimating] = useState(false);
@@ -112,6 +123,11 @@ function Cgpa() {
               {overall.credits} credits over {graded.length} {graded.length === 1 ? 'semester' : 'semesters'}
             </span>
           </p>
+          {awaitingNames.length > 0 && (
+            <p data-tone="condonation" className="mt-2 text-[13.5px] font-semibold text-tone pretty" data-testid="cgpa-not-final">
+              Not final: no grade yet for {listOf(awaitingNames)}.
+            </p>
+          )}
         </div>
 
         <div>
@@ -119,6 +135,7 @@ function Cgpa() {
           <div className="mt-4 flex h-[150px] items-end gap-2.5 sm:h-[170px]" role="group" aria-label="Semesters">
             {semesters.map((t) => {
               const h = t.gpa == null ? 4 : Math.max(6, Math.min(100, (t.gpa / 10) * 100));
+              const pending = awaiting.has(t.key);
               return (
                 <button
                   key={t.key}
@@ -127,9 +144,12 @@ function Cgpa() {
                   className="press group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
-                    {t.semester} {t.academicYear}, SGPA
+                    {t.semester} {t.academicYear}, SGPA{pending ? ', not final' : ''}
                   </span>
-                  <span className="figure text-[15px] text-fg">{sgpaText(t.gpa)}</span>
+                  <span data-tone={pending ? 'condonation' : undefined} className={cn('figure text-[15px]', pending ? 'text-tone' : 'text-fg')}>
+                    {sgpaText(t.gpa)}
+                    {pending && <span aria-hidden>*</span>}
+                  </span>
                   <span
                     className={cn(
                       'w-full rounded-t-[10px] rounded-b-[4px] transition-colors',
@@ -147,19 +167,25 @@ function Cgpa() {
 
       <div className="mt-10 flex flex-col gap-10">
         {newestFirst.map((t) => (
-          <SemesterSection key={t.key} sem={t} />
+          <SemesterSection key={t.key} sem={t} awaited={awaiting.get(t.key) ?? []} />
         ))}
         {unclassified.length > 0 && <Unclassified rows={unclassified} />}
       </div>
 
       <Footnote>
         SGPA is grade points × credits ÷ credits for that semester. 0-credit courses don&rsquo;t count; an F counts with 0 points.
+        {awaiting.size > 0 && ' * Not final: a course the ERP lists for that semester has no grade yet.'}
       </Footnote>
     </div>
   );
 }
 
-function SemesterSection({ sem }: { sem: SemesterResult }) {
+/** "A", "A and B", "A, B and C". */
+function listOf(names: string[]) {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+function SemesterSection({ sem, awaited }: { sem: SemesterResult; awaited: Awaited }) {
   return (
     <section id={sectionId(sem.key)} aria-label={`${sem.semester} ${sem.academicYear}`} className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -167,11 +193,23 @@ function SemesterSection({ sem }: { sem: SemesterResult }) {
           {yearText(sem.academicYear)} <span className="text-fg-3">·</span> {sem.semester}
         </h2>
         <p className="text-[13px] text-fg-2 tnum">
-          SGPA <span className="font-semibold text-fg">{sgpaText(sem.gpa)}</span> · {sem.credits} credits · {sem.counted}{' '}
-          {sem.counted === 1 ? 'course' : 'courses'}
+          SGPA <span className="font-semibold text-fg">{sgpaText(sem.gpa)}</span>
+          {awaited.length > 0 && (
+            <span data-tone="condonation" className="font-semibold text-tone">
+              {' '}
+              (not final)
+            </span>
+          )}{' '}
+          · {sem.credits} credits · {sem.counted} {sem.counted === 1 ? 'course' : 'courses'}
         </p>
       </div>
-      <CourseTable rows={sem.courses} />
+      {awaited.length > 0 && (
+        <p className="mt-1.5 text-[13px] text-fg-2 pretty">
+          The ERP lists {awaited.length === 1 ? 'a course' : `${awaited.length} courses`} for this semester with no grade yet. This SGPA counts the{' '}
+          {sem.counted} graded {sem.counted === 1 ? 'one' : 'ones'} and changes once {awaited.length === 1 ? 'it’s' : 'they’re'} in.
+        </p>
+      )}
+      <CourseTable rows={sem.courses} awaited={awaited} />
     </section>
   );
 }
@@ -186,7 +224,7 @@ function Unclassified({ rows }: { rows: GradeRow[] }) {
   );
 }
 
-function CourseTable({ rows }: { rows: GradeRow[] }) {
+function CourseTable({ rows, awaited = [] }: { rows: GradeRow[]; awaited?: Awaited }) {
   return (
     <div className="card mt-4 px-4 sm:px-5">
       <table className="w-full border-collapse text-left">
@@ -218,6 +256,27 @@ function CourseTable({ rows }: { rows: GradeRow[] }) {
               </td>
               <td className="hidden py-3.5 pr-3 text-right text-[14px] text-fg-2 tnum sm:table-cell">{r.gradePoint}</td>
               <td className="py-3.5 text-right text-[14px] text-fg-2 tnum">{r.credits}</td>
+            </tr>
+          ))}
+          {awaited.map((c) => (
+            <tr key={`awaited-${c.code}`} className="border-t border-line align-middle">
+              <td className="py-3.5 pr-3">
+                <span className="block text-[14px] font-semibold leading-snug">{c.title}</span>
+                <span className="mono text-[12px] text-fg-3">
+                  {c.code}
+                  <span data-tone="condonation" className="ml-2 font-sans font-semibold text-tone">
+                    · no grade yet
+                  </span>
+                </span>
+              </td>
+              <td className="py-3.5 pr-3 text-center">
+                <span className="figure inline-flex h-10 w-11 items-center justify-center rounded-[12px] bg-white/[0.06] text-[17px] text-fg-3">
+                  <span aria-hidden>…</span>
+                  <span className="sr-only">No grade yet</span>
+                </span>
+              </td>
+              <td className="hidden py-3.5 pr-3 text-right text-[14px] text-fg-3 tnum sm:table-cell">—</td>
+              <td className="py-3.5 text-right text-[14px] text-fg-3 tnum">—</td>
             </tr>
           ))}
         </tbody>

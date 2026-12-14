@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCGPA, computeSGPA, gradePointOf, groupBySemester, roundGpa, type GradeRow } from '../lib/gpa';
+import { awaitingResults, computeCGPA, computeSGPA, gradePointOf, groupBySemester, roundGpa, type GradeRow } from '../lib/gpa';
 import { computeGpa, parseCgpa } from '../lib/erp/parsers';
 
 const row = (academicYear: string, semester: string, courseCode: string, grade: string, gradePoint: number, credits: number): GradeRow => ({
@@ -146,4 +146,35 @@ test('the ERP grade list: "Reg Academic Year" and "Reg Sem" are read', () => {
     ['Odd Sem', 6],
     ['Term3', 10],
   ]);
+});
+
+test('a registered course with no grade yet: its semester is marked as waiting on it', () => {
+  // Odd Sem 2026-2027 as the ERP had it: five graded, Japanese and Volleyball not on the grade list yet.
+  const graded = [
+    row('2026-2027', 'Odd Sem', '25CS1302E', 'O', 10, 4),
+    row('2026-2027', 'Odd Sem', '25CS2103E', 'A', 8, 4),
+    row('2026-2027', 'Odd Sem', '25CS2104E', 'A', 8, 4),
+    row('2026-2027', 'Odd Sem', '25EC2206E', 'A+', 9, 4),
+    row('2026-2027', 'Odd Sem', '25SC2107E', 'A+', 9, 4),
+    row('2025-2026', 'Term3', '25FL1302E', 'A+', 9, 2),
+  ];
+  const reg = (academicYear: string, semester: string, code: string, title: string) => ({ academicYear, semester, code, title });
+  const registered = [
+    ...['25CS1302E', '25CS2103E', '25CS2104E', '25EC2206E', '25SC2107E'].map((c) => reg('2026-2027', 'Odd Sem', c, c)),
+    reg('2026-2027', 'Odd Sem', '25FL2112E', 'JAPANESE LANGUAGE PROFICIENCY - 2'),
+    reg('2026-2027', 'Odd Sem', '25SP2114', 'VOLLEYBALL'),
+    reg('2026-2027', 'Odd Sem', '25SP2114', 'VOLLEYBALL'), // one Courses row per class type
+    reg('2025-2026', 'Term3', '25FL1302E', 'JAPANESE LANGUAGE PROFICIENCY - 1'),
+    reg('2026-2027', 'Even Sem', '25CS2205E', 'ADVANCED OBJECT ORIENTED PROGRAMMING'), // no grades at all yet: not a graded semester
+  ];
+  const { semesters } = groupBySemester(graded);
+  const waiting = awaitingResults(semesters, registered);
+  assert.deepEqual([...waiting.keys()], ['2026-2027::Odd Sem']);
+  assert.deepEqual(waiting.get('2026-2027::Odd Sem'), [
+    { code: '25FL2112E', title: 'JAPANESE LANGUAGE PROFICIENCY - 2' },
+    { code: '25SP2114', title: 'VOLLEYBALL' },
+  ]);
+  assert.equal(awaitingResults(semesters, []).size, 0, 'no Courses tab yet: nothing claimed');
+  // Year and semester written differently on the two pages still match.
+  assert.equal(awaitingResults(semesters, [reg('2026 – 2027', 'odd  sem', '25FL2112E', 'J')]).size, 1);
 });

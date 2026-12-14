@@ -105,3 +105,37 @@ export function groupBySemester(rows: GradeRow[]): { semesters: SemesterResult[]
 export function computeCGPA(rows: GradeRow[]): GpaResult {
   return computeSGPA(rows);
 }
+
+/** A course the ERP lists for a semester on its Courses tab (one row per class type there). */
+export interface RegisteredCourse {
+  academicYear: string;
+  semester: string;
+  code: string;
+  title: string;
+}
+
+/** "2026-2027" and "2026 – 2027", "Odd Sem" and "odd  sem" are the same term. */
+const termPart = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
+
+/**
+ * Courses the ERP lists for a semester that already has grades, with no grade of their own
+ * yet: a result still to come (a language course graded late, say), so that semester's SGPA
+ * and the CGPA aren't final. By semester key, each course once, in the Courses tab's order.
+ */
+export function awaitingResults(semesters: SemesterResult[], registered: readonly RegisteredCourse[]): Map<string, { code: string; title: string }[]> {
+  const out = new Map<string, { code: string; title: string }[]>();
+  for (const s of semesters) {
+    const graded = new Set(s.courses.map((c) => c.courseCode.trim().toUpperCase()));
+    const seen = new Set<string>();
+    const missing: { code: string; title: string }[] = [];
+    for (const r of registered) {
+      if (termPart(r.academicYear) !== termPart(s.academicYear) || termPart(r.semester) !== termPart(s.semester)) continue;
+      const code = r.code.trim().toUpperCase();
+      if (!code || graded.has(code) || seen.has(code)) continue;
+      seen.add(code);
+      missing.push({ code: r.code.trim(), title: r.title.replace(/\s+/g, ' ').trim() || r.code.trim() });
+    }
+    if (missing.length > 0) out.set(s.key, missing);
+  }
+  return out;
+}
