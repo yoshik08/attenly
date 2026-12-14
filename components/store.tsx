@@ -217,8 +217,8 @@ function clearRecordCopies() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      // Also Forecast's saved marks (app/forecast/page.tsx), one entry per account.
-      if (k?.startsWith('attenly:rec:') || k?.startsWith('attenly:forecast:')) localStorage.removeItem(k);
+      // Also Forecast's saved marks (app/forecast/page.tsx) and own SGPAs (sgpa-edits.ts), one entry per account.
+      if (k?.startsWith('attenly:rec:') || k?.startsWith('attenly:forecast:') || k?.startsWith('attenly:sgpa:')) localStorage.removeItem(k);
     }
   } catch {
     /* storage blocked: nothing was kept */

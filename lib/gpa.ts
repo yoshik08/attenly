@@ -105,3 +105,49 @@ export function groupBySemester(rows: GradeRow[]): { semesters: SemesterResult[]
 export function computeCGPA(rows: GradeRow[]): GpaResult {
   return computeSGPA(rows);
 }
+
+/** Your own SGPA for a semester (Settings → Your own SGPA), by semester key (`year::semester`). */
+export type SgpaEdits = Record<string, number>;
+
+/** A typed SGPA as a figure from 0 to 10 to two decimals, or null when it isn't one. */
+export function cleanSgpa(v: unknown): number | null {
+  const n = typeof v === 'string' ? (v.trim() === '' ? NaN : Number(v.trim())) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 10) return null;
+  return Math.round(n * 100) / 100;
+}
+
+export interface EditedSemester extends SemesterResult {
+  /** The ERP's SGPA for the semester, whatever `gpa` says. */
+  erpGpa: number | null;
+  /** `gpa` is the student's own figure, not the ERP's. */
+  edited: boolean;
+}
+
+/**
+ * Semesters and CGPA with the student's own SGPAs in place of the ERP's. An edited semester
+ * counts its own SGPA × its credits; the CGPA is worked out from those, so it is edited too.
+ * Every edited figure says so (`edited`), next to the ERP's.
+ */
+export function withSgpaEdits(rows: GradeRow[], edits: SgpaEdits) {
+  const { semesters, unclassified } = groupBySemester(rows);
+  const erpOverall = computeCGPA(rows);
+  let points = 0;
+  let credits = 0;
+  let counted = 0;
+  const out: EditedSemester[] = semesters.map((s) => {
+    const own = cleanSgpa(edits[s.key]);
+    // Only a semester with credits can carry a figure, and one equal to the ERP's isn't an edit.
+    const edited = own != null && s.credits > 0 && own !== s.gpa;
+    points += edited ? own * s.credits : s.points;
+    credits += s.credits;
+    counted += s.counted;
+    return { ...s, gpa: edited ? own : s.gpa, erpGpa: s.gpa, edited };
+  });
+  const loose = computeSGPA(unclassified);
+  points += loose.points;
+  credits += loose.credits;
+  counted += loose.counted;
+  const edited = out.some((s) => s.edited);
+  const overall: GpaResult = edited ? { gpa: credits > 0 ? roundGpa(points, credits) : null, credits, points, counted } : erpOverall;
+  return { semesters: out, unclassified, overall, erpOverall, edited };
+}

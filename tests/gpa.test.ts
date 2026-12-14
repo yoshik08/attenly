@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCGPA, computeSGPA, gradePointOf, groupBySemester, roundGpa, type GradeRow } from '../lib/gpa';
+import { cleanSgpa, computeCGPA, computeSGPA, gradePointOf, groupBySemester, roundGpa, withSgpaEdits, type GradeRow } from '../lib/gpa';
 import { computeGpa, parseCgpa } from '../lib/erp/parsers';
 
 const row = (academicYear: string, semester: string, courseCode: string, grade: string, gradePoint: number, credits: number): GradeRow => ({
@@ -146,4 +146,28 @@ test('the ERP grade list: "Reg Academic Year" and "Reg Sem" are read', () => {
     ['Odd Sem', 6],
     ['Term3', 10],
   ]);
+});
+
+test('your own SGPA: replaces one semester, the CGPA is worked out from it, and both say edited', () => {
+  const a = [row('2025-2026', 'Odd Sem', 'X1', 'A', 8, 4), row('2025-2026', 'Odd Sem', 'X2', 'O', 10, 4)]; // 9.00 over 8
+  const b = [row('2026-2027', 'Odd Sem', 'Y1', 'B+', 7, 4), row('2026-2027', 'Odd Sem', 'Y2', 'A+', 9, 4)]; // 8.00 over 8
+  const rows = [...a, ...b];
+  const none = withSgpaEdits(rows, {});
+  assert.equal(none.edited, false);
+  assert.deepEqual(none.overall, computeCGPA(rows), 'no edits: the ERP’s CGPA, untouched');
+  const own = withSgpaEdits(rows, { '2026-2027::Odd Sem': 9.02 });
+  const sem = own.semesters.find((s) => s.key === '2026-2027::Odd Sem')!;
+  assert.equal(sem.gpa, 9.02);
+  assert.equal(sem.erpGpa, 8);
+  assert.equal(sem.edited, true);
+  assert.equal(own.semesters.find((s) => s.key === '2025-2026::Odd Sem')!.edited, false);
+  assert.equal(own.edited, true);
+  assert.equal(own.overall.gpa, 9.01, '(9.00 × 8 + 9.02 × 8) / 16');
+  assert.equal(own.erpOverall.gpa, 8.5, 'the ERP’s CGPA stays alongside');
+  // The ERP's own figure, or a semester the ERP doesn't have, edits nothing.
+  assert.equal(withSgpaEdits(rows, { '2026-2027::Odd Sem': 8 }).edited, false);
+  assert.equal(withSgpaEdits(rows, { '2030-2031::Odd Sem': 9 }).edited, false);
+  assert.equal(cleanSgpa('9.024'), 9.02);
+  assert.equal(cleanSgpa('11'), null);
+  assert.equal(cleanSgpa(''), null);
 });
