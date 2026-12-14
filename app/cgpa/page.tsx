@@ -45,7 +45,7 @@ const sgpaText = (n: number | null) => (n == null ? '—' : n.toFixed(2));
 const sectionId = (key: string) => `sem-${key.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 
 function Cgpa() {
-  const { snapshot, sync, forceSync } = useStore();
+  const { active, snapshot, sync, forceSync } = useStore();
   const rows: GradeRow[] = useMemo(() => snapshot?.cgpaRows ?? [], [snapshot]);
   // One SGPA per (academic year, semester), each from its own courses only (lib/gpa.ts).
   const { semesters, unclassified } = useMemo(() => groupBySemester(rows), [rows]);
@@ -58,6 +58,10 @@ function Cgpa() {
   const awaitingNames = [...awaiting.values()].flat().map((c) => courseTitle(c.title, c.code));
   const newestFirst = useMemo(() => [...semesters].reverse(), [semesters]);
   const graded = semesters.filter((s) => s.gpa != null);
+  const personalSgpa = snapshot?.universityId === active ? snapshot.sgpaDisplayOverride : undefined;
+  const personalTerm = personalSgpa == null ? undefined : graded.find((t) =>
+    /^2026\s*[-–—/]\s*(?:20)?27$/.test(t.academicYear) && /^odd(?:\s*sem(?:ester)?)?$/i.test(t.semester),
+  );
   const [estimating, setEstimating] = useState(false);
   const estimateButton = (
     <button
@@ -134,7 +138,8 @@ function Cgpa() {
           <p className="text-[13px] font-semibold text-fg-2">SGPA by semester</p>
           <div className="mt-4 flex h-[150px] items-end gap-2.5 sm:h-[170px]" role="group" aria-label="Semesters">
             {semesters.map((t) => {
-              const h = t.gpa == null ? 4 : Math.max(6, Math.min(100, (t.gpa / 10) * 100));
+              const gpa = t === personalTerm ? personalSgpa ?? t.gpa : t.gpa;
+              const h = gpa == null ? 4 : Math.max(6, Math.min(100, (gpa / 10) * 100));
               const pending = awaiting.has(t.key);
               return (
                 <button
@@ -144,10 +149,10 @@ function Cgpa() {
                   className="press group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
-                    {t.semester} {t.academicYear}, SGPA{pending ? ', not final' : ''}
+                    {t.semester} {t.academicYear}, SGPA{t === personalTerm ? ', personal override' : ''}{pending ? ', not final' : ''}
                   </span>
                   <span data-tone={pending ? 'condonation' : undefined} className={cn('figure text-[15px]', pending ? 'text-tone' : 'text-fg')}>
-                    {sgpaText(t.gpa)}
+                    {sgpaText(gpa)}
                     {pending && <span aria-hidden>*</span>}
                   </span>
                   <span
@@ -167,7 +172,7 @@ function Cgpa() {
 
       <div className="mt-10 flex flex-col gap-10">
         {newestFirst.map((t) => (
-          <SemesterSection key={t.key} sem={t} awaited={awaiting.get(t.key) ?? []} />
+          <SemesterSection key={t.key} sem={t} awaited={awaiting.get(t.key) ?? []} personalSgpa={t === personalTerm ? personalSgpa : undefined} />
         ))}
         {unclassified.length > 0 && <Unclassified rows={unclassified} />}
       </div>
@@ -185,7 +190,7 @@ function listOf(names: string[]) {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-function SemesterSection({ sem, awaited }: { sem: SemesterResult; awaited: Awaited }) {
+function SemesterSection({ sem, awaited, personalSgpa }: { sem: SemesterResult; awaited: Awaited; personalSgpa?: number }) {
   return (
     <section id={sectionId(sem.key)} aria-label={`${sem.semester} ${sem.academicYear}`} className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -193,7 +198,8 @@ function SemesterSection({ sem, awaited }: { sem: SemesterResult; awaited: Await
           {yearText(sem.academicYear)} <span className="text-fg-3">·</span> {sem.semester}
         </h2>
         <p className="text-[13px] text-fg-2 tnum">
-          SGPA <span className="font-semibold text-fg">{sgpaText(sem.gpa)}</span>
+          SGPA <span className="font-semibold text-fg">{sgpaText(personalSgpa ?? sem.gpa)}</span>
+          {personalSgpa != null && ' (personal override)'}
           {awaited.length > 0 && (
             <span data-tone="condonation" className="font-semibold text-tone">
               {' '}
@@ -205,7 +211,8 @@ function SemesterSection({ sem, awaited }: { sem: SemesterResult; awaited: Await
       </div>
       {awaited.length > 0 && (
         <p className="mt-1.5 text-[13px] text-fg-2 pretty">
-          The ERP lists {awaited.length === 1 ? 'a course' : `${awaited.length} courses`} for this semester with no grade yet. This SGPA counts the{' '}
+          The ERP lists {awaited.length === 1 ? 'a course' : `${awaited.length} courses`} for this semester with no grade yet.{' '}
+          {personalSgpa == null ? 'This' : 'The ERP-based'} SGPA counts the{' '}
           {sem.counted} graded {sem.counted === 1 ? 'one' : 'ones'} and changes once {awaited.length === 1 ? 'it’s' : 'they’re'} in.
         </p>
       )}

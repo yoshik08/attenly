@@ -4,6 +4,7 @@ import type { SubjectAttendance } from '../math';
 import type { CgpaRow, ClassRecord, FeeOrder, InternalRow, ResultRow, TimetableDay } from '../erp/parsers';
 import { termFromIds, type TermOptions } from '../terms';
 import { cleanProgram, type ProgramInfo } from '../program';
+import { withSgpaDisplayOverride } from '../gpa-display';
 
 /**
  * One synced term for one ERP account. Older documents may still carry a
@@ -49,6 +50,7 @@ export interface ClientSnapshot {
   cgpaRows: CgpaRow[];
   cgpa: number | null;
   sgpaTerms: FullSyncData['sgpaTerms'];
+  sgpaDisplayOverride?: number;
   /** Every online fee order (Payments). */
   feeOrders: FeeOrder[];
   /** One record per conducted class (History). */
@@ -93,7 +95,7 @@ export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapsho
   const options = doc.termOptions ?? null;
   // Older snapshots stored only the ERP's internal year id ("30"); add its label.
   const term = doc.term.yearLabel || !options ? doc.term : { ...termFromIds(doc.term, options), semester: doc.term.semester || termFromIds(doc.term, options).semester };
-  return {
+  return withSgpaDisplayOverride({
     universityId: doc.universityId,
     term,
     syncedAt: new Date(doc.syncedAt).toISOString(),
@@ -113,7 +115,7 @@ export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapsho
         ? doc.attendanceSyncedAt && new Date(doc.attendanceSyncedAt).toISOString()
         : new Date(doc.syncedAt).toISOString(),
     program: cleanProgram(doc.program),
-  };
+  });
 }
 
 /** Latest snapshot for one of a Google user's ERP accounts. */

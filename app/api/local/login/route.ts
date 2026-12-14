@@ -4,6 +4,7 @@ import { programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { recordLocalLogin } from '@/lib/db/local-logins';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
+import { withSgpaDisplayOverride } from '@/lib/gpa-display';
 import { CORE_DATASETS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
 
@@ -81,12 +82,13 @@ export async function POST(req: Request) {
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }
+    const program = await programOf(data.attendance.map((c) => c.code), programWait);
     return localJson(
       {
         ok: true,
         universityId,
         key: sealLogin(universityId, password),
-        snapshot: snapshotFromPull(universityId, data, session.termOptions, await programOf(data.attendance.map((c) => c.code), programWait)),
+        snapshot: withSgpaDisplayOverride(snapshotFromPull(universityId, data, session.termOptions, program)),
         failed: data.failed,
       },
       sealErp(universityId, session),
