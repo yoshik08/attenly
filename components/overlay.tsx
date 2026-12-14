@@ -83,7 +83,9 @@ export function Popover({
   }, [open, onClose, anchor]);
 
   useEffect(() => {
-    if (shown) panel.current?.querySelector<HTMLElement>('[data-autofocus], button, a, input')?.focus({ preventScroll: true });
+    // A selector list matches in page order, so the marked control is looked for first, on its own.
+    const p = panel.current;
+    if (shown) (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('button, a, input'))?.focus({ preventScroll: true });
   }, [shown]);
 
   if (!mounted) return null;

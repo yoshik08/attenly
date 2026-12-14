@@ -208,7 +208,8 @@ function PlanTheDay() {
         >
           {subjects.map((s) => {
             const summary = byCode.get(s.code);
-            const status = statusOf(afterFor(s.code));
+            // Bands go by the figure shown: two decimals under Exact percentages.
+            const status = statusOf(afterShown(s.code));
             const now = nowShown(s.code);
             const after = afterShown(s.code);
             const changed = !!summary && after != null && now != null && after !== now;
@@ -285,7 +286,6 @@ function PlanTheDay() {
           const choice = done === undefined ? decisions[key] : undefined;
           const summary = byCode.get(p.subjectCode);
           const name = summary?.title ?? courseTitle(p.subjectTitle, p.subjectCode);
-          const afterErp = afterFor(p.subjectCode);
           const now = nowShown(p.subjectCode);
           const after = afterShown(p.subjectCode);
           const changed = now != null && after != null && after !== now;
@@ -324,7 +324,7 @@ function PlanTheDay() {
                       {changed && (
                         <>
                           <ArrowRight size={12} className="text-fg-3" aria-hidden />
-                          <span data-tone={statusOf(afterErp) ?? 'none'} className="font-semibold text-tone">
+                          <span data-tone={statusOf(after) ?? 'none'} className="font-semibold text-tone">
                             {pctText(after!)}%
                           </span>
                         </>

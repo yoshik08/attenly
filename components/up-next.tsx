@@ -27,7 +27,7 @@ function callFor(call: SkipCall | null, k: ComponentKey, target: number, exact =
   if (!call || call.now == null) {
     return { tone: 'none', skippable: false, head: 'Not counted yet', sub: 'No classes of this course are on the ERP yet.', chip: 'Not counted' };
   }
-  // Settings → Exact percentages: the sentences quote two decimals; the call itself is the ERP's.
+  // Settings → Exact percentages: the sentences quote two decimals, and the call goes by them (lib/insights skipCall).
   const nowText = exact && call.exactNow != null ? call.exactNow.toFixed(2) : String(call.now);
   const afterText = exact && call.exactAfter != null ? call.exactAfter.toFixed(2) : String(call.after);
   if (call.skippable) {

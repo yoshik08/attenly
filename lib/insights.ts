@@ -44,10 +44,12 @@ export interface ComponentSummary {
 export interface CourseSummary {
   code: string;
   title: string;
-  /** The ERP's figure: weighted, rounded up. Bands, budgets and verdicts use this. */
+  /** The ERP's figure: weighted, rounded up. */
   pct: number | null;
   /** The same figure to two decimals, not rounded (Settings → Exact percentages shows it). */
   exact: number | null;
+  /** The figure bands, budgets and verdicts go by: `pct`, or `exact` under Exact percentages. */
+  basis: number | null;
   /** The target this course aims at: its own, else the app-wide one. */
   target: Target;
   /** The college's band for this figure (fixed cut-offs). */
@@ -65,6 +67,8 @@ export interface SummarySettings {
   courseTargets?: CourseTargets;
   weights: Weights;
   tcbr: TcbrSettings;
+  /** Settings → Exact percentages: every band, budget and verdict goes by the two-decimal figure. */
+  exactPct?: boolean;
 }
 
 /** Short words that stay lower case inside a title. */
@@ -147,11 +151,11 @@ function bestSpare(comps: ComponentSummary[]) {
 }
 
 /** Classes of one type needed to reach `line`, fewest first (null when none gets there). */
-function catchUpTo(subj: SubjectAttendance, weights: Weights, line: number, comps: ComponentSummary[], tcbr: ReturnType<typeof courseTcbr>) {
+function catchUpTo(subj: SubjectAttendance, weights: Weights, line: number, comps: ComponentSummary[], tcbr: ReturnType<typeof courseTcbr>, exact = false) {
   let best: { k: ComponentKey; n: number } | null = null;
   for (const c of comps) {
     if (!c.budget) continue;
-    const n = componentBudget(subj, weights, line, c.k, tcbr)?.needed ?? 0;
+    const n = componentBudget(subj, weights, line, c.k, tcbr, exact)?.needed ?? 0;
     if (!Number.isFinite(n) || n <= 0) continue;
     if (!best || n < best.n) best = { k: c.k, n };
   }
@@ -162,8 +166,12 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
   const { weights } = settings;
   const target = targetOf(settings, subj.code);
   const tcbr = courseTcbr(subj.code, settings.tcbr);
-  const pct = weightedPct(subj, weights, tcbr);
+  const rounded = weightedPct(subj, weights, tcbr);
   const exact = weightedExact(subj, weights, tcbr);
+  // The figure every call goes by: the ERP's rounded-up one, or under Exact percentages the
+  // two-decimal one, so a course showing 84.21 is never called safe against 85.
+  const strict = settings.exactPct === true;
+  const pct = strict ? exact : rounded;
   const status = statusOf(pct);
   const scheduledTypes = new Set<ComponentKey>();
   for (const day of timetable) {
@@ -183,7 +191,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
       conducted: recorded ? c.conducted : 0,
       attended: recorded ? c.attended : 0,
       effective: recorded ? effectiveConducted(subj, k, tcbr) : 0,
-      budget: recorded ? componentBudget(subj, weights, target, k, tcbr) : null,
+      budget: recorded ? componentBudget(subj, weights, target, k, tcbr, strict) : null,
     });
   }
 
@@ -193,7 +201,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     verdict = 'No classes counted yet.';
     urgency = 1000;
   } else if (pct >= target) {
-    // The figure is rounded up, so sitting exactly on the line can still leave room to skip.
+    // The ERP's figure is rounded up, so sitting exactly on the line can still leave room to skip.
     const spare = bestSpare(components);
     if (spare && spare.n > 0) {
       verdict = Number.isFinite(spare.n)
@@ -211,7 +219,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     // Below the condonation line the message names the band, not the target, and counts
     // the classes to get back to it: the count to the target is far longer.
     const line = pct < STATUS_AT.condonation ? STATUS_AT.condonation : target;
-    const up = line === target ? bestCatchUp(components, 'needed') : catchUpTo(subj, weights, line, components, tcbr);
+    const up = line === target ? bestCatchUp(components, 'needed') : catchUpTo(subj, weights, line, components, tcbr, strict);
     if (up) {
       verdict =
         line === target
@@ -227,8 +235,9 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     code: subj.code,
     title: cleanTitle(subj.title, subj.code),
     target,
-    pct,
+    pct: rounded,
     exact,
+    basis: pct,
     status,
     components,
     verdict,
@@ -436,16 +445,18 @@ export interface SkipCall {
  */
 export function skipCall(subj: SubjectAttendance, settings: SummarySettings, k: ComponentKey, sameDay?: Partial<Record<ComponentKey, number>>): SkipCall {
   const tcbr = courseTcbr(subj.code, settings.tcbr);
-  const now = weightedPct(subj, settings.weights, tcbr);
+  // Under Exact percentages the call goes by the two-decimal figure, as the bands do.
+  const strict = settings.exactPct === true;
+  const now = (strict ? weightedExact : weightedPct)(subj, settings.weights, tcbr);
   const plan = emptyPlan();
   for (const x of COMPONENT_ORDER) plan[x].attend = Math.max(0, Math.floor(sameDay?.[x] ?? 0));
   plan[k].skip = 1;
-  const after = sandboxPct(subj, settings.weights, plan, tcbr);
+  const after = (strict ? sandboxExact : sandboxPct)(subj, settings.weights, plan, tcbr);
   const target = targetOf(settings, subj.code);
   const skippable = after != null && after >= target;
   let needed: number | null = null;
   if (now != null && now < target) {
-    needed = componentBudget(subj, settings.weights, target, k, tcbr)?.needed ?? null;
+    needed = componentBudget(subj, settings.weights, target, k, tcbr, strict)?.needed ?? null;
   }
   return {
     now,

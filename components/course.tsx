@@ -121,11 +121,11 @@ export function CourseRow({
   const tcbr = courseTcbr(subject.code, settings.tcbr);
   const planning = Object.values(plan).some((p) => p.attend > 0 || p.skip > 0);
   const projected = planning ? sandboxPct(subject, settings.weights, plan, tcbr) : summary.pct;
-  const projectedStatus = statusOf(projected);
-  // Settings → Exact percentages: the figures read to two decimals; bands still follow the ERP's figure.
+  // Settings → Exact percentages: the figures read to two decimals, and the bands go by them.
   const ex = settings.exactPct;
   const dec = ex ? 2 : 0;
   const projectedShown = ex ? (planning ? sandboxExact(subject, settings.weights, plan, tcbr) : summary.exact) : projected;
+  const projectedStatus = statusOf(projectedShown);
   const status = summary.status;
   const { target } = summary;
   const hasDelta = delta.length > 0;
@@ -165,8 +165,8 @@ export function CourseRow({
   const futureFor = (k: ComponentKey): Future => {
     if (planning) return { kind: 'plan', attend: plan[k].attend, skip: plan[k].skip };
     const c = summary.components.find((x) => x.k === k);
-    if (!c || summary.pct == null || !c.budget) return null;
-    if (summary.pct >= target) return { kind: 'spare', count: c.budget.spare };
+    if (!c || summary.basis == null || !c.budget) return null;
+    if (summary.basis >= target) return { kind: 'spare', count: c.budget.spare };
     return { kind: 'need', count: c.budget.needed, tone: status === 'condonation' ? 'thin' : 'red' };
   };
 
@@ -222,7 +222,7 @@ export function CourseRow({
                   {c.attended}
                   <span className="font-normal text-fg-3">/{Math.max(0, c.effective)}</span>
                 </span>
-                <BudgetTag c={c} pct={summary.pct} target={target} />
+                <BudgetTag c={c} pct={summary.basis} target={target} />
               </span>
             </li>
           ))}

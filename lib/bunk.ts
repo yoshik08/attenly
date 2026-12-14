@@ -18,7 +18,7 @@
  * recorded) is planned as a course with nothing counted: its days are only skipped while
  * it still finishes at the target too.
  */
-import { emptyPlan, sandboxPct, weightedSums, type ComponentKey, type SandboxPlan, type SubjectAttendance, type TcbrMap, type Weights } from './math';
+import { emptyPlan, sandboxExact, sandboxPct, weightedSums, type ComponentKey, type SandboxPlan, type SubjectAttendance, type TcbrMap, type Weights } from './math';
 
 export interface BunkDayInput {
   /** YYYY-MM-DD */
@@ -70,8 +70,11 @@ export function planBunkDays(opts: {
   tcbrOf: (code: string) => TcbrMap | undefined;
   target: number;
   days: BunkDayInput[];
+  /** Settings → Exact percentages: courses are held to the target by the two-decimal figure. */
+  exact?: boolean;
 }): BunkPlan {
   const { subjects, weights, tcbrOf, target } = opts;
+  const sandbox = opts.exact ? sandboxExact : sandboxPct;
   const byCode = new Map(subjects.map((s) => [s.code, s]));
   // Courses on the timetable with nothing on the attendance page yet: planned from zero.
   for (const d of opts.days) for (const p of d.periods) if (p.code && !byCode.has(p.code)) byCode.set(p.code, nothingCounted(p.code));
@@ -99,7 +102,7 @@ export function planBunkDays(opts: {
 
   const pctOf = (code: string, pl: SandboxPlan | undefined) => {
     const s = byCode.get(code)!;
-    return sandboxPct(s, weights, pl ?? emptyPlan(), tcbrOf(code));
+    return sandbox(s, weights, pl ?? emptyPlan(), tcbrOf(code));
   };
   const best: Record<string, number | null> = {};
   for (const s of all) best[s.code] = pctOf(s.code, plan.get(s.code));

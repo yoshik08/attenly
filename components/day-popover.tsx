@@ -153,7 +153,9 @@ export function AnchoredPanel({
 
   // Into the panel once it is there, and again for each day it is aimed at.
   useEffect(() => {
-    if (shown) panel.current?.querySelector<HTMLElement>('[data-autofocus], button:not(:disabled)')?.focus({ preventScroll: true });
+    // A selector list matches in page order (the close button first), so the marked control is looked for on its own.
+    const p = panel.current;
+    if (shown) (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
   }, [shown, anchor]);
 
   if (!mounted) return null;

@@ -810,8 +810,19 @@ test('forecast: right-click a day to mark its classes one by one; press and hold
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-day')), key);
     await page.keyboard.press('Shift+F10');
     await panel.waitFor();
+    // Focus starts on the day's first choice, not the close button.
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'All present');
+    // Saved on this device: a reload brings the marks back, window and all.
+    await classes.first().getByRole('button', { name: 'Absent', exact: true }).click();
     await page.mouse.click(4, 4);
     await panel.waitFor({ state: 'detached' });
+    const marked = await impact.innerText();
+    await page.reload();
+    await page.getByRole('heading', { name: 'Forecast' }).waitFor();
+    await page.getByText('· 1 partly').waitFor();
+    assert.equal(await impact.innerText(), marked, 'the same projection after a reload');
+    await page.getByRole('button', { name: 'Next month' }).click();
+    assert.match(await day.getAttribute('aria-label'), new RegExp(`: 1 of ${n} classes absent$`));
     await ctx.close();
   }
   {

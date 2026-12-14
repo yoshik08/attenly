@@ -429,3 +429,18 @@ test('one class to go reads "the next lecture", not "the next 1 lecture"', () =>
   assert.equal(s.pct, 74);
   assert.equal(s.verdict, 'Attend the next lecture to climb back to 75%.');
 });
+
+test('exact percentages: 84.21 is under 85, so the band, verdict and skip call say so', () => {
+  const s = course('X', 'Advanced Object Oriented Programming', { L: [16, 19] }); // 84.21%; the ERP shows 85
+  const erp = summarize(s, settings);
+  assert.equal(erp.pct, 85);
+  assert.equal(erp.status, 'safe', 'off: the ERP’s rounded-up figure decides');
+  const exact = summarize(s, { ...settings, exactPct: true });
+  assert.equal(exact.exact, 84.21);
+  assert.equal(exact.pct, 85, 'the ERP’s figure is still there');
+  assert.equal(exact.basis, 84.21);
+  assert.equal(exact.status, 'condonation', 'on: 84.21 is never called safe');
+  assert.match(exact.verdict, /^Attend the .+ to reach 85%\.$/);
+  assert.equal(skipCall(s, settings, 'L').needed, null, 'off: already on the line');
+  assert.equal(skipCall(s, { ...settings, exactPct: true }, 'L').needed, 1, 'on: one lecture to reach 85.00');
+});

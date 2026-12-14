@@ -850,7 +850,7 @@ function Settings() {
       <Section
         id="exact"
         title="Exact percentages"
-        note="Off, every figure is the whole number the ERP shows, rounded up. On, figures read to two decimals and are never rounded. Bands, budgets and verdicts still follow the ERP's figure. On this device."
+        note="Off, every figure is the whole number the ERP shows, rounded up. On, figures read to two decimals and are never rounded, and bands, budgets and verdicts go by that figure too, so 84.21 counts as under 85. On this device."
       >
         <div className="grouped">
           <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">

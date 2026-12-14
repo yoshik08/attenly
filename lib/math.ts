@@ -148,7 +148,9 @@ export function weightedSums(
 /**
  * attended / conducted as a percent, cut (never rounded) to two decimals, so
  * 84.996 reads 84.99 and a figure never shows past a line it hasn't reached.
- * Display only: bands, budgets and verdicts use the ERP's rounded-up figure.
+ * Under Settings → Exact percentages, bands, budgets and verdicts go by this
+ * figure too, so 84.21 is never called safe; otherwise they use the ERP's
+ * rounded-up one.
  */
 export function exactPctOf(num: number, den: number): number {
   if (!(den > 0)) return 0;
@@ -213,7 +215,9 @@ export interface Budget {
 
 /**
  * Skip/attend budget for one component, with every other component held
- * where it is. Null when the component doesn't apply to the course.
+ * where it is. Null when the component doesn't apply to the course. `exact`:
+ * counted against the two-decimal figure (Settings → Exact percentages), not
+ * the ERP's rounded-up one.
  */
 export function componentBudget(
   subj: SubjectAttendance,
@@ -221,9 +225,11 @@ export function componentBudget(
   target: number,
   k: ComponentKey,
   tcbr?: TcbrMap,
+  exact = false,
 ): Budget | null {
   if (effectiveConducted(subj, k, tcbr) <= 0) return null;
-  const current = weightedPct(subj, weights, tcbr);
+  const sandbox = exact ? sandboxExact : sandboxPct;
+  const current = (exact ? weightedExact : weightedPct)(subj, weights, tcbr);
   if (current == null) return null;
   const w = weights[k] ?? 0;
   if (w <= 0) {
@@ -234,7 +240,7 @@ export function componentBudget(
     let spare = 0;
     while (spare < BUDGET_CAP) {
       plan[k].skip = spare + 1;
-      const p = sandboxPct(subj, weights, plan, tcbr);
+      const p = sandbox(subj, weights, plan, tcbr);
       if (p == null || p < target) break;
       spare++;
     }
@@ -242,7 +248,7 @@ export function componentBudget(
   }
   for (let n = 1; n <= BUDGET_CAP; n++) {
     plan[k].attend = n;
-    const p = sandboxPct(subj, weights, plan, tcbr);
+    const p = sandbox(subj, weights, plan, tcbr);
     if (p != null && p >= target) return { spare: 0, needed: n };
   }
   return { spare: 0, needed: Number.POSITIVE_INFINITY };

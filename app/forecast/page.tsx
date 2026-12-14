@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Check, Minus, Target, X } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -28,6 +28,40 @@ type ClassMark = 'present' | 'absent' | 'off';
 /** One class of a day, as the day's panel marks it: its course and period. */
 const slotOf = (p: TimetablePeriod) => slotKeyOf(p.subjectCode, p.period);
 
+type ClassMarks = Record<string, Record<string, Exclude<ClassMark, 'present'>>>;
+interface Saved {
+  marks: Record<string, DayMark>;
+  byClass: ClassMarks;
+  /** The day a bunk plan's window ran to (YYYY-MM-DD). */
+  horizon: string | null;
+}
+/** The marks this device keeps between visits, one entry per account (components/store.tsx clears them). */
+const FORECAST_SAVE_PREFIX = 'attenly:forecast:';
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** An account's saved marks, without days already behind (`today`, YYYY-MM-DD) or anything malformed. */
+function loadSaved(key: string | null, today: string): Saved {
+  const empty: Saved = { marks: {}, byClass: {}, horizon: null };
+  if (!key) return empty;
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Record<keyof Saved, unknown>> | null;
+    if (!raw || typeof raw !== 'object') return empty;
+    const ahead = (k: string) => DATE_RE.test(k) && k >= today;
+    const marks: Record<string, DayMark> = {};
+    for (const [k, v] of Object.entries((raw.marks as object) ?? {})) if (ahead(k) && (v === 'absent' || v === 'holiday')) marks[k] = v;
+    const byClass: ClassMarks = {};
+    for (const [k, slots] of Object.entries((raw.byClass as object) ?? {})) {
+      if (!ahead(k) || !slots || typeof slots !== 'object') continue;
+      const own = Object.fromEntries(Object.entries(slots).filter(([, v]) => v === 'absent' || v === 'off')) as ClassMarks[string];
+      if (Object.keys(own).length > 0) byClass[k] = own;
+    }
+    const horizon = typeof raw.horizon === 'string' && ahead(raw.horizon) ? raw.horizon : null;
+    return { marks, byClass, horizon };
+  } catch {
+    return empty;
+  }
+}
+
 export default function ForecastPage() {
   return (
     <DataGate title="Forecast">
@@ -37,18 +71,24 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable, activeAccount } = useStore();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
-  const [marks, setMarks] = useState<Record<string, DayMark>>({});
+  /**
+   * The marks persist on this device, per account, until Reset (DataGate renders this only in
+   * the browser, after the store has loaded, so localStorage is there on the first render).
+   */
+  const saveKey = activeAccount ? `${FORECAST_SAVE_PREFIX}${activeAccount.universityId}` : null;
+  const [boot] = useState(() => loadSaved(saveKey, localDayKey(today)));
+  const [marks, setMarks] = useState<Record<string, DayMark>>(boot.marks);
   /**
    * Classes of a day marked one by one in the day's panel, by slot (as slotOf): absent or not
    * taken; any class not listed is attended. A day with every class absent is an absent day
    * in `marks` instead, and one with none taken a holiday.
    */
-  const [byClass, setByClass] = useState<Record<string, Record<string, Exclude<ClassMark, 'present'>>>>({});
+  const [byClass, setByClass] = useState<ClassMarks>(boot.byClass);
   /** The day whose classes are open: beside it for a right-click, a sheet for a touch and hold. */
   const [openDay, setOpenDay] = useState<{ key: string; sheet: boolean; el: HTMLElement | null } | null>(null);
   const [dayOpen, setDayOpen] = useState(false);
@@ -62,7 +102,26 @@ function Forecast() {
    * Without a last instruction day the window ends with the month shown. Days a bunk plan
    * marked stay inside it even when the calendar is moved back to show the first of them.
    */
-  const [horizon, setHorizon] = useState<Date | null>(null);
+  const [horizon, setHorizon] = useState<Date | null>(() => (boot.horizon ? new Date(`${boot.horizon}T00:00:00`) : null));
+  // Another account picked: its own marks.
+  const [savedFor, setSavedFor] = useState(saveKey);
+  if (savedFor !== saveKey) {
+    const next = loadSaved(saveKey, localDayKey(today));
+    setSavedFor(saveKey);
+    setMarks(next.marks);
+    setByClass(next.byClass);
+    setHorizon(next.horizon ? new Date(`${next.horizon}T00:00:00`) : null);
+  }
+  useEffect(() => {
+    if (!saveKey || savedFor !== saveKey) return;
+    try {
+      const empty = Object.keys(marks).length === 0 && Object.keys(byClass).length === 0 && !horizon;
+      if (empty) localStorage.removeItem(saveKey);
+      else localStorage.setItem(saveKey, JSON.stringify({ marks, byClass, horizon: horizon ? dayKey(horizon) : null } satisfies Saved));
+    } catch {
+      /* storage full or blocked: the marks last until the page is left */
+    }
+  }, [saveKey, savedFor, marks, byClass, horizon]);
   const byCode = useMemo(() => {
     const m = new Map<string, CourseSummary>();
     for (const s of subjects) m.set(s.code, summarize(s, settings));
@@ -111,16 +170,30 @@ function Forecast() {
   const lastDay = end.day;
 
   /**
+   * The end of the month of the last day with a mark: a mark was made with that month on show,
+   * so the window it was made in comes back with it on the next visit.
+   */
+  const lastMarked = useMemo(() => {
+    let max = '';
+    for (const k of [...Object.keys(marks), ...Object.keys(byClass)]) if (k > max) max = k;
+    if (!max) return null;
+    const d = new Date(`${max}T00:00:00`);
+    return new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  }, [marks, byClass]);
+
+  /**
    * The projection window ends on the last instruction day when one is known, and
-   * on the shown month's end otherwise (never before this month's end).
+   * on the shown month's end otherwise (never before this month's end, nor before
+   * the last marked day).
    */
   const windowEnd = useMemo(() => {
     if (lastDay) return new Date(`${lastDay}T00:00:00`);
     const shown = new Date(month.getFullYear(), month.getMonth() + 1, 0);
     const thisMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    const end = shown < thisMonth ? thisMonth : shown;
-    return horizon && horizon > end ? horizon : end;
-  }, [lastDay, month, today, horizon]);
+    let end = shown < thisMonth ? thisMonth : shown;
+    for (const d of [horizon, lastMarked]) if (d && d > end) end = d;
+    return end;
+  }, [lastDay, month, today, horizon, lastMarked]);
 
   /**
    * Every day the projection covers: today through the window's end. Sundays and the
@@ -188,8 +261,15 @@ function Forecast() {
           .map((p) => ({ code: p.subjectCode, type: (p.type ?? 'L') as ComponentKey })),
       }))
       .filter((d) => d.periods.length > 0);
-    return planBunkDays({ subjects, weights: settings.weights, tcbrOf: (code) => courseTcbr(code, settings.tcbr), target: goal, days: input });
-  }, [bunkOpen, days, periodsOn, byClass, subjects, settings.weights, settings.tcbr, goal]);
+    return planBunkDays({
+      subjects,
+      weights: settings.weights,
+      tcbrOf: (code) => courseTcbr(code, settings.tcbr),
+      target: goal,
+      days: input,
+      exact: settings.exactPct,
+    });
+  }, [bunkOpen, days, periodsOn, byClass, subjects, settings.weights, settings.tcbr, settings.exactPct, goal]);
   const showBunk = () => {
     if (!bunk) return;
     setMarks((m) => {
@@ -216,7 +296,7 @@ function Forecast() {
     if (!plan) return summary.pct;
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
-  // Settings → Exact percentages: the rings and the change read to two decimals; bands still use projectedOf.
+  // Settings → Exact percentages: the rings and the change read to two decimals, and the bands go by them.
   const ex = settings.exactPct;
   const projectedShown = (code: string): number | null => {
     const subj = subjects.find((s) => s.code === code);
@@ -539,7 +619,7 @@ function Forecast() {
           <ul className="mt-4 flex flex-col gap-2">
             {subjects.map((s, i) => {
               const summary = byCode.get(s.code);
-              const status = statusOf(projectedOf(s.code));
+              const status = statusOf(ex ? projectedShown(s.code) : projectedOf(s.code));
               const before = (ex ? summary?.exact : summary?.pct) ?? null;
               const after = ex ? projectedShown(s.code) : projectedOf(s.code);
               // In hundredths, so 84.61 − 84.6 doesn't print 0.010000000000005.
@@ -597,11 +677,11 @@ function Forecast() {
               onDay={(v) => pickDay(openDay.key, list, v)}
               course={(code, fallback) => {
                 const summary = byCode.get(code);
-                const after = projectedOf(code);
+                const after = ex ? projectedShown(code) : projectedOf(code);
                 return {
                   name: summary?.title ?? courseTitle(fallback, code),
                   now: (ex ? summary?.exact : summary?.pct) ?? null,
-                  after: ex ? projectedShown(code) : after,
+                  after,
                   tone: statusOf(after),
                 };
               }}
@@ -732,9 +812,9 @@ function Forecast() {
                       <li key={s.code} className="flex items-baseline justify-between gap-3 text-[13px]">
                         <span className="min-w-0 truncate text-fg-2">{byCode.get(s.code)?.title ?? s.code}</span>
                         <span data-tone={statusOf(after) ?? 'none'} className="shrink-0 font-semibold text-tone tnum">
-                          {after == null ? '—' : `${after}%`}
+                          {after == null ? '—' : `${ex ? after.toFixed(2) : after}%`}
                           {bunk.best[s.code] != null && bunk.best[s.code] !== after && (
-                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {bunk.best[s.code]}%)</span>
+                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {ex ? bunk.best[s.code]!.toFixed(2) : bunk.best[s.code]}%)</span>
                           )}
                         </span>
                       </li>
@@ -928,14 +1008,15 @@ function DayPlan({
           </div>
 
           <ol className="mt-3 flex flex-col gap-1.5" aria-label="Classes">
-            {periods.map((p) => {
+            {periods.map((p, i) => {
               const mark = markOf(p);
               const c = course(p.subjectCode, p.subjectTitle);
               const changed = c.now != null && c.after != null && c.after !== c.now;
               const num = p.period.replace(/\D/g, '');
               return (
                 <li
-                  key={`${p.period}|${p.subjectCode}`}
+                  // A timetable can list one course twice in a period (batches): the index keeps keys apart.
+                  key={`${i}|${p.period}|${p.subjectCode}`}
                   className={cn(
                     'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[16px] py-2 pl-2 pr-1.5 transition-[background-color,box-shadow,opacity] duration-200',
                     mark === 'off' ? 'opacity-60 hair' : mark === 'absent' ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',

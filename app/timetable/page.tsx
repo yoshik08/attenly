@@ -64,8 +64,8 @@ const range = (b: { from: number; to: number }) => (b.to > b.from ? `${b.from}â€
 
 /** The most you can skip, or the fewest you must attend, for one course. */
 function budgetShort(s: CourseSummary | undefined): string | null {
-  if (!s || s.pct == null) return null;
-  if (s.pct >= s.target) {
+  if (!s || s.basis == null) return null;
+  if (s.basis >= s.target) {
     let spare: number | null = null;
     for (const c of s.components) {
       const v = c.budget?.spare;
