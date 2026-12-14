@@ -25,8 +25,6 @@ import { ROOM_MAX, roomKey, type RoomChange } from '@/lib/prefs';
 import { cleanTimings, periodCount, timingRows, type PeriodTime } from '@/lib/timings';
 import { programName, programTermLabel } from '@/lib/program';
 import { LABEL_MAX } from '@/lib/label';
-import { cleanSgpa, groupBySemester } from '@/lib/gpa';
-import { useSgpaEdits } from '@/components/sgpa-edits';
 
 export default function SettingsPage() {
   const { phase } = useStore();
@@ -973,8 +971,6 @@ function Settings() {
         )}
       </Section>
 
-      <SgpaSection />
-
       <Section title="Class weights" note="The ERP uses 100 / 100 / 50 / 25.">
         <div className="card p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1103,100 +1099,5 @@ function Settings() {
         )}
       </Sheet>
     </div>
-  );
-}
-
-/** "2025-2026" → "2025–2026". */
-const yearText = (y: string) => y.replace(/(\d{4})\s*-\s*(\d{2,4})/, '$1–$2');
-
-/**
- * Your own SGPA per semester, in place of the ERP's: the CGPA page works the CGPA out from
- * them and marks each one edited, with the ERP's figure beside it. On this device.
- */
-function SgpaSection() {
-  const { snapshot } = useStore();
-  const { edits, setSgpa, clear } = useSgpaEdits();
-  const semesters = useMemo(
-    () => [...groupBySemester(snapshot?.cgpaRows ?? []).semesters].reverse().filter((t) => t.credits > 0),
-    [snapshot],
-  );
-  const edited = semesters.filter((t) => edits[t.key] != null && edits[t.key] !== t.gpa).length;
-  return (
-    <Section
-      id="sgpa"
-      title="Your own SGPA"
-      note="A figure of your own for a semester, used instead of the ERP's. The CGPA page works the CGPA out from it and marks it edited, with the ERP's beside it. On this device."
-    >
-      <div className="grouped">
-        {semesters.length === 0 && <p className="px-4 py-3.5 text-[14px] text-fg-2 sm:px-5">Semesters appear here once the ERP has grades.</p>}
-        {semesters.map((t) => {
-          const id = `sgpa-${t.key.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
-          const own = edits[t.key];
-          const isEdited = own != null && own !== t.gpa;
-          return (
-            <div key={t.key} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-              <div className="min-w-0 flex-1">
-                <label htmlFor={id} className="block truncate text-[14px] font-medium">
-                  {yearText(t.academicYear)} · {t.semester}
-                </label>
-                <p className="text-[12px] text-fg-3 tnum">
-                  ERP {t.gpa == null ? '—' : t.gpa.toFixed(2)} · {t.credits} credits
-                  {isEdited ? ' · edited' : ''}
-                </p>
-              </div>
-              <SgpaField id={id} value={isEdited ? own : null} placeholder={t.gpa == null ? '' : t.gpa.toFixed(2)} onCommit={(v) => setSgpa(t.key, v == null || v === t.gpa ? null : v)} />
-              {isEdited && (
-                <button
-                  type="button"
-                  className="icon-btn press !h-10 !w-10 shrink-0"
-                  onClick={() => setSgpa(t.key, null)}
-                  aria-label={`Use the ERP's SGPA for ${t.semester} ${t.academicYear} again`}
-                >
-                  <X size={15} weight="bold" aria-hidden />
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {edited > 0 && (
-        <button type="button" className="btn btn-secondary btn-sm press mt-3" onClick={clear}>
-          Every semester back to the ERP&rsquo;s
-        </button>
-      )}
-    </Section>
-  );
-}
-
-/** An SGPA from 0 to 10, saved when it is left or Enter is pressed; empty puts the ERP's back. */
-function SgpaField({ id, value, placeholder, onCommit }: { id: string; value: number | null; placeholder: string; onCommit: (v: number | null) => void }) {
-  const shown = value == null ? '' : value.toFixed(2);
-  const [text, setText] = useState(shown);
-  const [prev, setPrev] = useState(shown);
-  if (shown !== prev) {
-    setPrev(shown);
-    setText(shown);
-  }
-  const valid = text.trim() === '' || cleanSgpa(text) != null;
-  const commit = () => {
-    if (text.trim() === '') return onCommit(null);
-    const v = cleanSgpa(text);
-    if (v == null) setText(shown);
-    else onCommit(v);
-  };
-  return (
-    <input
-      id={id}
-      className="field tnum !min-h-10 !w-[92px] shrink-0 text-center"
-      inputMode="decimal"
-      placeholder={placeholder}
-      value={text}
-      aria-invalid={valid ? undefined : true}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-      }}
-    />
   );
 }

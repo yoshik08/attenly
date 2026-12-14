@@ -1,16 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { ArrowsClockwise, Calculator, GraduationCap } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Figure } from '@/components/motion';
-import { Empty, Footnote, Notice, PageHeader } from '@/components/page';
+import { Empty, Footnote, PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
 import { EstimateCgpa } from '@/components/estimate-cgpa';
-import { useSgpaEdits } from '@/components/sgpa-edits';
-import { withSgpaEdits, type EditedSemester, type GradeRow } from '@/lib/gpa';
+import { computeCGPA, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
 
 export default function CgpaPage() {
   return (
@@ -39,26 +37,14 @@ function shortTerm(semester: string, year: string) {
 }
 
 const sgpaText = (n: number | null) => (n == null ? '—' : n.toFixed(2));
-
-/** Marks a figure that is the student's own (Settings → Your own SGPA), not the ERP's. */
-function EditedTag({ className }: { className?: string }) {
-  return (
-    <span className={cn('inline-flex items-center rounded-full bg-accent/14 px-2 py-0.5 align-middle text-[11px] font-semibold text-accent', className)}>
-      edited
-    </span>
-  );
-}
 const sectionId = (key: string) => `sem-${key.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 
 function Cgpa() {
   const { snapshot, sync, forceSync } = useStore();
   const rows: GradeRow[] = useMemo(() => snapshot?.cgpaRows ?? [], [snapshot]);
-  // One SGPA per (academic year, semester), each from its own courses only (lib/gpa.ts),
-  // with any the student set in Settings in place of the ERP's, marked as edited.
-  const { edits, clear } = useSgpaEdits();
-  const view = useMemo(() => withSgpaEdits(rows, edits), [rows, edits]);
-  const { semesters, unclassified, overall, erpOverall } = view;
-  const editedCount = semesters.filter((s) => s.edited).length;
+  // One SGPA per (academic year, semester), each from its own courses only (lib/gpa.ts).
+  const { semesters, unclassified } = useMemo(() => groupBySemester(rows), [rows]);
+  const overall = useMemo(() => computeCGPA(rows), [rows]);
   const newestFirst = useMemo(() => [...semesters].reverse(), [semesters]);
   const graded = semesters.filter((s) => s.gpa != null);
   const [estimating, setEstimating] = useState(false);
@@ -113,27 +99,6 @@ function Cgpa() {
       <PageHeader title="CGPA" actions={estimateButton} />
       {estimate}
 
-      {view.edited && (
-        <Notice
-          tone="medical"
-          role="status"
-          className="mt-6"
-          title={`Your own SGPA for ${editedCount} ${editedCount === 1 ? 'semester' : 'semesters'}`}
-          action={
-            <span className="flex flex-wrap gap-2">
-              <Link href="/settings#sgpa" className="btn btn-secondary btn-sm press">
-                Change
-              </Link>
-              <button type="button" className="btn btn-ghost btn-sm press" onClick={clear}>
-                Use the ERP&rsquo;s
-              </button>
-            </span>
-          }
-        >
-          Set in Settings, on this device. The CGPA is worked out from them; the ERP&rsquo;s is {sgpaText(erpOverall.gpa)}.
-        </Notice>
-      )}
-
       <section
         data-tone="mark"
         className="card mt-7 grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-end lg:gap-12"
@@ -141,11 +106,6 @@ function Cgpa() {
       >
         <div>
           <Figure value={overall.gpa} suffix="" decimals={2} className="figure block text-[80px] sm:text-[104px]" />
-          {view.edited && (
-            <p className="mt-1 flex items-center gap-2 text-[13px] text-fg-2 tnum">
-              <EditedTag /> ERP {sgpaText(erpOverall.gpa)}
-            </p>
-          )}
           <p className="mt-3 text-[15px] text-fg-2">
             out of 10 <span className="text-fg-3">·</span>{' '}
             <span className="tnum">
@@ -167,17 +127,13 @@ function Cgpa() {
                   className="press group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
-                    {t.semester} {t.academicYear}, SGPA{t.edited ? `, edited (ERP ${sgpaText(t.erpGpa)})` : ''}
+                    {t.semester} {t.academicYear}, SGPA
                   </span>
-                  <span className={cn('figure text-[15px]', t.edited ? 'text-accent' : 'text-fg')}>{sgpaText(t.gpa)}</span>
+                  <span className="figure text-[15px] text-fg">{sgpaText(t.gpa)}</span>
                   <span
                     className={cn(
                       'w-full rounded-t-[10px] rounded-b-[4px] transition-colors',
-                      t.gpa == null
-                        ? 'bg-white/[0.08]'
-                        : t.edited
-                          ? 'bg-accent/80 group-hover:bg-accent'
-                          : 'bg-fg/90 shadow-[0_0_24px_rgb(var(--ink)/0.18)] group-hover:bg-fg',
+                      t.gpa == null ? 'bg-white/[0.08]' : 'bg-fg/90 shadow-[0_0_24px_rgb(var(--ink)/0.18)] group-hover:bg-fg',
                     )}
                     style={{ height: `${h}%` }}
                   />
@@ -197,18 +153,13 @@ function Cgpa() {
       </div>
 
       <Footnote>
-        SGPA is grade points × credits ÷ credits for that semester. 0-credit courses don&rsquo;t count; an F counts with 0 points. You can set
-        your own SGPA for a semester in{' '}
-        <Link href="/settings#sgpa" className="link">
-          Settings
-        </Link>
-        ; it&rsquo;s marked edited here.
+        SGPA is grade points × credits ÷ credits for that semester. 0-credit courses don&rsquo;t count; an F counts with 0 points.
       </Footnote>
     </div>
   );
 }
 
-function SemesterSection({ sem }: { sem: EditedSemester }) {
+function SemesterSection({ sem }: { sem: SemesterResult }) {
   return (
     <section id={sectionId(sem.key)} aria-label={`${sem.semester} ${sem.academicYear}`} className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -216,14 +167,7 @@ function SemesterSection({ sem }: { sem: EditedSemester }) {
           {yearText(sem.academicYear)} <span className="text-fg-3">·</span> {sem.semester}
         </h2>
         <p className="text-[13px] text-fg-2 tnum">
-          SGPA <span className="font-semibold text-fg">{sgpaText(sem.gpa)}</span>
-          {sem.edited && (
-            <>
-              {' '}
-              <EditedTag /> ERP {sgpaText(sem.erpGpa)}
-            </>
-          )}{' '}
-          · {sem.credits} credits · {sem.counted}{' '}
+          SGPA <span className="font-semibold text-fg">{sgpaText(sem.gpa)}</span> · {sem.credits} credits · {sem.counted}{' '}
           {sem.counted === 1 ? 'course' : 'courses'}
         </p>
       </div>
