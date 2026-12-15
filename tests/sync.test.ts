@@ -605,8 +605,13 @@ test('a background sync also reads the fee orders and every course register', as
   const r = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true });
   assert.equal(r.code, 'synced');
 
-  // Payments: every order the ERP lists, with the column set it prints.
+  // Payments: every order the ERP lists, on every page of its grid, with the column set it prints.
   assert.equal(r.snapshot?.feeOrders.length, 3);
+  assert.deepEqual(
+    r.snapshot?.feeOrders.map((o) => o.orderNo),
+    ['SBI:P-96539:T-1793586750', 'HDF:P-96539:T-1793586629', 'HDF:P-96539:T-1791714022'],
+    'the order on page 2 too, after page 1',
+  );
   const first = r.snapshot?.feeOrders[0];
   assert.equal(first?.orderNo, 'SBI:P-96539:T-1793586750');
   assert.equal(first?.amount, 45000);

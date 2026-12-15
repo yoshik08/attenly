@@ -374,14 +374,31 @@ const FEE_ORDERS = [
   },
 ];
 
-function feeOrdersTable() {
+/** Orders a page: the real grid shows 20; two here, so three orders take two pages as a long list does there. */
+const FEE_PAGE_SIZE = 2;
+
+function feeOrdersTable(pageParam) {
   const head =
     '<thead><tr><th>#</th><th>Order Number</th><th>Academic Year</th><th>Semester</th><th>Pay-Study Year</th><th>Head</th><th>Sub Head</th><th>Gateway Name</th><th>Currency</th><th>Amount</th><th>Order date</th><th>Pay Status</th><th>Gateway Ref No</th><th></th></tr></thead>';
-  const rows = FEE_ORDERS.map(
-    (o, i) =>
+  // Like Yii, a page past the end serves the last one.
+  const pages = Math.max(1, Math.ceil(FEE_ORDERS.length / FEE_PAGE_SIZE));
+  const n = Math.min(pages, Math.max(1, Number(pageParam) || 1));
+  const from = (n - 1) * FEE_PAGE_SIZE;
+  const shown = FEE_ORDERS.slice(from, from + FEE_PAGE_SIZE);
+  const link = (p, label) =>
+    `<a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Fmy_fee_orders&amp;page=${p}" data-page="${p - 1}">${label}</a>`;
+  const pager =
+    pages > 1
+      ? `<ul class="pagination">${n > 1 ? `<li class="prev">${link(n - 1, '&laquo;')}</li>` : '<li class="prev disabled"><span>&laquo;</span></li>'}` +
+        Array.from({ length: pages }, (_, i) => `<li${i + 1 === n ? ' class="active"' : ''}>${link(i + 1, i + 1)}</li>`).join('') +
+        `${n < pages ? `<li class="next">${link(n + 1, '&raquo;')}</li>` : '<li class="next disabled"><span>&raquo;</span></li>'}</ul>`
+      : '';
+  const summary = `<div class="summary">Showing <b>${from + 1}-${from + shown.length}</b> of <b>${FEE_ORDERS.length}</b> items.</div>`;
+  const rows = shown.map(
+    (o, j, _, i = from + j) =>
       `<tr data-key="${3000000 + i}"><td>${i + 1}</td><td>${o.no}</td><td>${o.year}</td><td>${o.sem}</td><td>2</td><td>${o.head}</td><td>${o.sub}</td><td>${o.gateway}</td><td>INR</td><td>${o.amount}</td><td>${o.date}</td><td>${o.status}</td><td>${o.ref}</td><td><a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Fview&amp;id=${o.id}">View</a> <a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Ffee_receipt&amp;id=${o.id}">Receipt</a></td></tr>`,
   ).join('');
-  return page(`<table class="table table-striped table-bordered">${head}<tbody>${rows}</tbody></table>`);
+  return page(`<div id="w0" class="grid-view">${summary}<table class="table table-striped table-bordered">${head}<tbody>${rows}</tbody></table>${pager}</div>`);
 }
 
 /** The ERP's "Online Payment Receipt" popup, in its own table layout. */
@@ -555,7 +572,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (r === 'feepayments/studentfeeorderdetailsinfo/my_fee_orders') {
     if (failing('fees')) return send(res, 500, 'Internal Server Error');
-    return send(res, 200, feeOrdersTable());
+    return send(res, 200, feeOrdersTable(url.searchParams.get('page')));
   }
   if (r === 'feepayments/studentfeeorderdetailsinfo/fee_receipt') {
     if (failing('fees')) return send(res, 500, 'Internal Server Error');

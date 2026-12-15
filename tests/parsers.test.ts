@@ -16,6 +16,8 @@ import {
   computeGpa,
   parseInternals,
   parseFeeOrders,
+  parseFeeOrderPages,
+  gridPageCount,
   parseFeeReceipt,
   parseRegister,
   parseRegisterLinks,
@@ -273,6 +275,41 @@ test('fee orders: every column the ERP prints, and the receipt link', () => {
     receiptHref: '/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Ffee_receipt&id=tok1',
   });
   assert.deepEqual(parseFeeOrders('<table><tbody></tbody></table>'), []);
+});
+
+/** One page of the real grid's markup: 20 orders a page, the summary above, the pager below. */
+const feeOrdersPage = (summary: string, orders: string[], pager: string) => `
+<div id="w0" class="grid-view"><div class="summary">${summary}</div>
+<table class="table"><thead><tr><th>#</th><th>Order Number</th><th>Academic Year</th><th>Semester</th><th>Pay-Study Year</th>
+<th>Head</th><th>Sub Head</th><th>Gateway Name</th><th>Currency</th><th>Amount</th><th>Order date</th><th>Pay Status</th>
+<th>Gateway Ref No</th><th></th></tr></thead><tbody>
+${orders.map((no, i) => `<tr data-key="${i}"><td>${i + 1}</td><td>${no}</td><td>2025-2026</td><td>Odd Sem</td><td>1</td><td>TUITION FEE</td><td>Semester-1 Tuition Fee</td><td>CCAVENUE</td><td>INR</td><td>1000</td><td>2025-12-10</td><td>success</td><td>1</td><td></td></tr>`).join('')}
+</tbody></table>${pager}</div>`;
+
+const PAGER_P1 = `<ul class="pagination"><li class="prev disabled"><span>&laquo;</span></li>
+<li class="active"><a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Fmy_fee_orders&amp;page=1" data-page="0">1</a></li>
+<li><a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Fmy_fee_orders&amp;page=2" data-page="1">2</a></li>
+<li class="next"><a href="/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Fmy_fee_orders&amp;page=2" data-page="1">&raquo;</a></li></ul>`;
+
+test('fee orders: the grid\'s page count, from its summary or else its pager', () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => `HDF:P-1:T-${100 + i}`);
+  // 26 orders at 20 a page: two pages.
+  assert.equal(gridPageCount(feeOrdersPage('Showing <b>1-20</b> of <b>26</b> items.', twenty, PAGER_P1)), 2);
+  assert.equal(gridPageCount(feeOrdersPage('Showing <b>1-20</b> of <b>1,041</b> items.', twenty, '')), 53);
+  // Everything on one page: no pager, and a summary without a range.
+  assert.equal(gridPageCount(feeOrdersPage('Showing <b>1-6</b> of <b>6</b> items.', twenty.slice(0, 6), '')), 1);
+  assert.equal(gridPageCount(feeOrdersPage('Total <b>6</b> items.', twenty.slice(0, 6), '')), 1);
+  // No summary: the highest page the pager links to.
+  assert.equal(gridPageCount(feeOrdersPage('', twenty, PAGER_P1)), 2);
+  assert.equal(gridPageCount('<p>Not a grid</p>'), 1);
+});
+
+test('fee orders: every page read as one list, page 1 first, an order on two pages once', () => {
+  const p1 = feeOrdersPage('Showing <b>1-2</b> of <b>3</b> items.', ['A-3', 'A-2'], PAGER_P1);
+  // A new order came in between the two reads, pushing A-2 onto page 2 as well.
+  const p2 = feeOrdersPage('Showing <b>3-4</b> of <b>4</b> items.', ['A-2', 'A-1'], '');
+  assert.deepEqual(parseFeeOrderPages([p1, p2]).map((o) => o.orderNo), ['A-3', 'A-2', 'A-1']);
+  assert.deepEqual(parseFeeOrderPages([]), []);
 });
 
 const RECEIPT_PAGE = `

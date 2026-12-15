@@ -11,7 +11,7 @@ import {
   fetchAttendanceHtml,
   fetchTimetableHtml,
   fetchCgpaHtml,
-  fetchFeeOrdersHtml,
+  fetchFeeOrderPages,
   fetchRegisterHtml,
   isSessionExpiredError,
   isAttendanceDown,
@@ -26,7 +26,7 @@ import {
   isAttendanceAnswer,
   parseTimetable,
   parseCgpa,
-  parseFeeOrders,
+  parseFeeOrderPages,
   parseRegister,
   parseRegisterLinks,
   computeGpa,
@@ -390,8 +390,13 @@ async function pullTerm(
         if (Object.keys(known).length > 0) cgpaRows = parseCgpa(html, known);
       }
     }),
-    fetchFeeOrdersHtml(session).then(({ html }) => {
-      feeOrders = parseFeeOrders(html);
+    fetchFeeOrderPages(session).then(({ pages }) => {
+      // A later page without a single order is an error page the ERP served with a 200:
+      // the last complete list stays rather than one cut short.
+      if (pages.slice(1).some((html) => parseFeeOrderPages([html]).length === 0)) {
+        throw new Error('a page of fee orders came back without orders');
+      }
+      feeOrders = parseFeeOrderPages(pages);
     }),
   ]);
   coreIn();

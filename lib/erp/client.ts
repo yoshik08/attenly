@@ -16,6 +16,7 @@ import {
   pickLoginMessage,
   parseTermOptions,
   decodeEntities,
+  gridPageCount,
   type LoginErrorCode,
   type TermList,
 } from './parsers';
@@ -623,15 +624,29 @@ export function fetchFeeReceiptHtml(session: AuthedSession, href: string) {
   return fetchLinkedPage(session, href);
 }
 
-/** Every online fee order of the student (all academic years). */
-export async function fetchFeeOrdersHtml(session: AuthedSession): Promise<{ html: string; jar: CookieJar; csrf: string }> {
-  const res = await erpFetch(FEE_ORDERS_PATH, { method: 'GET' }, session.jar);
-  if (detectLoginForm(res.text)) {
-    const e = new Error('ERP session expired') as Error & { expired?: boolean };
-    e.expired = true;
-    throw e;
-  }
-  return { html: res.text, jar: res.jar, csrf: extractCsrf(res.text) ?? session.csrf };
+/** The most pages of fee orders read (the ERP lists 20 orders a page). */
+const FEE_ORDER_PAGES_MAX = 25;
+
+/**
+ * Every online fee order of the student (all academic years), as the pages of the ERP's
+ * grid, page 1 first. The grid shows 20 orders a page, so a student with more has the
+ * oldest on later pages; those are asked for at once once page 1 says how many there are.
+ * Any page failing fails the lot, so a sync keeps its last complete list, not a cut one.
+ */
+export async function fetchFeeOrderPages(session: AuthedSession): Promise<{ pages: string[]; jar: CookieJar; csrf: string }> {
+  const get = async (n: number, jar: CookieJar) => {
+    const res = await erpFetch(n === 1 ? FEE_ORDERS_PATH : `${FEE_ORDERS_PATH}&page=${n}`, { method: 'GET' }, jar);
+    if (detectLoginForm(res.text)) throw expired();
+    return res;
+  };
+  const first = await get(1, session.jar);
+  const count = Math.min(FEE_ORDER_PAGES_MAX, gridPageCount(first.text));
+  const rest = await Promise.all(Array.from({ length: count - 1 }, (_, i) => get(i + 2, first.jar)));
+  return {
+    pages: [first.text, ...rest.map((r) => r.text)],
+    jar: rest.at(-1)?.jar ?? first.jar,
+    csrf: extractCsrf(first.text) ?? session.csrf,
+  };
 }
 
 // ---------------------------------------------------------------------------

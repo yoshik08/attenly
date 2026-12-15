@@ -1050,6 +1050,50 @@ export function parseFeeOrders(html: string): FeeOrder[] {
 }
 
 
+/**
+ * How many pages a Yii grid has: its summary ("Showing 1-20 of 26 items.") says so, else
+ * the highest page its pager links to. 1 for a grid without either (everything on one page).
+ */
+export function gridPageCount(html: string): number {
+  try {
+    const $ = cheerio.load(html);
+    const summary = $('.summary').first().text().replace(/\s+/g, ' ');
+    const m = /([\d,]+)\s*[-–]\s*([\d,]+)\s+of\s+([\d,]+)/i.exec(summary);
+    if (m) {
+      const [from, to, total] = m.slice(1).map((s) => Number(s.replace(/,/g, '')));
+      const size = to - from + 1;
+      if (size > 0 && total > 0) return Math.max(1, Math.ceil(total / size));
+    }
+    let last = 1;
+    $('.pagination a').each((_, a) => {
+      const dataPage = $(a).attr('data-page');
+      const n = dataPage != null ? Number(dataPage) + 1 : Number(/[?&]page=(\d+)/.exec($(a).attr('href') ?? '')?.[1]);
+      if (Number.isFinite(n) && n > last) last = n;
+    });
+    return last;
+  } catch {
+    return 1;
+  }
+}
+
+/**
+ * Every page of the fee orders grid (page 1 first) as one list, newest first as the ERP
+ * prints them. An order on two pages (one came in between two reads and pushed the rest
+ * along) is listed once.
+ */
+export function parseFeeOrderPages(pages: string[]): FeeOrder[] {
+  const seen = new Set<string>();
+  const out: FeeOrder[] = [];
+  for (const html of pages) {
+    for (const o of parseFeeOrders(html)) {
+      if (seen.has(o.orderNo)) continue;
+      seen.add(o.orderNo);
+      out.push(o);
+    }
+  }
+  return out;
+}
+
 export interface FeeReceipt {
   receiptNo: string;
   date: string;
