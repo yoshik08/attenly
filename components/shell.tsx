@@ -106,7 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </div>
         )}
-        <main data-ssj-shake className="page-bottom mx-auto w-full max-w-[1120px] flex-1 px-4 sm:px-6 lg:px-12">
+        <main className="page-bottom mx-auto w-full max-w-[1120px] flex-1 px-4 sm:px-6 lg:px-12">
           {children}
         </main>
       </div>

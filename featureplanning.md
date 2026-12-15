@@ -102,7 +102,7 @@ Anything that pays, registers, submits a test/quiz, raises a ticket or chooses a
 
 - CGPA: each course's Internal / External / Total marks and every field of its ERP View page; the ERP's own totals, CGPA and not-yet-declared list.
 - Exact percentages: Whole / 1 decimal / 2 decimals (cut, never rounded); decimals print at half size beside the whole number so rings stay readable.
-- A light/dark switch at the top right with a power-up animation (aura, lightning, shockwave, circular reveal). The reveal uses `document.startViewTransition()`, which is Baseline since Firefox 144 joined Chrome and Safari 18 ([web.dev](https://web.dev/blog/same-document-view-transitions-are-now-baseline-newly-available), [caniuse](https://caniuse.com/view-transitions)); browsers without it still get the aura and flash, just no circle.
+- A light/dark button at the top right: one round button that flips the theme on click.
 - Estimate CGPA: courses already graded on the ERP are left out; earlier terms' courses whose results aren't declared yet are added; a course with no handout takes its credits from the batch's programme site.
 - Bug: failed/aborted fee orders showed a "Receipt" button that could only fail.
 
@@ -110,4 +110,3 @@ Anything that pays, registers, submits a test/quiz, raises a ticket or chooses a
 
 - ERP pages: newerp.kluniversity.in, student menu, read 15 Dec 2026 (first-hand).
 - [WebKit: Web Push for Web Apps on iOS and iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados) and [MacRumors coverage](https://www.macrumors.com/2023/02/16/ios-16-4-web-push-notifications/) — iOS 16.4 web push and its user-gesture rule. (Summarised from search results; the WebKit post itself was not re-read this session.)
-- [web.dev: same-document view transitions are Baseline](https://web.dev/blog/same-document-view-transitions-are-now-baseline-newly-available), [caniuse: View Transitions](https://caniuse.com/view-transitions) — browser support. (Also from search-result summaries.)
