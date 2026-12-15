@@ -866,7 +866,7 @@ function Settings() {
           />
           <p className="mt-4 flex flex-wrap items-baseline gap-x-2 text-[13px] text-fg-2" aria-live="polite" data-testid="exact-preview">
             <span>84.96% attended reads</span>
-            <span className="figure text-[20px] text-fg tnum">
+            <span className="figure text-[20px] text-fg tnum" data-testid="exact-preview-figure">
               {settings.exactPct && settings.pctDecimals > 0 ? pctText(84.96, settings.pctDecimals) : '85'}
               <span className="ml-px font-sans text-[12px] font-semibold text-fg-2">%</span>
             </span>

@@ -144,9 +144,14 @@ function Payments() {
                   <span data-tone={st.tone} className="chip">
                     {st.label}
                   </span>
-                  <button type="button" className="btn btn-secondary btn-sm press" onClick={() => void openReceipt(o)}>
-                    Receipt
-                  </button>
+                  {/* A failed or abandoned order has no receipt on the ERP: no button that can only fail. */}
+                  {o.receiptHref ? (
+                    <button type="button" className="btn btn-secondary btn-sm press" onClick={() => void openReceipt(o)}>
+                      Receipt
+                    </button>
+                  ) : (
+                    <span className="text-[12px] text-fg-3">No receipt</span>
+                  )}
                 </div>
               </div>
             </li>

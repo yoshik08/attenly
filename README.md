@@ -17,9 +17,11 @@ It's a student project and has nothing to do with KL University officially.
 - Plan the day, Forecast up to the last instruction day, and Estimate bunk days: give it a target and it picks the days you can take off. On Forecast, right-click a day (press and hold on a phone) to mark its classes present or absent one by one.
 - History of every class, holidays, room changes and class timings.
 - Marks, answer booklets, courses, CGPA, fee payments, circulars and your profile.
-- Estimate CGPA: takes the internals already on the ERP and each course's handout (Courses › Handouts) for its credits and evaluation plan, then gives you a bar for every mark that isn't in yet (end exam, project, …) and shows the SGPA and CGPA they'd come to.
+- CGPA as the ERP has it: each course's internal, external and total marks (from its View page on My CGPA, every field a tap away), and the ERP's own credit totals, CGPA and the courses it hasn't declared yet.
+- Estimate CGPA: takes the internals already on the ERP and each course's handout (Courses › Handouts) for its credits and evaluation plan, then gives you a bar for every mark that isn't in yet (end exam, project, …) and shows the SGPA and CGPA they'd come to. Only courses without a declared result are estimated, earlier terms' undeclared ones included.
+- Exact percentages (Settings): the ERP's whole number, or one or two decimals, cut and never rounded.
 - Feedback: fills every pending feedback form with the answer you pick.
-- Dark, light and OLED themes, and an iOS widget through Scriptable.
+- Dark, light and OLED themes (a light/dark switch at the top right), and an iOS widget through Scriptable.
 
 The login captcha is read by a small model that runs on the server, so you never type it.
 

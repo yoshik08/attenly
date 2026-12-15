@@ -155,7 +155,7 @@ function Cgpa() {
         aria-label="CGPA and SGPA by semester"
       >
         <div>
-          <Figure value={activeSnapshot?.displayCgpa ?? overall.gpa} suffix="" decimals={2} className="figure block text-[80px] sm:text-[104px]" />
+          <Figure value={activeSnapshot?.displayCgpa ?? overall.gpa} suffix="" decimals={2} countUp className="figure block text-[80px] sm:text-[104px]" />
           <p className="mt-3 text-[15px] text-fg-2">
             out of 10 <span className="text-fg-3">·</span>{' '}
             <span className="tnum">
@@ -172,7 +172,7 @@ function Cgpa() {
         <div>
           <p className="text-[13px] font-semibold text-fg-2">SGPA by semester</p>
           <div className="mt-4 flex h-[150px] items-end gap-2.5 sm:h-[170px]" role="group" aria-label="Semesters">
-            {semesters.map((t) => {
+            {semesters.map((t, i) => {
               const gpa = t === personalTerm ? personalSgpa ?? t.gpa : t.gpa;
               const h = gpa == null ? 4 : Math.max(6, Math.min(100, (gpa / 10) * 100));
               const pending = awaiting.has(t.key);
@@ -195,7 +195,8 @@ function Cgpa() {
                       'w-full rounded-t-[10px] rounded-b-[4px] transition-colors',
                       t.gpa == null ? 'bg-white/[0.08]' : 'bg-fg/90 shadow-[0_0_24px_rgb(var(--ink)/0.18)] group-hover:bg-fg',
                     )}
-                    style={{ height: `${h}%` }}
+                    style={{ height: `${h}%`, '--i': i } as React.CSSProperties}
+                    data-grow
                   />
                   <span className="max-w-full truncate text-[11.5px] font-semibold text-fg-2">{shortTerm(t.semester, t.academicYear)}</span>
                 </button>
@@ -549,11 +550,11 @@ function MarksBar({ internal, external, total }: { internal: number | null; exte
     <span className="flex h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden>
       {split ? (
         <>
-          <span className="h-full bg-fg/85" style={{ width: pct(internal!) }} />
-          <span className="h-full bg-safe/80" style={{ width: pct(external!) }} />
+          <span className="bar-sweep h-full bg-fg/85" style={{ width: pct(internal!) }} />
+          <span className="bar-sweep h-full bg-safe/80" style={{ width: pct(external!), animationDelay: '120ms' }} />
         </>
       ) : (
-        <span className="h-full bg-fg/85" style={{ width: pct(total) }} />
+        <span className="bar-sweep h-full bg-fg/85" style={{ width: pct(total) }} />
       )}
     </span>
   );

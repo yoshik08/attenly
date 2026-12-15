@@ -1785,3 +1785,28 @@ select optgroup {
     display: none;
   }
 }
+
+/* CGPA: the SGPA bars grow up from the baseline one after another; a marks bar sweeps in from the left. */
+[data-grow] {
+  transform-origin: 50% 100%;
+  animation: bar-grow 640ms var(--ease-out) both;
+  animation-delay: calc(80ms * var(--i, 0));
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0.04); opacity: 0.4; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+.bar-sweep {
+  transform-origin: 0 50%;
+  animation: bar-sweep 560ms var(--ease-out) both;
+}
+@keyframes bar-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-grow],
+  .bar-sweep {
+    animation: none !important;
+  }
+}
