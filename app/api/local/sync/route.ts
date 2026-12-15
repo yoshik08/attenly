@@ -5,7 +5,7 @@ import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { withPersonalGpaDisplay } from '@/lib/gpa-display';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, SYNC_STATUS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
-import { programOf, programRanker } from '@/lib/klef';
+import { creditsReader, programOf, programRanker } from '@/lib/klef';
 import { MANUAL_BUDGET_MS, PATIENT_BUDGET_MS } from '@/lib/sync';
 
 export const dynamic = 'force-dynamic';
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
       const hint = !picked && reuse ? { ...termFromIds(reuse, s.termOptions), ...(seenLabel ? { yearLabel: seenLabel } : {}) } : undefined;
       // The browser's Sync button: the programme comes from the stored copy, never a wait on the site.
       const rank = !hint || body.trimester === true ? programRanker({ waitMs: 0 }) : undefined;
-      const data = await pullAll(s, term, { registers: true, hint, hintRunning: body.running === true, rank, registersBy: until - (manual ? 500 : 5_000), registersGraceMs: 45_000 });
+      const data = await pullAll(s, term, { registers: true, hint, hintRunning: body.running === true, rank, credits: creditsReader({ waitMs: 0 }), registersBy: until - (manual ? 500 : 5_000), registersGraceMs: 45_000 });
       return { data, termOptions: s.termOptions };
     }));
     const { data, termOptions } = value;

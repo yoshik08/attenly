@@ -1,6 +1,6 @@
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
 import { withErpDeadline } from '@/lib/erp/client';
-import { programOf, programRanker } from '@/lib/klef';
+import { creditsReader, programOf, programRanker } from '@/lib/klef';
 import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { recordLocalLogin } from '@/lib/db/local-logins';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
@@ -74,6 +74,7 @@ export async function POST(req: Request) {
       pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, {
         registers: true,
         rank: programRanker(programWait),
+        credits: creditsReader(programWait),
         // History can fill in on the next sync; the first numbers shouldn't wait on it.
         registersBy: until - 15_000,
         registersGraceMs: 45_000,

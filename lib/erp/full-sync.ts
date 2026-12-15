@@ -281,6 +281,11 @@ export interface PullOptions {
   registersGraceMs?: number;
   /** For a trimester student: orders terms by trimester instead of the ERP's semester order (detectTerm). */
   rank?: TermRanker;
+  /**
+   * Credits by course code from the batch sites (lib/klef.ts creditsReader): the grade list
+   * prints a failed course's as 0. Asked only when the list has an F.
+   */
+  credits?: (codes: string[]) => Promise<Record<string, number>>;
 }
 
 /**
@@ -377,8 +382,13 @@ async function pullTerm(
     fetchTimetableHtml(session, term).then(({ html }) => {
       timetable = parseTimetable(html);
     }),
-    fetchCgpaHtml(session).then(({ html }) => {
+    fetchCgpaHtml(session).then(async ({ html }) => {
       cgpaRows = parseCgpa(html);
+      const failed = cgpaRows.filter((r) => r.grade.trim().toUpperCase() === 'F').map((r) => r.courseCode);
+      if (failed.length > 0 && opts.credits) {
+        const known = await opts.credits(failed).catch(() => ({}));
+        if (Object.keys(known).length > 0) cgpaRows = parseCgpa(html, known);
+      }
     }),
     fetchFeeOrdersHtml(session).then(({ html }) => {
       feeOrders = parseFeeOrders(html);

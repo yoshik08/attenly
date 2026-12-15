@@ -757,6 +757,33 @@ test('the next trimester is found on its own, even in a semester the ERP lists a
   assert.equal(((await counters()).courselists ?? 0) - before, 4, 'no extra asks for a semester student');
 });
 
+test('a failed course: the grade list prints 0 credits, the batch site gives its 4', async () => {
+  const klef = await import('../lib/klef');
+  const session = await fullSync.autoLogin(C, 'trisem-pass-3');
+  const credits = klef.creditsReader();
+  const os = (d: { cgpaRows: { courseCode: string; credits: number }[] }) => d.cgpaRows.find((r) => r.courseCode === '25CS2104E')?.credits;
+  try {
+    // A page with no totals above the grid: the site alone. (9·4 + 8·4 + 10·4 + 0·4) / 16 = 6.75, not 108 / 12 = 9.00.
+    await control({ knobs: { failedCourse: true } });
+    const plain = await fullSync.pullAll(session, undefined, { hint: EVEN_2026, hintRunning: true });
+    assert.equal(os(plain), 0, 'without the site, as printed');
+    assert.equal(plain.cgpa, 9);
+    const read = await fullSync.pullAll(session, undefined, { hint: EVEN_2026, hintRunning: true, credits });
+    assert.equal(os(read), 4);
+    assert.equal(read.cgpa, 6.75);
+    assert.deepEqual(read.sgpaTerms.map((t) => [t.semester, t.sgpa, t.credits]), [['Odd Sem', 6.75, 16]]);
+    // The page as the real ERP prints it, totals and all: the same, with or without the site.
+    await control({ knobs: { failedCourse: 'totals' } });
+    for (const opts of [{}, { credits }]) {
+      const d = await fullSync.pullAll(session, undefined, { hint: EVEN_2026, hintRunning: true, ...opts });
+      assert.equal(os(d), 4);
+      assert.equal(d.cgpa, 6.75);
+    }
+  } finally {
+    await control({ knobs: { failedCourse: false } });
+  }
+});
+
 test('a semester student’s hinted sync asks about no more terms than before', async () => {
   await control({ knobs: { thirdTrimester: false } });
   // Old records: the shown term (Even Sem 2026-2027, the newest) isn't running, so it alone is asked.

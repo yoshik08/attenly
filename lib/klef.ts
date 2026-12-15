@@ -8,7 +8,7 @@
  * batch's own address is requested, e.g. https://y25btech.klef.in/.
  */
 import { getDb } from './db/mongo';
-import { detectProgram, parseProgramPage, pblBatch, termRank, type ProgramInfo, type ProgramMap } from './program';
+import { courseBatch, detectProgram, parseProgramPage, pblBatch, structureCredits, termRank, type ProgramInfo, type ProgramMap } from './program';
 
 /** PBL (trimester) batches began with Y25; each has a site at y<batch>btech.klef.in. */
 const FIRST_PBL_BATCH = 25;
@@ -143,6 +143,19 @@ export function programRanker(opts: { waitMs?: number } = {}): (codes: string[])
   return async (codes) => {
     const p = await programOf(codes, opts);
     return p?.term ? termRank(p.term) : null;
+  };
+}
+
+/**
+ * For full-sync's CGPA: the credits the batch sites give these course codes (a failed
+ * course's, which the ERP's grade list prints as 0), each from its own batch's site.
+ * Codes no site lists are left out. Never throws.
+ */
+export function creditsReader(opts: { waitMs?: number } = {}): (codes: string[]) => Promise<Record<string, number>> {
+  return async (codes) => {
+    const batches = [...new Set(codes.map(courseBatch).filter((b): b is string => b != null && programUrl(b) != null))];
+    const maps = Object.fromEntries(await Promise.all(batches.map(async (b) => [b, await programMap(b, opts)] as const)));
+    return structureCredits(codes, maps);
   };
 }
 

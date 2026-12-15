@@ -8,7 +8,8 @@
  * The sites carry no dates and no class times. What they settle is which trimester a
  * student's ERP courses belong to, so Attenly can tell a trimester student apart from a
  * semester one, follow them from one trimester to the next without being told, and know
- * that a trimester teaches for `weeks` weeks.
+ * that a trimester teaches for `weeks` weeks. They also give every course's credits, which
+ * the ERP's grade list prints as 0 for a course failed (lib/gpa.ts creditFailedCourses).
  *
  * Pure: the server reads the sites (lib/klef.ts); this file parses and matches.
  */
@@ -17,6 +18,8 @@ import { termIsRunning } from './terms';
 
 /** A PBL (trimester) course code: the batch, a department, digits, and the trailing "E". */
 const PBL_CODE = /^(\d{2})[A-Z&]{2,6}\d{3,5}E$/;
+/** A course the structures credit: a PBL one ('25CS2104E') or a regular one ('25MT1002'), not an elective slot ('VAC-1'). */
+const COURSE_CODE = /^(\d{2})[A-Z&]{2,6}\d{3,5}E?$/;
 /** The structure's term tags. */
 const TERM_TAG = /^(?:T(0[1-9]|1[0-2])|([123])S)$/;
 /** When a site's plans can't be read, the length every PBL course plan has had. */
@@ -34,6 +37,11 @@ export interface ProgramMap {
   weeks: number;
   /** branch → PBL course code → the term tags it is taught in ('T05', '2S'). */
   branches: Record<string, Record<string, string[]>>;
+  /**
+   * Course code → credits, from every branch's PBL and regular lists. A code two lists
+   * credit differently is left out. Absent from copies stored before credits were read.
+   */
+  credits?: Record<string, number>;
 }
 
 /** What Attenly knows about a student's programme, from their ERP course codes. */
@@ -104,8 +112,21 @@ export function parseProgramPage(html: string, batch: string, url: string, now =
   const programs = (data as { programs?: unknown } | null)?.programs;
   if (!programs || typeof programs !== 'object') return null;
   const branches: ProgramMap['branches'] = {};
+  const credits: Record<string, number> = {};
+  const unsure = new Set<string>();
   let courses = 0;
   for (const [branch, program] of Object.entries(programs as Record<string, unknown>)) {
+    for (const key of ['pbl_courses', 'regular_courses']) {
+      const all = (program as Record<string, unknown> | null)?.[key];
+      if (!Array.isArray(all)) continue;
+      for (const c of all) {
+        const code = typeof c?.code === 'string' ? c.code.trim().toUpperCase() : '';
+        const cr = c?.cr;
+        if (!COURSE_CODE.test(code) || typeof cr !== 'number' || !Number.isFinite(cr) || cr < 0 || cr > 40) continue;
+        if (code in credits && credits[code] !== cr) unsure.add(code);
+        else credits[code] = cr;
+      }
+    }
     const list = (program as { pbl_courses?: unknown } | null)?.pbl_courses;
     if (!Array.isArray(list)) continue;
     const codes: Record<string, string[]> = {};
@@ -120,12 +141,30 @@ export function parseProgramPage(html: string, batch: string, url: string, now =
     if (Object.keys(codes).length > 0) branches[branch.slice(0, 16)] = codes;
   }
   if (courses === 0) return null;
-  return { batch, url, fetchedAt: now.toISOString(), weeks: planWeeks(json), branches };
+  for (const code of unsure) delete credits[code];
+  return { batch, url, fetchedAt: now.toISOString(), weeks: planWeeks(json), branches, credits };
 }
 
 /* ------------------------------------------------------------------ */
 /* Matching a student's courses                                        */
 /* ------------------------------------------------------------------ */
+
+/** The batch ('25') a course code belongs to, by its first two digits; null for anything that isn't a course code. */
+export function courseBatch(code: string): string | null {
+  return COURSE_CODE.exec(code.trim().toUpperCase())?.[1] ?? null;
+}
+
+/** The credits the batch structures give these course codes, each looked up in its own batch's; codes they don't list are left out. */
+export function structureCredits(codes: readonly string[], maps: Readonly<Record<string, ProgramMap | null | undefined>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const raw of codes) {
+    const code = raw.trim().toUpperCase();
+    const batch = courseBatch(code);
+    const cr = batch ? maps[batch]?.credits?.[code] : undefined;
+    if (typeof cr === 'number') out[code] = cr;
+  }
+  return out;
+}
 
 /** A term tag in teaching order: T05 → 5, and a summer term after its year's third trimester (2S → 6.5). */
 export function termRank(tag: string): number | null {

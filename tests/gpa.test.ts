@@ -244,7 +244,7 @@ test('an F left as printed when the totals cannot be trusted for it', () => {
   assert.equal(f(cgpaPage(totalsLine(82, 20, 20, 180), [...PASSED, failed])), 0);
 });
 
-test('several Fs share the missing credits in halves; the CGPA is exact', () => {
+test('several Fs the site doesn’t list share the missing credits in halves; the CGPA is exact', () => {
   const rows = [row('y', 's', 'A', 'O', 10, 4), row('y', 's', 'B', 'F', 0, 0), row('y', 's', 'C', 'F', 0, 0)];
   const credited = creditFailedCourses(rows, { declaredCredits: 11, cumulative: 40 });
   assert.deepEqual(credited.map((r) => r.credits), [4, 3.5, 3.5]);
@@ -252,4 +252,53 @@ test('several Fs share the missing credits in halves; the CGPA is exact', () => 
   const odd = creditFailedCourses(rows, { declaredCredits: 14, cumulative: 40 });
   assert.deepEqual(odd.map((r) => r.credits), [4, 5, 5]);
   assert.equal(creditFailedCourses(rows, null), rows);
+});
+
+/* The batch site's credits (y25btech.klef.in): which F is owed what. */
+
+// Two Fs in different semesters: only the site can say which semester loses how much.
+const TWO_FS = [
+  row('2025-2026', 'Term3', '25MT1306E', 'A', 8, 4),
+  row('2025-2026', 'Term3', '25SC1306E', 'F', 0, 0), // 3 credits on the site
+  row('2026-2027', 'Odd Sem', '25CS2103E', 'O', 10, 4),
+  row('2026-2027', 'Odd Sem', '25CS2104E', 'F', 0, 0), // 4 credits on the site
+];
+const SITE = { '25SC1306E': 3, '25CS2104E': 4 };
+const sgpas = (rows: GradeRow[]) => groupBySemester(rows).semesters.map((s) => [s.semester, s.gpa, s.credits]);
+
+test('the site’s credits put each F’s in its own semester, when they agree with the ERP’s total', () => {
+  const credited = creditFailedCourses(TWO_FS, { declaredCredits: 15, cumulative: 72 }, SITE);
+  assert.deepEqual(credited.map((r) => r.credits), [4, 3, 4, 4]);
+  assert.deepEqual(sgpas(credited), [
+    ['Term3', 4.57, 7], // 32 / 7, where an even split (3.5 + 3.5) would say 32 / 7.5 = 4.27
+    ['Odd Sem', 5, 8],
+  ]);
+  assert.equal(computeCGPA(credited).gpa, 4.8); // 72 / 15, the ERP's
+});
+
+test('an F the site doesn’t list (a language course) takes what the ERP’s total leaves', () => {
+  const rows = [...TWO_FS, row('2026-2027', 'Odd Sem', '25FL2112E', 'F', 0, 0)];
+  const credited = creditFailedCourses(rows, { declaredCredits: 17, cumulative: 72 }, SITE);
+  assert.deepEqual(credited.map((r) => r.credits), [4, 3, 4, 4, 2]);
+});
+
+test('when the site disagrees with the ERP’s own total, the total wins', () => {
+  // The ERP declares 6 credits for the two Fs; the site says 7.
+  const credited = creditFailedCourses(TWO_FS, { declaredCredits: 14, cumulative: 72 }, SITE);
+  assert.deepEqual(credited.map((r) => r.credits), [4, 3, 4, 3]);
+  assert.equal(computeCGPA(credited).gpa, roundGpa(72, 14));
+  // The ERP counts no F at all: none is credited.
+  assert.equal(creditFailedCourses(TWO_FS, { declaredCredits: 8, cumulative: 72 }, SITE), TWO_FS);
+});
+
+test('with no totals to go by, the site’s credits alone; never for a course passed since', () => {
+  const credited = creditFailedCourses(TWO_FS, null, SITE);
+  assert.deepEqual(credited.map((r) => r.credits), [4, 3, 4, 4]);
+  // A list that isn't all the totals cover (a page of it) is the same as none.
+  assert.deepEqual(creditFailedCourses(TWO_FS, { declaredCredits: 99, cumulative: 1 }, SITE).map((r) => r.credits), [4, 3, 4, 4]);
+  // Failed, then passed on a supplementary: the old F stays as printed.
+  const cleared = [...TWO_FS, row('2026-2027', 'Even Sem', '25SC1306E', 'B', 6, 3)];
+  assert.deepEqual(creditFailedCourses(cleared, null, SITE).map((r) => r.credits), [4, 0, 4, 4, 3]);
+  // Nothing known: unchanged.
+  assert.equal(creditFailedCourses(TWO_FS, null, {}), TWO_FS);
 });

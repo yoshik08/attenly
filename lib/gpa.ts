@@ -7,8 +7,8 @@
  *   B 6, C 5, P 4, F 0.
  * - 0-credit courses add nothing to either sum (whatever point is printed for them).
  * - F: 0 points, credits still count. The ERP prints an F's credits as 0, so they come
- *   from the totals above its list (creditFailedCourses). Absent / not yet declared: left
- *   out until declared.
+ *   from the batch's programme site and the totals above the ERP's list
+ *   (creditFailedCourses). Absent / not yet declared: left out until declared.
  * - A row with no semester counts in no SGPA; it is returned as unclassified.
  * - Rounded to 2 decimals, half up. A semester with no counted credits has no SGPA (null).
  */
@@ -116,27 +116,57 @@ export interface GradeTotals {
   cumulative: number;
 }
 
+/** `total` credits shared among `rows` in half credits, the last taking what's left. */
+function shareOut<T>(rows: T[], total: number): Map<T, number> {
+  const share = Math.floor((total / rows.length) * 2) / 2;
+  return new Map(rows.map((r, i) => [r, i === rows.length - 1 ? total - share * (rows.length - 1) : share]));
+}
+
+const isF = (r: Pick<GradeRow, 'grade'>) => r.grade.trim().toUpperCase() === 'F';
+
 /**
  * The grade list prints an F with 0 credits (the credits it *earned*), yet the ERP's own
  * CGPA counts that course's credits with 0 points: its "Result Declared Credits" include
- * them. Give each F printed with 0 credits the credits the totals say are missing, so the
- * SGPA and CGPA come out as the ERP's (e.g. 535.5 / 65 = 8.24, not 535.5 / 61 = 8.78).
+ * them (e.g. 535.5 / 65 = 8.24, not 535.5 / 61 = 8.78). Each F printed with 0 credits gets
+ * its course's credits back:
  *
- * Only when the list is the whole of what the totals cover (its points add up to the
- * ERP's Cumulative). One such F takes all the missing credits; several share them in
- * half credits (the CGPA is exact either way, and so is the SGPA of a semester that holds
- * them all). Otherwise the rows come back unchanged.
+ * - `known`: the course's credits from its batch's programme site (y25btech.klef.in, …;
+ *   lib/klef.ts creditsReader), for the courses the site lists.
+ * - `totals`: the ERP's own totals above the list. When the list is the whole of what they
+ *   cover (its points add up to the ERP's Cumulative), the credits they declare that the
+ *   list doesn't show are what the Fs are owed, in all. The site's credits say which F is
+ *   owed what as long as they agree with that; an F the site doesn't list (a language
+ *   course) takes what's left, several of them in half credits. When the site disagrees
+ *   with the ERP's own total, the total wins, shared the same way.
+ * - Without usable totals, the site's credits alone, for an F the student hasn't passed
+ *   since (a later row of the same course with credits).
+ *
+ * Anything else comes back unchanged.
  */
-export function creditFailedCourses<T extends GradeRow>(rows: T[], totals: GradeTotals | null): T[] {
-  if (!totals) return rows;
-  const failed = rows.filter((r) => r.grade.trim().toUpperCase() === 'F' && !(r.credits > 0));
+export function creditFailedCourses<T extends GradeRow>(rows: T[], totals: GradeTotals | null, known: Readonly<Record<string, number>> = {}): T[] {
+  const failed = rows.filter((r) => isF(r) && !(r.credits > 0));
   if (failed.length === 0) return rows;
+  const site = (r: T) => {
+    const cr = known[r.courseCode.trim().toUpperCase()];
+    return typeof cr === 'number' && cr > 0 ? cr : null;
+  };
+  let owed: Map<T, number>;
   const { credits, points } = computeSGPA(rows);
-  if (Math.abs(points - totals.cumulative) > 0.005) return rows;
-  const missing = Math.round((totals.declaredCredits - credits) * 2) / 2;
-  if (!(missing > 0)) return rows;
-  const share = Math.floor((missing / failed.length) * 2) / 2;
-  const owed = new Map(failed.map((r, i) => [r, i === failed.length - 1 ? missing - share * (failed.length - 1) : share]));
+  if (totals && Math.abs(points - totals.cumulative) <= 0.005) {
+    const missing = Math.round((totals.declaredCredits - credits) * 2) / 2;
+    if (!(missing > 0)) return rows;
+    const listed = failed.filter((r) => site(r) != null);
+    const unlisted = failed.filter((r) => site(r) == null);
+    const fromSite = listed.reduce((n, r) => n + site(r)!, 0);
+    const agrees = listed.length > 0 && (unlisted.length > 0 ? fromSite < missing : fromSite === missing);
+    owed = agrees
+      ? new Map([...listed.map((r) => [r, site(r)!] as const), ...(unlisted.length > 0 ? shareOut(unlisted, missing - fromSite) : [])])
+      : shareOut(failed, missing);
+  } else {
+    const cleared = new Set(rows.filter((r) => r.credits > 0 && !isF(r)).map((r) => r.courseCode.trim().toUpperCase()));
+    owed = new Map(failed.filter((r) => site(r) != null && !cleared.has(r.courseCode.trim().toUpperCase())).map((r) => [r, site(r)!] as const));
+    if (owed.size === 0) return rows;
+  }
   return rows.map((r) => (owed.has(r) ? { ...r, credits: owed.get(r)! } : r));
 }
 

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   cleanProgram,
+  courseBatch,
   detectProgram,
   hintIsRunning,
   instructionEnd,
@@ -15,6 +16,7 @@ import {
   pblBatch,
   programRank,
   programTermLabel,
+  structureCredits,
   teachingDone,
   termRank,
   trimesterEnd,
@@ -38,6 +40,33 @@ test('a programme page: every branch’s PBL courses with their trimesters, and 
   // Placeholders (elective slots, language levels) are not course codes; regular-mode codes have no E.
   assert.equal(map.branches.CSE['FLP-2'], undefined);
   assert.equal(Object.keys(map.branches.CSE).some((c) => !c.endsWith('E')), false);
+});
+
+test('every course’s credits, PBL and regular, from every branch; elective slots are not courses', () => {
+  const cr = map.credits!;
+  assert.equal(cr['25CS2104E'], 4, 'Operating Systems And Systems Programming');
+  assert.equal(cr['25SC1104E'], 3.5);
+  assert.equal(cr['25SC1105E'], 4.5);
+  assert.equal(cr['25EC2104E'], 4, 'an ECE-only course is read too');
+  assert.equal(cr['25MT1002'], 4, 'a regular-mode course (no E)');
+  assert.equal(cr['FLP-1'], undefined);
+  assert.equal(cr['VAC-1'], undefined);
+  // A code two lists credit differently is nobody's guess.
+  const clash = parseProgramPage(
+    '<script>const APP_DATA = {"programs": {"CSE": {"pbl_courses": [{"code": "25CS2205E", "term": "T05", "cr": 4}, {"code": "25CS2206E", "term": "T05", "cr": 3}]}, "ECE": {"pbl_courses": [{"code": "25CS2205E", "term": "T05", "cr": 3}, {"code": "25CS2206E", "term": "T05", "cr": 3}]}}};</script>',
+    '25',
+    URL25,
+  );
+  assert.deepEqual(clash?.credits, { '25CS2206E': 3 });
+});
+
+test('credits are looked up in each code’s own batch; codes no site lists are left out', () => {
+  assert.equal(courseBatch(' 25cs2104e '), '25');
+  assert.equal(courseBatch('24CS2203'), '24');
+  assert.equal(courseBatch('VAC-1'), null);
+  assert.deepEqual(structureCredits(['25CS2104E', '25FL2112E', '24CS2203', 'VAC-1'], maps), { '25CS2104E': 4 });
+  // A copy stored before credits were read has none to give.
+  assert.deepEqual(structureCredits(['25CS2104E'], { '25': { ...map, credits: undefined } }), {});
 });
 
 test('a page without the data, or with broken data, reads as nothing', () => {

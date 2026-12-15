@@ -641,9 +641,10 @@ export interface CgpaRow {
  * grade point, credits, academic year and semester. Follows the header-keyword
  * mapping first, then the positional layout observed in the wild
  * (code=3, name=4, grade=5, point=6, credits=7, status=8, year=9, sem=10).
- * An F's credits, printed as 0, come from the totals above the grid (lib/gpa.ts).
+ * An F's credits, printed as 0, come from `known` (the batch site's credits by course
+ * code) and the totals above the grid (lib/gpa.ts creditFailedCourses).
  */
-export function parseCgpa(html: string): CgpaRow[] {
+export function parseCgpa(html: string, known?: Readonly<Record<string, number>>): CgpaRow[] {
   try {
     const $ = cheerio.load(html);
     const table = biggestTable($);
@@ -682,7 +683,7 @@ export function parseCgpa(html: string): CgpaRow[] {
         semester: cell(semIdx),
       });
     });
-    return creditFailedCourses(out, parseCgpaTotals(html));
+    return creditFailedCourses(out, parseCgpaTotals(html), known);
   } catch {
     return [];
   }

@@ -1,5 +1,5 @@
 import { getGoogleUser, unauthorized } from '@/lib/auth';
-import { programOf, programRanker } from '@/lib/klef';
+import { creditsReader, programOf, programRanker } from '@/lib/klef';
 import { interactiveLogin, pullAll, ErpRateLimited, isSessionExpiredError } from '@/lib/erp/full-sync';
 import { withErpDeadline } from '@/lib/erp/client';
 import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot } from '@/lib/db/snapshots';
@@ -78,6 +78,7 @@ export async function POST(req: Request) {
       pullAll(session, chosen ? termFromIds(chosen, session.termOptions) : undefined, {
         registers: true,
         rank: programRanker(programWait),
+        credits: creditsReader(programWait),
         // History can fill in on the next sync; the first numbers shouldn't wait on it.
         registersBy: until - 15_000,
         registersGraceMs: 45_000,

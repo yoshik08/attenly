@@ -37,6 +37,9 @@ const knobs = {
   maintenanceAttendance: false,
   // Terms ("30:2") whose course list answers 503.
   failTerms: [],
+  // Student C's T04 grades are out, one of them an F the grade list prints with 0 credits
+  // (as the real ERP does); 'totals' adds the line the real page prints above its grid.
+  failedCourse: false,
 };
 
 const students = new Map(
@@ -80,7 +83,16 @@ function studentC() {
     get terms() {
       return { '30:1': t04, '30:2': t05, ...(knobs.thirdTrimester ? { '30:3': t06 } : {}) };
     },
-    grades: [],
+    get grades() {
+      if (!knobs.failedCourse) return [];
+      return [
+        ['2026-2027', 'Odd Sem', '25CS2103E', 'Data Structures And Algorithms - 3', 'A+', 9, 4],
+        ['2026-2027', 'Odd Sem', '25EC2206E', 'Embedded System Design And Iot', 'A', 8, 4],
+        ['2026-2027', 'Odd Sem', '25SC2107E', 'Machine Learning', 'O', 10, 4],
+        // Failed: the grade list prints the 0 credits it earned; the ERP's totals (and the site) count its 4.
+        ['2026-2027', 'Odd Sem', '25CS2104E', 'Operating Systems And Systems Programming', 'F', 0, 0, 4],
+      ];
+    },
   };
 }
 
@@ -311,7 +323,11 @@ function cgpaTable(st) {
   const rows = st.grades
     .map((g, i) => `<tr><td>${i + 1}</td><td>KLU</td><td>B.Tech</td><td>${g[2]}</td><td>${g[3]}</td><td>${g[4]}</td><td>${g[5]}</td><td>${g[6]}</td><td>P</td><td>${g[0]}</td><td>${g[1]}</td></tr>`)
     .join('');
-  return `<table class="table"><thead><tr><th>#</th><th>University</th><th>Program</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion</th><th>Reg Academic Year</th><th>Reg Sem</th></tr></thead><tbody>${rows}</tbody></table>`;
+  // The real page's totals: every declared course's credits (an F's too: a row's 8th entry) and Σ points × credits.
+  const declared = st.grades.reduce((n, g) => n + (g[7] ?? g[6]), 0);
+  const cumulative = st.grades.reduce((n, g) => n + g[5] * g[6], 0);
+  const totals = knobs.failedCourse === 'totals' ? `<div class="text-primary fw-medium">  Registered Credits: ${declared} ,\n Result Declared Credits : ${declared}  ,\n Cumulative : ${cumulative} </div>` : '';
+  return `${totals}<table class="table"><thead><tr><th>#</th><th>University</th><th>Program</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion</th><th>Reg Academic Year</th><th>Reg Sem</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 

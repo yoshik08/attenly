@@ -7,7 +7,7 @@ import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } 
 import { withErpDeadline } from './erp/client';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
 import { termFromIds, type Term } from './terms';
-import { programOf, programRanker } from './klef';
+import { creditsReader, programOf, programRanker } from './klef';
 import { hintIsRunning } from './program';
 import { betterProgram } from './local-snapshot';
 
@@ -217,6 +217,8 @@ export async function syncAccount(opts: {
         // Ranking also asks about the shown year's other semesters, so a semester student's
         // syncs never pay for it; a first sync asks about every term anyway.
         rank: !hint || previous?.program ? programRanker(programWait) : undefined,
+        // A failed course's credits (the ERP prints 0): asked only when the grade list has an F.
+        credits: creditsReader(programWait),
         registersBy: deadline - 500,
         ...(opts.manual || opts.patient || opts.reuseSession ? { registersGraceMs: REGISTERS_GRACE_MS } : {}),
       });
