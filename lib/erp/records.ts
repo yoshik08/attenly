@@ -8,12 +8,14 @@
  * Everything here only reads: GET pages, and search forms posted back to their own
  * page with a year and semester. No database: the session comes from the caller.
  */
-import { erpDocument, erpPage, erpSearch, erpStream, ErpRateLimited, isSessionExpiredError, type AuthedSession } from './client';
+import { erpDocument, erpPage, erpSearch, erpStream, ErpRateLimited, fetchCgpaHtml, isSessionExpiredError, type AuthedSession } from './client';
 import type { RecordSet } from '../record-sets';
+import { creditsReader } from '../klef';
 import {
   circularDocumentHref,
   feeLedgerHref,
   parseBusSeats,
+  parseCgpaSummary,
   parseCirculars,
   parseComponentMarks,
   parseCounselling,
@@ -22,6 +24,8 @@ import {
   parseDues,
   parseFeeLedger,
   parseFormTerms,
+  parseGradeDetail,
+  parseGradeRefs,
   parseHandout,
   parseHandoutList,
   parseInternalLinks,
@@ -30,12 +34,14 @@ import {
   parseProfile,
   parseSeating,
   type BusSeat,
+  type CgpaSummary,
   type Circular,
   type CounsellingNote,
   type CourseClass,
   type DueLine,
   type ExamSeat,
   type FormTerm,
+  type GradeDetail,
   type Handout,
   type InternalCourse,
   type LedgerRow,
@@ -64,6 +70,11 @@ export interface MarksData {
   term: FormTerm | null;
   courses: InternalCourse[];
   seating: ExamSeat[];
+  /**
+   * Each course's credits from its batch's programme site (lib/klef.ts), by course code: Estimate
+   * CGPA's fallback for a course with no handout on the ERP. Only the codes a site lists.
+   */
+  credits?: Record<string, number>;
 }
 export interface PapersData {
   papers: Paper[];
@@ -91,6 +102,12 @@ export interface HandoutsData {
   /** Each course's credits and evaluation plan (component weightages out of 100). */
   handouts: Handout[];
 }
+export interface GradesData {
+  /** The totals My CGPA prints above its list, as printed. */
+  summary: CgpaSummary | null;
+  /** Each graded course's View page: internal, external and total marks, and every field the ERP shows. */
+  courses: GradeDetail[];
+}
 export interface RecordData {
   marks: MarksData;
   papers: PapersData;
@@ -99,6 +116,7 @@ export interface RecordData {
   circulars: CircularsData;
   courses: CoursesData;
   handouts: HandoutsData;
+  grades: GradesData;
 }
 
 /** Runs `fn` over `items`, at most `n` at a time, keeping order. */
@@ -142,13 +160,15 @@ async function readMarks(session: AuthedSession, want: { ay?: string; sem?: stri
   );
   const links = parseInternalLinks(list.html);
   const flat = links.flatMap((c, ci) => c.components.map((comp) => ({ ci, comp })));
+  // Credits for the estimate, read alongside the marks; never in the way of them.
+  const credits = creditsReader({ waitMs: 4_000 })(links.map((c) => c.code)).catch(() => ({}) as Record<string, number>);
   const marks = await pool(flat, 6, async ({ comp }) => parseComponentMarks((await erpPage(session, comp.href)).html));
   const courses: InternalCourse[] = links.map((c) => ({ code: c.code, title: c.title, components: [] }));
   flat.forEach(({ ci, comp }, i) => {
     const m = marks[i];
     courses[ci].components.push(m ? { name: comp.name, marked: m.total != null || m.weighted != null, ...m } : { name: comp.name, marked: false });
   });
-  return { terms, term, courses, seating };
+  return { terms, term, courses, seating, credits: await credits };
 }
 
 /** Courses › Handouts for a term: every course's handout, for its credits and evaluation plan. */
@@ -223,6 +243,23 @@ async function readCourses(session: AuthedSession): Promise<CoursesData> {
   return { classes: [...first.classes, ...rest.flat()] };
 }
 
+/** My CGPA: its totals, and the marks behind every grade (one View page per course, a few at a time). */
+async function readGrades(session: AuthedSession): Promise<GradesData> {
+  const { html } = await fetchCgpaHtml(session);
+  const refs = parseGradeRefs(html);
+  const details = await pool(refs, 4, async (ref) => {
+    try {
+      const d = parseGradeDetail((await erpPage(session, ref.href)).html);
+      // The row's own year and semester when the page leaves them out.
+      return d ? { ...d, academicYear: d.academicYear || ref.academicYear, semester: d.semester || ref.semester } : null;
+    } catch (e) {
+      if (isSessionExpiredError(e) || e instanceof ErpRateLimited) throw e;
+      return null;
+    }
+  });
+  return { summary: parseCgpaSummary(html), courses: details.filter((d): d is GradeDetail => d != null) };
+}
+
 async function readCirculars(session: AuthedSession): Promise<CircularsData> {
   return parseCirculars((await erpPage(session, ROUTES.circulars)).html);
 }
@@ -245,6 +282,8 @@ export async function readRecord<S extends RecordSet>(
       return (await readCourses(session)) as RecordData[S];
     case 'handouts':
       return (await readHandouts(session, opts)) as RecordData[S];
+    case 'grades':
+      return (await readGrades(session)) as RecordData[S];
     default:
       return (await readCirculars(session)) as RecordData[S];
   }

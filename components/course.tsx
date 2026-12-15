@@ -11,6 +11,7 @@ import {
   courseTcbr,
   countOf,
   emptyPlan,
+  cutPct,
   sandboxExact,
   sandboxPct,
   COMPONENT_PLURAL,
@@ -121,9 +122,10 @@ export function CourseRow({
   const tcbr = courseTcbr(subject.code, settings.tcbr);
   const planning = Object.values(plan).some((p) => p.attend > 0 || p.skip > 0);
   const projected = planning ? sandboxPct(subject, settings.weights, plan, tcbr) : summary.pct;
-  // Settings → Exact percentages: the figures read to two decimals, and the bands go by them.
+  // Settings → Exact percentages: the figures read to one or two decimals, and the bands go by the exact figure.
   const ex = settings.exactPct;
-  const dec = ex ? 2 : 0;
+  const dec = settings.pctDecimals;
+  const cut = (v: number | null) => (v == null || !ex ? v : cutPct(v, dec));
   const projectedShown = ex ? (planning ? sandboxExact(subject, settings.weights, plan, tcbr) : summary.exact) : projected;
   const projectedStatus = statusOf(projectedShown);
   const status = summary.status;
@@ -201,7 +203,7 @@ export function CourseRow({
           <h3 className="mt-2 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] pretty">{summary.title}</h3>
           <p className="mt-1.5 text-[14px] leading-snug text-fg-2 pretty">{summary.verdict}</p>
         </div>
-        <Ring value={ex ? summary.exact : summary.pct} decimals={dec} tone={status} target={target} countUp={countUp} delay={Math.min(index, 8) * 70} size={92} stroke={8} />
+        <Ring value={ex ? cut(summary.exact) : summary.pct} decimals={dec} tone={status} target={target} countUp={countUp} delay={Math.min(index, 8) * 70} size={92} stroke={8} />
       </div>
 
       {summary.components.length > 0 ? (
@@ -355,7 +357,7 @@ export function CourseRow({
                     </button>
                   )}
                   <span data-tone={planning && projectedStatus ? projectedStatus : 'none'}>
-                    <Figure value={projectedShown} decimals={dec} className={cn('figure text-[38px]', planning && projectedStatus ? 'text-tone' : 'text-fg-3')} />
+                    <Figure value={cut(projectedShown)} decimals={dec} fraction className={cn('figure text-[38px]', planning && projectedStatus ? 'text-tone' : 'text-fg-3')} />
                   </span>
                 </div>
               </div>

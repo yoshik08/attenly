@@ -10,7 +10,7 @@ const ID = /^\d{1,4}$/;
 
 /**
  * POST /api/local/records
- * Body: { key, erp?, set: marks|papers|profile|fees|circulars|courses|handouts, ay?, sem? }
+ * Body: { key, erp?, set: marks|papers|profile|fees|circulars|courses|handouts|grades, ay?, sem? }
  *
  * One screen's ERP data for a browser signed in without Google, read from the ERP
  * every time it is asked. Nothing is cached here: the browser keeps its own copy and

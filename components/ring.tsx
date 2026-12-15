@@ -96,7 +96,7 @@ export function Ring({
         )}
       </svg>
       <span className="figure relative flex items-start leading-none" style={{ fontSize }}>
-        <Figure value={value} suffix="" countUp={countUp} decimals={decimals} />
+        <Figure value={value} suffix="" countUp={countUp} decimals={decimals} fraction />
         {value != null && showSign && (
           <span className="ml-[1px] mt-[0.08em] font-sans font-semibold text-fg-2" style={{ fontSize: Math.round(fontSize * 0.42) }}>
             %
@@ -107,18 +107,22 @@ export function Ring({
   );
 }
 
+/** The share of the figure's size the digits after the point print at (.fig-frac in globals.css). */
+const FRACTION = 0.5;
+
 /**
  * The figure's size: a share of the ring's inner diameter, shrunk only when the text would run into
- * the ring ("100%", or two decimals: "84.61" is more than twice as wide as "85"). One face either way
- * (.figure: Archivo at wdth 125, weight 800, tabular figures). Widths in em of that face: a digit
- * 0.757, the point 0.324; the % sign after it takes 0.41em of the figure plus its 1px gap.
+ * the ring ("100%"). Decimals print at half size after the whole number ("84" then ".61"), so the
+ * whole number stays nearly as big as without them. One face either way (.figure: Archivo at wdth
+ * 125, weight 800, tabular figures). Widths in em of that face: a digit 0.757, the point 0.324; the
+ * % sign after it takes 0.41em of the figure plus its 1px gap.
  */
 function fitFigure(value: number | null, decimals: number, inner: number, small: boolean, sign: boolean): number {
   const base = Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
   if (value == null || !Number.isFinite(value)) return base;
   const text = value.toFixed(decimals);
-  const digits = text.replace(/\D/g, '').length;
-  const em = digits * 0.757 + (text.includes('.') ? 0.324 : 0) + (sign ? 0.41 : 0);
+  const [whole, frac = ''] = text.split('.');
+  const em = whole.length * 0.757 + (frac ? FRACTION * (0.324 + frac.length * 0.757) : 0) + (sign ? 0.41 : 0);
   const room = inner * (small ? 0.86 : 0.9) - (sign ? 1 : 0);
   return Math.min(base, Math.floor((room / em) * 2) / 2);
 }

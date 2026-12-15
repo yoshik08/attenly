@@ -12,7 +12,7 @@ import { Band } from '@/components/course';
 import { Footnote, Notice, PageHeader } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan, type Status } from '@/lib/math';
+import { COMPONENT_LABELS, courseTcbr, cutPct, emptyPlan, pctText as shownPct, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan, type Status } from '@/lib/math';
 import { planBunkDays } from '@/lib/bunk';
 import { TargetStepper } from '@/components/target-stepper';
 import { aheadToday, clockOf, courseTitle, localDayKey, markedOn, recordedOn, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
@@ -296,8 +296,12 @@ function Forecast() {
     if (!plan) return summary.pct;
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
-  // Settings → Exact percentages: the rings and the change read to two decimals, and the bands go by them.
+  // Settings → Exact percentages: the rings and the change read to one or two decimals (cut, never
+  // rounded), and the bands go by the exact figure.
   const ex = settings.exactPct;
+  const dec = ex ? settings.pctDecimals : 0;
+  const cut = (v: number | null) => (v == null || !ex ? v : cutPct(v, dec));
+  const txt = (v: number) => shownPct(v, dec);
   const projectedShown = (code: string): number | null => {
     const subj = subjects.find((s) => s.code === code);
     const summary = byCode.get(code);
@@ -620,8 +624,8 @@ function Forecast() {
             {subjects.map((s, i) => {
               const summary = byCode.get(s.code);
               const status = statusOf(ex ? projectedShown(s.code) : projectedOf(s.code));
-              const before = (ex ? summary?.exact : summary?.pct) ?? null;
-              const after = ex ? projectedShown(s.code) : projectedOf(s.code);
+              const before = cut((ex ? summary?.exact : summary?.pct) ?? null);
+              const after = cut(ex ? projectedShown(s.code) : projectedOf(s.code));
               // In hundredths, so 84.61 − 84.6 doesn't print 0.010000000000005.
               const delta = before != null && after != null ? Math.round((after - before) * 100) / 100 : null;
               return (
@@ -634,19 +638,19 @@ function Forecast() {
                     </p>
                   </div>
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={before} decimals={ex ? 2 : 0} tone={null} target={summary?.target ?? target} size={52} stroke={5} />
+                    <Ring value={before} decimals={dec} tone={null} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Now</span>
                   </span>
                   <ArrowRight size={13} className="mb-4 shrink-0 text-fg-3" aria-hidden />
                   <span className="flex shrink-0 flex-col items-center gap-1">
-                    <Ring value={after} decimals={ex ? 2 : 0} tone={status} target={summary?.target ?? target} size={52} stroke={5} />
+                    <Ring value={after} decimals={dec} tone={status} target={summary?.target ?? target} size={52} stroke={5} />
                     <span className="text-[10.5px] font-semibold text-fg-3">Projected</span>
                   </span>
                   <span
                     data-tone={delta == null || delta === 0 ? 'none' : delta > 0 ? 'safe' : 'detained'}
-                    className={cn('figure mb-4 shrink-0 text-right text-tone', ex ? 'w-[58px] text-[13px]' : 'w-[46px] text-[16px]')}
+                    className={cn('figure mb-4 shrink-0 text-right text-tone', dec === 2 ? 'w-[60px] text-[13px]' : dec === 1 ? 'w-[52px] text-[14px]' : 'w-[46px] text-[16px]')}
                   >
-                    {delta == null || delta === 0 ? '0%' : `${delta > 0 ? '+' : ''}${ex ? delta.toFixed(2) : delta}%`}
+                    {delta == null || delta === 0 ? '0%' : `${delta > 0 ? '+' : ''}${dec ? delta.toFixed(dec) : delta}%`}
                   </span>
                 </li>
               );
@@ -685,7 +689,7 @@ function Forecast() {
                   tone: statusOf(after),
                 };
               }}
-              pct={(v) => (ex ? v.toFixed(2) : String(v))}
+              pct={txt}
               endLabel={endLabel}
               onClose={onClose}
             />
@@ -812,9 +816,9 @@ function Forecast() {
                       <li key={s.code} className="flex items-baseline justify-between gap-3 text-[13px]">
                         <span className="min-w-0 truncate text-fg-2">{byCode.get(s.code)?.title ?? s.code}</span>
                         <span data-tone={statusOf(after) ?? 'none'} className="shrink-0 font-semibold text-tone tnum">
-                          {after == null ? '—' : `${ex ? after.toFixed(2) : after}%`}
+                          {after == null ? '—' : `${txt(after)}%`}
                           {bunk.best[s.code] != null && bunk.best[s.code] !== after && (
-                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {ex ? bunk.best[s.code]!.toFixed(2) : bunk.best[s.code]}%)</span>
+                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {txt(bunk.best[s.code]!)}%)</span>
                           )}
                         </span>
                       </li>

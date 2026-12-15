@@ -5,7 +5,7 @@ import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, X
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
-import { COMPONENT_LABELS, countOf, statusOf, targetOf, type ComponentKey, type Status, type SubjectAttendance } from '@/lib/math';
+import { COMPONENT_LABELS, countOf, pctText, statusOf, targetOf, type ComponentKey, type PctDecimals, type Status, type SubjectAttendance } from '@/lib/math';
 import { agendaOf, clockOf, courseTitle, endOf, localDayKey, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type Marked, type SkipCall } from '@/lib/insights';
 import { roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
@@ -23,13 +23,13 @@ interface Call {
   chip: string;
 }
 
-function callFor(call: SkipCall | null, k: ComponentKey, target: number, exact = false): Call {
+function callFor(call: SkipCall | null, k: ComponentKey, target: number, decimals: PctDecimals = 0): Call {
   if (!call || call.now == null) {
     return { tone: 'none', skippable: false, head: 'Not counted yet', sub: 'No classes of this course are on the ERP yet.', chip: 'Not counted' };
   }
-  // Settings → Exact percentages: the sentences quote two decimals, and the call goes by them (lib/insights skipCall).
-  const nowText = exact && call.exactNow != null ? call.exactNow.toFixed(2) : String(call.now);
-  const afterText = exact && call.exactAfter != null ? call.exactAfter.toFixed(2) : String(call.after);
+  // Settings → Exact percentages: the sentences quote one or two decimals, and the call goes by the exact figure (lib/insights skipCall).
+  const nowText = decimals > 0 && call.exactNow != null ? pctText(call.exactNow, decimals) : String(call.now);
+  const afterText = decimals > 0 && call.exactAfter != null ? pctText(call.exactAfter, decimals) : String(call.after);
   if (call.skippable) {
     return {
       tone: 'safe',
@@ -136,7 +136,7 @@ export function UpNext({
       sameDay[ok] = (sameDay[ok] ?? 0) + 1;
     }
     const skip = subj ? skipCall(subj, settings, k, sameDay) : null;
-    const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode), settings.exactPct);
+    const call = callFor(skip, k, skip?.target ?? targetOf(settings, p.subjectCode), settings.exactPct ? settings.pctDecimals : 0);
     const who = faculty?.[p.subjectCode]?.[k] ?? '';
     const where = roomOn(roomChanges, p.room);
     return { p, k, call, who, where, title: summaries.get(p.subjectCode)?.title ?? courseTitle(p.subjectTitle, p.subjectCode) };

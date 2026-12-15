@@ -8,7 +8,7 @@ import { RecordLine, RecordProblem, RecordSkeleton, marks, nameCase } from './re
 import { Figure } from './motion';
 import { Segmented } from './segmented';
 import { cn } from './cn';
-import { averageSoFar, buildEstimates, project, type CourseEstimate, type Expectations } from '@/lib/estimate';
+import { averageSoFar, buildEstimates, project, sameTermName, splitAnnounced, type CourseEstimate, type Expectations, type OlderPending } from '@/lib/estimate';
 import type { GradeRow } from '@/lib/gpa';
 
 const STORE_PREFIX = 'attenly:estimate:v1:';
@@ -57,7 +57,16 @@ function gradeTone(grade: string) {
  * a bar for every mark the ERP doesn't have yet, and the SGPA and CGPA they come to.
  * What the student sets is kept on this device, per account and term.
  */
-export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onClose: () => void }) {
+export function EstimateCgpa({
+  pastRows,
+  olderPending = [],
+  onClose,
+}: {
+  pastRows: GradeRow[];
+  /** Earlier terms' courses still waiting for a result: estimated alongside the synced term. */
+  olderPending?: OlderPending[];
+  onClose: () => void;
+}) {
   const { snapshot, active } = useStore();
   // The synced term unless a year and semester were picked here (kept for this account only).
   const termKey = `${TERM_PREFIX}${active ?? '-'}`;
@@ -80,13 +89,58 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
   const internals = useRecord('marks', want);
   const handouts = useRecord('handouts', want);
 
-  const courses = useMemo(
-    () => buildEstimates(internals.data?.courses ?? [], handouts.data?.handouts ?? []),
+  const term = internals.data?.term ?? handouts.data?.term ?? null;
+  const all = useMemo(
+    () => buildEstimates(internals.data?.courses ?? [], handouts.data?.handouts ?? [], internals.data?.credits),
     [internals.data, handouts.data],
   );
+  // Only what the ERP hasn't graded yet: a course already on My CGPA keeps the ERP's grade.
+  const { pending: termCourses, announced } = useMemo(() => splitAnnounced(all, pastRows, term), [all, pastRows, term]);
+
+  // On the synced term, an earlier term's course whose result isn't declared yet (a language
+  // course graded late, say) is estimated too, from that term's internals and handout. Two at most.
+  const termsList = internals.data?.terms ?? handouts.data?.terms;
+  const viewingSynced = !picked || (synced != null && picked.ay === synced.ay && picked.sem === synced.sem);
+  const extra = useMemo(() => {
+    if (!viewingSynced) return [];
+    const list = termsList ?? [];
+    return olderPending
+      .filter((o) => !term || !sameTermName(o, term))
+      .map((o) => ({ o, t: list.find((t) => sameTermName(o, { yearLabel: t.yearLabel, semester: t.semester })) }))
+      .filter((x): x is { o: OlderPending; t: NonNullable<typeof x.t> } => x.t != null)
+      .slice(0, 2);
+  }, [olderPending, term, termsList, viewingSynced]);
+  const want1 = extra[0] ? { ay: extra[0].t.academicyear, sem: extra[0].t.semesterid } : {};
+  const want2 = extra[1] ? { ay: extra[1].t.academicyear, sem: extra[1].t.semesterid } : {};
+  const marks1 = useRecord('marks', want1, Boolean(extra[0]));
+  const hand1 = useRecord('handouts', want1, Boolean(extra[0]));
+  const marks2 = useRecord('marks', want2, Boolean(extra[1]));
+  const hand2 = useRecord('handouts', want2, Boolean(extra[1]));
+  const olderCourses = useMemo(() => {
+    const out: CourseEstimate[] = [];
+    const reads = [
+      { x: extra[0], m: marks1.data, h: hand1.data },
+      { x: extra[1], m: marks2.data, h: hand2.data },
+    ];
+    for (const { x, m, h } of reads) {
+      if (!x) continue;
+      // Only a read for that very term: the ERP answers an unknown term with another one.
+      const okTerm = (d: { term: { academicyear: string; semesterid: string } | null } | null) =>
+        d?.term != null && d.term.academicyear === x.t.academicyear && d.term.semesterid === x.t.semesterid;
+      const codes = new Set(x.o.codes);
+      const built = buildEstimates(okTerm(m) ? (m?.courses ?? []) : [], okTerm(h) ? (h?.handouts ?? []) : [], okTerm(m) ? m?.credits : undefined).filter((c) =>
+        codes.has(c.code.trim().toUpperCase()),
+      );
+      const { pending } = splitAnnounced(built, pastRows, { yearLabel: x.t.yearLabel, semester: x.t.semester });
+      for (const c of pending) {
+        if (!termCourses.some((t) => t.code.trim().toUpperCase() === c.code.trim().toUpperCase())) out.push({ ...c, from: `${x.t.semester} ${x.t.yearLabel}` });
+      }
+    }
+    return out;
+  }, [extra, marks1.data, hand1.data, marks2.data, hand2.data, pastRows, termCourses]);
+  const courses = useMemo(() => [...termCourses, ...olderCourses], [termCourses, olderCourses]);
   const average = useMemo(() => averageSoFar(courses), [courses]);
 
-  const term = internals.data?.term ?? handouts.data?.term ?? null;
   const terms = useMemo(() => internals.data?.terms ?? handouts.data?.terms ?? [], [internals.data, handouts.data]);
   const years = useMemo(() => {
     const by = new Map<string, string>();
@@ -131,6 +185,14 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
   const refresh = () => {
     void internals.refresh();
     void handouts.refresh();
+    if (extra[0]) {
+      void marks1.refresh();
+      void hand1.refresh();
+    }
+    if (extra[1]) {
+      void marks2.refresh();
+      void hand2.refresh();
+    }
   };
   const fetchedAt = [internals.fetchedAt, handouts.fetchedAt].filter(Boolean).sort()[0] ?? null;
 
@@ -184,7 +246,16 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
       {loading ? (
         <RecordSkeleton cards={2} tall />
       ) : courses.length === 0 ? (
-        <p className="mt-6 text-[14px] text-fg-2">No courses for this term on the ERP yet, so there is nothing to estimate.</p>
+        all.length > 0 ? (
+          <div className="mt-6" data-testid="estimate-all-announced">
+            <p className="text-[14px] text-fg-2 pretty">
+              Every course of this term already has its result on the ERP, so there is nothing left to estimate here.
+            </p>
+            <AnnouncedList announced={announced} />
+          </div>
+        ) : (
+          <p className="mt-6 text-[14px] text-fg-2">No courses for this term on the ERP yet, so there is nothing to estimate.</p>
+        )
       ) : (
         <>
           <div className="mt-6 grid gap-6 sm:grid-cols-3" aria-live="polite">
@@ -195,6 +266,8 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
               <p className="figure mt-1 text-[34px] tnum">{projection.termCredits}</p>
             </div>
           </div>
+
+          {announced.length > 0 && <AnnouncedList announced={announced} />}
 
           {missingCredits.length > 0 && (
             <p className="mt-4 text-[13px] text-cond">
@@ -254,6 +327,27 @@ export function EstimateCgpa({ pastRows, onClose }: { pastRows: GradeRow[]; onCl
         </>
       )}
     </section>
+  );
+}
+
+/** Courses of the term left out of the estimate: their grade is already on the ERP. */
+function AnnouncedList({ announced }: { announced: { code: string; title: string; grade: string }[] }) {
+  return (
+    <div className="mt-4 rounded-[14px] bg-raised/60 px-4 py-3 hair" data-testid="estimate-announced">
+      <p className="text-[12.5px] text-fg-2 pretty">
+        {announced.length === 1 ? 'Already graded on the ERP, so not estimated:' : `${announced.length} courses already graded on the ERP, so not estimated:`}
+      </p>
+      <ul className="mt-2 flex flex-wrap gap-1.5">
+        {announced.map((a) => (
+          <li key={a.code} className="inline-flex items-center gap-2 rounded-[10px] bg-surface px-2.5 py-1 text-[12.5px] font-medium hair">
+            {nameCase(a.title)}
+            <span data-tone={gradeTone(a.grade)} className="figure text-[13px] text-tone">
+              {a.grade}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -333,6 +427,11 @@ function CourseCard({
             {course.code}
             {credits != null && <span className="font-sans"> · {credits} credits</span>}
           </p>
+          {course.from && (
+            <p data-tone="condonation" className="mt-1 text-[12px] font-semibold text-tone">
+              From {course.from}, result not declared yet
+            </p>
+          )}
         </div>
         <span
           data-tone={gradeTone(grade)}
@@ -343,7 +442,8 @@ function CourseCard({
         </span>
       </div>
       <p className="mt-3 text-[13px] text-fg-2 tnum">
-        {marks(course.secured)} of {marks(knownWeight)} secured · estimated <span className="font-semibold text-fg">{marks(total)}</span> / 100
+        {knownWeight > 0 ? `${marks(course.secured)} of ${marks(knownWeight)} secured` : 'Nothing marked yet'} · estimated{' '}
+        <span className="font-semibold text-fg">{marks(total)}</span> / 100
       </p>
 
       {course.credits == null && (
@@ -358,7 +458,7 @@ function CourseCard({
             min={0}
             max={10}
             step={0.5}
-            className="w-20 rounded-[10px] bg-surface px-2.5 py-1.5 text-[14px] hair tnum"
+            className="w-20 rounded-[10px] bg-raised-2 px-2.5 py-1.5 text-[14px] text-fg hair tnum focus-visible:outline-2"
             value={credits ?? ''}
             onChange={(e) => {
               const n = e.target.value === '' ? null : Number(e.target.value);

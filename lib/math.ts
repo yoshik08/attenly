@@ -325,6 +325,25 @@ export const STATUS_LABEL: Record<Status, string> = {
   detained: 'DETAINED',
 };
 
+/** Settings → Exact percentages: digits after the point (0 is the ERP's rounded whole number). */
+export type PctDecimals = 0 | 1 | 2;
+
+/**
+ * An exact figure (two decimals, already cut) cut to `d` decimals, never rounded, so 84.99
+ * reads 84.9 at one decimal and never 85.0. At 2 it is the figure itself.
+ */
+export function cutPct(v: number, d: PctDecimals): number {
+  if (d >= 2 || !Number.isFinite(v)) return v;
+  const f = d === 1 ? 10 : 1;
+  const c = Math.floor(v * f + 1e-7) / f;
+  return c === 0 ? 0 : c;
+}
+
+/** A shown figure as text: `d` decimals (cut) under Exact percentages, else the whole number as given. */
+export function pctText(v: number, d: PctDecimals): string {
+  return d > 0 ? cutPct(v, d).toFixed(d) : String(v);
+}
+
 /** Format a percentage; null renders as an em dash. */
 export function fmtPct(pct: number | null, exact = false): string {
   return pct == null ? '—' : exact ? `${pct.toFixed(2)}%` : `${Math.round(pct)}%`;

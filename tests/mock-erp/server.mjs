@@ -321,13 +321,39 @@ function timetableTable(term) {
 
 function cgpaTable(st) {
   const rows = st.grades
-    .map((g, i) => `<tr><td>${i + 1}</td><td>KLU</td><td>B.Tech</td><td>${g[2]}</td><td>${g[3]}</td><td>${g[4]}</td><td>${g[5]}</td><td>${g[6]}</td><td>P</td><td>${g[0]}</td><td>${g[1]}</td></tr>`)
+    .map((g, i) => `<tr><td>${i + 1}</td><td>KLU</td><td>B.Tech</td><td>${g[2]}</td><td>${g[3]}</td><td>${g[4]}</td><td>${g[5]}</td><td>${g[6]}</td><td>P</td><td>${g[0]}</td><td>${g[1]}</td><td><a class="crudjax2" href="/index.php?r=studentinfo%2Fstudentendexamresult%2Fview&amp;id=${i}" title="View" aria-label="View">view</a></td></tr>`)
     .join('');
   // The real page's totals: every declared course's credits (an F's too: a row's 8th entry) and Σ points × credits.
   const declared = st.grades.reduce((n, g) => n + (g[7] ?? g[6]), 0);
   const cumulative = st.grades.reduce((n, g) => n + g[5] * g[6], 0);
   const totals = knobs.failedCourse === 'totals' ? `<div class="text-primary fw-medium">  Registered Credits: ${declared} ,\n Result Declared Credits : ${declared}  ,\n Cumulative : ${cumulative} </div>` : '';
-  return `${totals}<table class="table"><thead><tr><th>#</th><th>University</th><th>Program</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion</th><th>Reg Academic Year</th><th>Reg Sem</th></tr></thead><tbody>${rows}</tbody></table>`;
+  // The real page's badge: the ERP's own CGPA, two decimals.
+  const cgpa = declared > 0 ? `<div class="badge text-bg-success fs-5 text-white fw-medium">  CGPA : ${(cumulative / declared).toFixed(2)}  </div>` : '';
+  return `${totals}${cgpa}<table class="table"><thead><tr><th>#</th><th>University</th><th>Program</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion</th><th>Reg Academic Year</th><th>Reg Sem</th><th class="action-column">&nbsp;</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** A My CGPA row's View page ("Consolidate Info"): synthetic internal and external marks behind the grade. */
+function gradeView(st, id) {
+  const g = st.grades[Number(id)];
+  if (!g) return '<div>Not found</div>';
+  const internal = Math.min(60, Math.round(g[5] * 5.5));
+  const external = Math.min(40, Math.round(g[5] * 3.6));
+  const rows = [
+    ['University ID', 'KLU'],
+    ['Acy', g[0]],
+    ['Sem', g[1]],
+    ['Offering Year', '1'],
+    ['Course Code', g[2]],
+    ['Course Desc', g[3]],
+    ['Grade', g[4]],
+    ['Grade Point', String(g[5])],
+    ['Credits', String(g[6])],
+    ['Promotion Status', 'P'],
+    ['Internal Marks', String(internal)],
+    ['External Marks', String(external)],
+    ['Total Marks', String(internal + external)],
+  ];
+  return `<div><h4 class="redflag">Consolidate Info</h4><table id="w0" class="table table-striped table-bordered detail-view">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table></div>`;
 }
 
 
@@ -564,6 +590,10 @@ const server = http.createServer(async (req, res) => {
   if (r === 'studentinfo/studentendexamresult/searchgetmycgpa') {
     if (failing('cgpa')) return send(res, 500, 'Internal Server Error');
     return send(res, 200, page(cgpaTable(st)));
+  }
+  if (r === 'studentinfo/studentendexamresult/view') {
+    if (failing('cgpa')) return send(res, 500, 'Internal Server Error');
+    return send(res, 200, gradeView(st, url.searchParams.get('id')));
   }
   if (r === 'studentattendance/studentdailyattendance/getindicregister') {
     if (failing('registers')) return send(res, 500, 'Internal Server Error');

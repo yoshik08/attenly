@@ -27,12 +27,25 @@ export function applyTheme(t: Theme): void {
 }
 
 /** The saved theme and a setter that saves and applies it. Tabs of one browser follow each other. */
+/** Fired on window whenever this tab changes theme, so every switch on screen (top bar, Settings) agrees. */
+const THEME_EVENT = 'attenly:theme';
+
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setThemeState] = useState<Theme>('dark');
   useEffect(() => {
     // The saved choice is only readable after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setThemeState(readTheme());
+    const onChange = (e: Event) => setThemeState((e as CustomEvent<Theme>).detail);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_KEY || e.key === null) setThemeState(readTheme());
+    };
+    window.addEventListener(THEME_EVENT, onChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(THEME_EVENT, onChange);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
   const setTheme = useCallback((t: Theme) => {
     try {
@@ -43,6 +56,7 @@ export function useTheme(): [Theme, (t: Theme) => void] {
     }
     setThemeState(t);
     applyTheme(t);
+    window.dispatchEvent(new CustomEvent<Theme>(THEME_EVENT, { detail: t }));
   }, []);
   return [theme, setTheme];
 }

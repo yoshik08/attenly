@@ -21,7 +21,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn('flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-5 lg:pt-12', className)}>
+    <header className={cn('flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-5 lg:pt-16', className)}>
       <div className={cn('min-w-0', aside != null && 'max-lg:flex-1')}>
         {aside ? (
           <div className="flex items-center justify-between gap-3">
