@@ -206,25 +206,6 @@ function Cgpa() {
         </div>
       </section>
 
-      <ErpSummary
-        summary={summary}
-        // An account-specific display figure stands: the ERP's own CGPA and points aren't printed beside it.
-        figures={activeSnapshot?.displayCgpa == null}
-        fetchedAt={grades.fetchedAt}
-        loading={grades.loading}
-        error={grades.error}
-        onRefresh={() => void grades.refresh()}
-        titleOf={(code) => {
-          const want = code.trim().toUpperCase();
-          const r = rows.find((x) => x.courseCode.trim().toUpperCase() === want);
-          if (r) return courseTitle(r.courseName, code);
-          const c = (registered ?? []).find((x) => x.code.trim().toUpperCase() === want);
-          if (c?.title) return courseTitle(c.title, code);
-          const a = activeSnapshot?.attendance.find((x) => x.code.trim().toUpperCase() === want);
-          return a?.title ? courseTitle(a.title, code) : null;
-        }}
-      />
-
       <div className="mt-10 flex flex-col gap-10">
         {newestFirst.map((t) => (
           <SemesterSection
@@ -238,6 +219,16 @@ function Cgpa() {
         ))}
         {unclassified.length > 0 && <Unclassified rows={unclassified} detailOf={detailOf} />}
       </div>
+
+      <ErpSummary
+        summary={summary}
+        // An account-specific display figure stands: the ERP's own CGPA and points aren't printed beside it.
+        figures={activeSnapshot?.displayCgpa == null}
+        fetchedAt={grades.fetchedAt}
+        loading={grades.loading}
+        error={grades.error}
+        onRefresh={() => void grades.refresh()}
+      />
 
       <Footnote>
         Marks are the ERP&rsquo;s own, from each course&rsquo;s View page on My CGPA: tap a course for every field it lists.
@@ -253,7 +244,7 @@ function listOf(names: string[]) {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** The totals My CGPA prints above its list, as printed, and the courses it says are still to be declared. */
+/** The totals My CGPA prints above its list, as printed. */
 function ErpSummary({
   summary,
   figures,
@@ -261,7 +252,6 @@ function ErpSummary({
   loading,
   error,
   onRefresh,
-  titleOf,
 }: {
   summary: CgpaSummary | null;
   figures: boolean;
@@ -269,7 +259,6 @@ function ErpSummary({
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
-  titleOf: (code: string) => string | null;
 }) {
   const stats: { label: string; value: number | null; testId?: string }[] = summary
     ? [
@@ -286,7 +275,7 @@ function ErpSummary({
       ]
     : [];
   return (
-    <section aria-label="As on the ERP" className="mt-8" data-testid="erp-summary">
+    <section aria-label="As on the ERP" className="mt-12" data-testid="erp-summary">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="h2 text-[22px]">As on the ERP</h2>
         <span className="text-[13px]">
@@ -303,7 +292,7 @@ function ErpSummary({
       )}
       {summary && (
         <>
-          <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <dl className={cn('mt-4 grid grid-cols-2 gap-2.5', stats.length > 4 ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-4')}>
             {stats.map((s, i) => (
               <div key={s.label} className="rise rounded-[16px] bg-raised px-4 py-3 hair" style={{ '--i': i } as React.CSSProperties}>
                 <dt className="text-[12px] font-semibold text-fg-3">{s.label}</dt>
@@ -313,22 +302,6 @@ function ErpSummary({
               </div>
             ))}
           </dl>
-          {summary.notDeclared.length > 0 && (
-            <div className="mt-3 rounded-[16px] bg-raised/60 px-4 py-3 hair">
-              <p className="text-[12px] font-semibold text-fg-3">Result not yet declared</p>
-              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Courses with no result yet">
-                {summary.notDeclared.map((code) => {
-                  const title = titleOf(code);
-                  return (
-                    <li key={code} data-tone="condonation" className="rounded-[12px] bg-tone/10 px-2.5 py-1 text-[12.5px] font-medium text-fg">
-                      {title ?? <span className="mono">{code}</span>}
-                      {title && <span className="mono ml-1.5 text-[11px] text-fg-3">{code}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
           {summary.degreeNote && <p className="mt-2 text-[12.5px] text-fg-3 pretty">Degree requirements: {summary.degreeNote}</p>}
         </>
       )}
