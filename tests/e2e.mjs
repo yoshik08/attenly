@@ -1558,14 +1558,24 @@ test('theme: the top-right switch powers up and flips dark and light, both ways,
   await page.goto(st.app);
   const toggle = page.getByTestId('theme-toggle').first();
   await toggle.waitFor();
-  assert.equal(await toggle.getAttribute('aria-label'), 'Switch to light mode');
+  // Phones: the switch sits at the far right of the top bar, inside the window, clear of the sync pill and the account button.
+  const bar = page.locator('header.topbar');
+  const boxes = await Promise.all(
+    [bar.getByRole('button', { name: /^Sync status/ }), bar.getByRole('button', { name: /^Account/ }), toggle].map((l) => l.boundingBox()),
+  );
+  const [pill, account, sw] = boxes;
+  assert.ok(pill && account && sw, 'all three are on screen');
+  assert.ok(pill.x + pill.width <= account.x && account.x + account.width <= sw.x, 'pill, account, switch, left to right without overlap');
+  assert.ok(sw.x + sw.width <= 390, 'the switch fits the window');
+  assert.equal(await toggle.getAttribute('role'), 'switch');
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false');
   await toggle.click();
   // The aura is on screen while the power gathers, and gone once the theme has flipped.
   await page.locator('.ssj-stage').waitFor({ state: 'attached' });
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await page.locator('.ssj-stage').waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => localStorage.getItem('attenly:theme')), 'light');
-  assert.equal(await toggle.getAttribute('aria-label'), 'Switch to dark mode');
+  assert.equal(await toggle.getAttribute('aria-checked'), 'true');
   await page.goto(`${st.app}/settings`);
   // The saved choice is read after hydration.
   await page.waitForFunction(() => document.querySelector('#theme [role="tab"][aria-selected="true"]')?.textContent?.includes('Light'));

@@ -7,47 +7,62 @@ import { useTheme, type Theme } from './theme';
 import { cn } from './cn';
 
 /**
- * The top-right light/dark switch. Dark and light only: OLED stays a Settings choice, and
- * from OLED the switch goes to light.
+ * The top-right light/dark switch: a track with a sun and a moon at its ends and a knob that
+ * slides to the one in use. Dark and light only: OLED stays a Settings choice, and from OLED
+ * the switch goes to light.
  *
- * Pressing it powers up: an aura flares around the button (gold on the way to light, electric
- * blue on the way to dark), lightning crackles, the page shakes, then a shockwave bursts and
- * the new theme spreads out from the button in a circle (a view transition where the browser
- * has them). Reduced motion switches at once.
+ * Pressing it slides the knob at once, then powers up from the knob: an aura flares (gold on
+ * the way to light, electric blue on the way to dark), lightning crackles, a shockwave bursts
+ * and the new theme spreads out in a circle (a view transition where the browser has them).
+ * Reduced motion switches at once.
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useTheme();
-  const btn = useRef<HTMLButtonElement>(null);
+  const knob = useRef<HTMLSpanElement>(null);
   const [charging, setCharging] = useState(false);
   const light = theme === 'light';
   const next: Theme = light ? 'dark' : 'light';
+  // While the power gathers the knob already sits where the theme is going.
+  const on = charging ? !light : light;
 
   const toggle = () => {
     if (charging) return;
-    const el = btn.current;
+    const el = knob.current;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!el || reduce) {
       setTheme(next);
       return;
     }
     setCharging(true);
-    void powerUp(el, next, () => flushSync(() => setTheme(next))).finally(() => setCharging(false));
+    // The knob is on its way over: the power-up starts from where it lands, at the switch's other end.
+    const knobBox = el.getBoundingClientRect();
+    const track = el.parentElement!.getBoundingClientRect();
+    const inset = knobBox.top - track.top;
+    const half = knobBox.width / 2;
+    const at = { x: next === 'light' ? track.right - inset - half : track.left + inset + half, y: knobBox.top + knobBox.height / 2 };
+    void powerUp(at, next, () => flushSync(() => setTheme(next))).finally(() => setCharging(false));
   };
 
   return (
     <button
-      ref={btn}
       type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Light mode"
+      title={light ? 'Switch to dark mode' : 'Switch to light mode'}
       onClick={toggle}
-      aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
-      title={light ? 'Dark mode' : 'Light mode'}
+      data-on={on}
       data-charging={charging || undefined}
       data-to={next}
       data-testid="theme-toggle"
-      className={cn('ssj-toggle press', className)}
+      className={cn('theme-switch press', className)}
     >
-      <span className="ssj-toggle-icon" key={light ? 'moon' : 'sun'}>
-        {light ? <Moon size={19} weight="fill" aria-hidden /> : <Sun size={19} weight="fill" aria-hidden />}
+      <Moon size={12} weight="bold" className="theme-switch-mark theme-switch-mark-moon" aria-hidden />
+      <Sun size={12} weight="bold" className="theme-switch-mark theme-switch-mark-sun" aria-hidden />
+      <span ref={knob} className="theme-switch-knob" aria-hidden>
+        <span className="theme-switch-glyph" key={on ? 'sun' : 'moon'}>
+          {on ? <Sun size={14} weight="fill" /> : <Moon size={14} weight="fill" />}
+        </span>
       </span>
     </button>
   );
@@ -75,14 +90,13 @@ function boltPoints(angle: number, inner: number, outer: number): string {
 
 /**
  * The power-up, drawn on a fixed stage over the page (its own view-transition group, so it keeps
- * moving while the page underneath is swapped). `apply` changes the theme; it runs at the burst.
+ * moving while the page underneath is swapped), centred on `at`. `apply` changes the theme; it runs
+ * at the burst.
  */
-async function powerUp(el: HTMLElement, to: Theme, apply: () => void): Promise<void> {
-  const box = el.getBoundingClientRect();
-  const x = box.left + box.width / 2;
-  const y = box.top + box.height / 2;
+async function powerUp(at: { x: number; y: number }, to: Theme, apply: () => void): Promise<void> {
+  const { x, y } = at;
   const root = document.documentElement;
-  // Far enough for the circle to cover the whole window from the button.
+  // Far enough for the circle to cover the whole window from the switch.
   const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 24;
   root.style.setProperty('--ssj-x', `${x}px`);
   root.style.setProperty('--ssj-y', `${y}px`);

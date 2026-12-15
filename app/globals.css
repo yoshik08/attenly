@@ -1433,92 +1433,110 @@ select optgroup {
 /* The top-right theme switch and its power-up (components/theme-toggle) */
 /* ------------------------------------------------------------------ */
 
-.ssj-toggle {
-  --ssj-glow: 255 196 41;
+/* A track with a moon and a sun at its ends; the knob slides to the one in use and carries its
+   icon. Ink-on-paper colours, so it reads as part of the app in every theme. */
+.theme-switch {
+  --ts-pad: 3px;
+  --ts-knob: 26px;
+  --ts-w: 58px;
+  --ts-glow: 255 186 40;
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
   flex-shrink: 0;
+  width: var(--ts-w);
+  height: calc(var(--ts-knob) + var(--ts-pad) * 2);
   border-radius: 999px;
-  color: var(--color-fg);
   background: var(--color-raised);
   box-shadow: inset 0 0 0 1px var(--color-line);
-  isolation: isolate;
   transition:
-    box-shadow 300ms var(--ease-smooth),
-    color 300ms var(--ease-smooth),
-    background 300ms var(--ease-smooth);
+    background-color 200ms var(--ease-smooth),
+    box-shadow 200ms var(--ease-smooth);
 }
-.ssj-toggle[data-to="dark"] {
-  --ssj-glow: 92 170 255;
+.theme-switch[data-to="dark"] {
+  --ts-glow: 96 160 255;
 }
-/* A ring of energy that wakes up on hover and blazes while charging. */
-.ssj-toggle::before {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  z-index: -1;
-  border-radius: inherit;
-  background: conic-gradient(from 0deg, rgb(var(--ssj-glow) / 0), rgb(var(--ssj-glow) / 0.9), rgb(var(--ssj-glow) / 0), rgb(var(--ssj-glow) / 0.75), rgb(var(--ssj-glow) / 0));
-  opacity: 0;
-  filter: blur(3px);
-  transition: opacity 260ms var(--ease-smooth);
-  animation: ssj-spin 2.4s linear infinite;
-  animation-play-state: paused;
+/* Phones' top bar: a touch smaller, beside the sync pill and the account button. */
+@media (max-width: 1023px) {
+  .topbar .theme-switch {
+    --ts-knob: 24px;
+    --ts-w: 52px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
-  .ssj-toggle:hover {
-    color: rgb(var(--ssj-glow));
-    box-shadow:
-      inset 0 0 0 1px rgb(var(--ssj-glow) / 0.55),
-      0 0 18px rgb(var(--ssj-glow) / 0.35);
+  .theme-switch:hover {
+    background: var(--color-raised-2);
   }
-  .ssj-toggle:hover::before {
-    opacity: 0.55;
-    animation-play-state: running;
+  .theme-switch:hover .theme-switch-mark {
+    color: var(--color-fg-2);
   }
 }
-.ssj-toggle[data-charging] {
-  color: rgb(var(--ssj-glow));
-  box-shadow:
-    inset 0 0 0 1.5px rgb(var(--ssj-glow) / 0.9),
-    0 0 24px rgb(var(--ssj-glow) / 0.75),
-    0 0 60px rgb(var(--ssj-glow) / 0.45);
+.theme-switch:focus-visible {
+  outline: 2px solid var(--color-fg);
+  outline-offset: 2px;
 }
-.ssj-toggle[data-charging]::before {
-  opacity: 1;
-  animation-duration: 0.45s;
-  animation-play-state: running;
+.theme-switch-mark {
+  position: absolute;
+  top: 50%;
+  color: var(--color-fg-3);
+  transform: translateY(-50%);
+  transition:
+    opacity 200ms var(--ease-smooth),
+    color 200ms var(--ease-smooth);
 }
-.ssj-toggle[data-charging] .ssj-toggle-icon {
-  animation: ssj-buzz 70ms linear infinite;
+.theme-switch-mark-moon {
+  left: calc(var(--ts-pad) + (var(--ts-knob) - 12px) / 2);
 }
-.ssj-toggle-icon {
+.theme-switch-mark-sun {
+  right: calc(var(--ts-pad) + (var(--ts-knob) - 12px) / 2);
+}
+/* Each end's mark hides under the knob when the knob sits on it. */
+.theme-switch[data-on="false"] .theme-switch-mark-moon,
+.theme-switch[data-on="true"] .theme-switch-mark-sun {
+  opacity: 0;
+}
+.theme-switch-knob {
+  position: absolute;
+  top: var(--ts-pad);
+  left: var(--ts-pad);
   display: inline-flex;
-  animation: ssj-icon-in 520ms var(--ease-out) both;
+  align-items: center;
+  justify-content: center;
+  width: var(--ts-knob);
+  height: var(--ts-knob);
+  border-radius: 999px;
+  color: var(--color-bg);
+  background: var(--color-fg);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    0 2px 8px rgb(0 0 0 / 0.18);
+  transform: translateX(0);
+  transition:
+    transform 380ms var(--ease-spring),
+    box-shadow 260ms var(--ease-smooth);
 }
-@keyframes ssj-icon-in {
+.theme-switch[data-on="true"] .theme-switch-knob {
+  transform: translateX(calc(var(--ts-w) - var(--ts-knob) - var(--ts-pad) * 2));
+}
+/* While the power gathers: a quiet halo in the colour it's turning, no more. */
+.theme-switch[data-charging] .theme-switch-knob {
+  box-shadow:
+    0 0 0 3px rgb(var(--ts-glow) / 0.28),
+    0 0 16px rgb(var(--ts-glow) / 0.55);
+}
+.theme-switch-glyph {
+  display: inline-flex;
+  animation: theme-glyph-in 320ms var(--ease-out) both;
+}
+@keyframes theme-glyph-in {
   from {
-    transform: rotate(-120deg) scale(0.3);
+    transform: rotate(-90deg) scale(0.5);
     opacity: 0;
   }
   to {
     transform: rotate(0) scale(1);
     opacity: 1;
   }
-}
-@keyframes ssj-buzz {
-  0% { transform: translate(0.6px, -0.4px) scale(1.12); }
-  25% { transform: translate(-0.6px, 0.5px) scale(1.16); }
-  50% { transform: translate(0.5px, 0.6px) scale(1.12); }
-  75% { transform: translate(-0.5px, -0.6px) scale(1.18); }
-  100% { transform: translate(0.6px, -0.4px) scale(1.12); }
-}
-@keyframes ssj-spin {
-  to { transform: rotate(1turn); }
 }
 
 /* The stage: fixed over everything, its own view-transition group so it keeps moving while
@@ -1776,10 +1794,11 @@ select optgroup {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ssj-toggle::before,
-  .ssj-toggle-icon,
-  .ssj-toggle[data-charging] .ssj-toggle-icon {
+  .theme-switch-glyph {
     animation: none !important;
+  }
+  .theme-switch-knob {
+    transition: none !important;
   }
   .ssj-stage {
     display: none;
