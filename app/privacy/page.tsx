@@ -25,7 +25,8 @@ export default function PrivacyPage() {
         <li>
           For trimester (PBL) students: which trimester your courses are in. Attenly’s server reads KL’s public
           programme-structure page for your batch (y25btech.klef.in, y26btech.klef.in) about once a day to work it out;
-          nothing about you is sent to it.
+          nothing about you is sent to it. The same page gives each course’s credits, which the ERP’s grade list shows as
+          0 for a failed course: Attenly keeps the page’s credit list (courses and credits only, nothing about anyone).
         </li>
         <li>In your browser: a copy of the last sync, your settings, theme and saved calculator results.</li>
       </ul>

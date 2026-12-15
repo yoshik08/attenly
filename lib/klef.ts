@@ -8,6 +8,7 @@
  * batch's own address is requested, e.g. https://y25btech.klef.in/.
  */
 import { getDb } from './db/mongo';
+import { findCourseCredits, saveCourseCredits } from './db/course-credits';
 import { courseBatch, detectProgram, parseProgramPage, pblBatch, structureCredits, termRank, type ProgramInfo, type ProgramMap } from './program';
 
 /** PBL (trimester) batches began with Y25; each has a site at y<batch>btech.klef.in. */
@@ -80,10 +81,11 @@ function refresh(batch: string, url: string, stale: ProgramMap | null): Promise<
   const running = inflight.get(batch);
   if (running) return running;
   const p = download(batch, url)
-    .then((map) => {
+    .then(async (map) => {
       if (!map) throw new Error('no programme data on the page');
       memory.set(batch, { map, at: Date.now() });
-      void toDb(batch, map);
+      // Credits go into their own collection too, where a sync's lookup never expires (lib/db/course-credits.ts).
+      await Promise.all([toDb(batch, map), saveCourseCredits(batch, url, map.credits ?? {}, new Date(map.fetchedAt))]);
       return map;
     })
     .catch((e: unknown) => {
@@ -96,6 +98,9 @@ function refresh(batch: string, url: string, stale: ProgramMap | null): Promise<
   return p;
 }
 
+/** A copy stored before credits were read is read again once, whatever its age, so they get saved. */
+const withCredits = (map: ProgramMap) => map.credits !== undefined;
+
 /**
  * One batch's structure. `waitMs` caps how long a read of the site may hold the caller:
  * past it the last copy (or null) comes back while the read carries on. Without it the
@@ -106,12 +111,13 @@ export async function programMap(batch: string, opts: { waitMs?: number } = {}):
   if (!url) return null;
   const now = Date.now();
   const mem = memory.get(batch);
+  // Memory holds a fresh read (credits and all) or, after a failed one, the copy to use until the retry.
   if (mem && now - mem.at < PROGRAM_TTL_MS) return mem.map;
   let stale = mem?.map ?? null;
   const doc = await fromDb(batch);
   if (doc?.map) {
     const at = new Date(doc.fetchedAt).getTime();
-    if (now - at < PROGRAM_TTL_MS) {
+    if (now - at < PROGRAM_TTL_MS && withCredits(doc.map)) {
       memory.set(batch, { map: doc.map, at });
       return doc.map;
     }
@@ -148,14 +154,21 @@ export function programRanker(opts: { waitMs?: number } = {}): (codes: string[])
 
 /**
  * For full-sync's CGPA: the credits the batch sites give these course codes (a failed
- * course's, which the ERP's grade list prints as 0), each from its own batch's site.
- * Codes no site lists are left out. Never throws.
+ * course's, which the ERP's grade list prints as 0). First from the saved credits
+ * (lib/db/course-credits.ts: one query, nothing to download); only a code never saved is
+ * looked for in its batch's structure (memory, the stored copy, then the site, within
+ * `waitMs`). Codes no site lists are left out. Never throws.
  */
 export function creditsReader(opts: { waitMs?: number } = {}): (codes: string[]) => Promise<Record<string, number>> {
   return async (codes) => {
-    const batches = [...new Set(codes.map(courseBatch).filter((b): b is string => b != null && programUrl(b) != null))];
+    const wanted = [...new Set(codes.map((c) => c.trim().toUpperCase()).filter((c) => courseBatch(c) != null))];
+    if (wanted.length === 0) return {};
+    const saved = await findCourseCredits(wanted);
+    const missing = wanted.filter((c) => !(c in saved));
+    const batches = [...new Set(missing.map(courseBatch).filter((b): b is string => b != null && programUrl(b) != null))];
+    if (batches.length === 0) return saved;
     const maps = Object.fromEntries(await Promise.all(batches.map(async (b) => [b, await programMap(b, opts)] as const)));
-    return structureCredits(codes, maps);
+    return { ...structureCredits(missing, maps), ...saved };
   };
 }
 

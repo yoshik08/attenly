@@ -784,6 +784,49 @@ test('a failed course: the grade list prints 0 credits, the batch site gives its
   }
 });
 
+test('course credits are saved apart, a document per course, and read back without the site', async () => {
+  const klef = await import('../lib/klef');
+  const pages = async () => ((await counters()) as { programPages?: number }).programPages ?? 0;
+  const credits = db.collection<{ _id: string; credits: number; batch: string }>('courseCredits');
+  // The site was read above: every course it credits is saved, and nothing about any student.
+  assert.deepEqual(await credits.findOne({ _id: '25CS2104E' }, { projection: { _id: 1, credits: 1, batch: 1 } }), { _id: '25CS2104E', credits: 4, batch: '25' });
+  assert.ok((await credits.countDocuments()) > 50);
+  const all = JSON.stringify(await credits.find().toArray());
+  for (const id of [A, B, C]) assert.ok(!all.includes(id), 'no University ID in the credits');
+
+  // A fresh instance, with no copy of the programme anywhere: the saved credits answer, no download.
+  const programs = await db.collection('programs').find().toArray();
+  try {
+    klef.forgetPrograms();
+    await db.collection('programs').deleteMany({});
+    const before = await pages();
+    assert.deepEqual(await klef.creditsReader({ waitMs: 0 })(['25CS2104E', '25sc1104e', 'VAC-1']), { '25CS2104E': 4, '25SC1104E': 3.5 });
+    assert.equal((await pages()) - before, 0, 'the site was not read');
+  } finally {
+    await db.collection('programs').deleteMany({});
+    if (programs.length > 0) await db.collection('programs').insertMany(programs);
+    klef.forgetPrograms();
+  }
+});
+
+test('a programme copy stored before credits were read is read again once, and the credits saved', async () => {
+  const klef = await import('../lib/klef');
+  const pages = async () => ((await counters()) as { programPages?: number }).programPages ?? 0;
+  const credits = db.collection<{ _id: string; credits: number }>('courseCredits');
+  await credits.deleteMany({});
+  await db.collection('programs').updateOne({ _id: '25' as never }, { $unset: { 'map.credits': '' } });
+  klef.forgetPrograms();
+  const before = await pages();
+  // Still a day from stale, but without credits: read again.
+  assert.equal((await klef.programMap('25'))?.credits?.['25CS2104E'], 4);
+  assert.equal((await pages()) - before, 1);
+  assert.equal((await credits.findOne({ _id: '25CS2104E' }))?.credits, 4, 'saved by the read');
+  // The stored copy has its credits now: another instance takes it as it is.
+  klef.forgetPrograms();
+  assert.ok((await klef.programMap('25'))?.credits);
+  assert.equal((await pages()) - before, 1, 'no second read');
+});
+
 test('a semester student’s hinted sync asks about no more terms than before', async () => {
   await control({ knobs: { thirdTrimester: false } });
   // Old records: the shown term (Even Sem 2026-2027, the newest) isn't running, so it alone is asked.
