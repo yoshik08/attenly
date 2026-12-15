@@ -6,7 +6,9 @@
  * - Grade points: the ERP's printed Grade Point when present, else O 10, A+ 9, A 8, B+ 7,
  *   B 6, C 5, P 4, F 0.
  * - 0-credit courses add nothing to either sum (whatever point is printed for them).
- * - F: 0 points, credits still count. Absent / not yet declared: left out until declared.
+ * - F: 0 points, credits still count. The ERP prints an F's credits as 0, so they come
+ *   from the totals above its list (creditFailedCourses). Absent / not yet declared: left
+ *   out until declared.
  * - A row with no semester counts in no SGPA; it is returned as unclassified.
  * - Rounded to 2 decimals, half up. A semester with no counted credits has no SGPA (null).
  */
@@ -104,6 +106,38 @@ export function groupBySemester(rows: GradeRow[]): { semesters: SemesterResult[]
 /** CGPA over every declared course (unclassified ones too: they are still results). */
 export function computeCGPA(rows: GradeRow[]): GpaResult {
   return computeSGPA(rows);
+}
+
+/** The totals the ERP prints above its grade list (My CGPA). */
+export interface GradeTotals {
+  /** "Result Declared Credits": every declared course's credits, an F's included. */
+  declaredCredits: number;
+  /** "Cumulative": Σ grade point × credits over the same courses. */
+  cumulative: number;
+}
+
+/**
+ * The grade list prints an F with 0 credits (the credits it *earned*), yet the ERP's own
+ * CGPA counts that course's credits with 0 points: its "Result Declared Credits" include
+ * them. Give each F printed with 0 credits the credits the totals say are missing, so the
+ * SGPA and CGPA come out as the ERP's (e.g. 535.5 / 65 = 8.24, not 535.5 / 61 = 8.78).
+ *
+ * Only when the list is the whole of what the totals cover (its points add up to the
+ * ERP's Cumulative). One such F takes all the missing credits; several share them in
+ * half credits (the CGPA is exact either way, and so is the SGPA of a semester that holds
+ * them all). Otherwise the rows come back unchanged.
+ */
+export function creditFailedCourses<T extends GradeRow>(rows: T[], totals: GradeTotals | null): T[] {
+  if (!totals) return rows;
+  const failed = rows.filter((r) => r.grade.trim().toUpperCase() === 'F' && !(r.credits > 0));
+  if (failed.length === 0) return rows;
+  const { credits, points } = computeSGPA(rows);
+  if (Math.abs(points - totals.cumulative) > 0.005) return rows;
+  const missing = Math.round((totals.declaredCredits - credits) * 2) / 2;
+  if (!(missing > 0)) return rows;
+  const share = Math.floor((missing / failed.length) * 2) / 2;
+  const owed = new Map(failed.map((r, i) => [r, i === failed.length - 1 ? missing - share * (failed.length - 1) : share]));
+  return rows.map((r) => (owed.has(r) ? { ...r, credits: owed.get(r)! } : r));
 }
 
 /** A course the ERP lists for a semester on its Courses tab (one row per class type there). */

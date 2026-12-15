@@ -5,8 +5,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awaitingResults, computeCGPA, computeSGPA, gradePointOf, groupBySemester, roundGpa, type GradeRow } from '../lib/gpa';
-import { computeGpa, parseCgpa } from '../lib/erp/parsers';
+import { awaitingResults, computeCGPA, computeSGPA, creditFailedCourses, gradePointOf, groupBySemester, roundGpa, type GradeRow } from '../lib/gpa';
+import { computeGpa, parseCgpa, parseCgpaTotals } from '../lib/erp/parsers';
 
 const row = (academicYear: string, semester: string, courseCode: string, grade: string, gradePoint: number, credits: number): GradeRow => ({
   courseCode,
@@ -177,4 +177,79 @@ test('a registered course with no grade yet: its semester is marked as waiting o
   assert.equal(awaitingResults(semesters, []).size, 0, 'no Courses tab yet: nothing claimed');
   // Year and semester written differently on the two pages still match.
   assert.equal(awaitingResults(semesters, [reg('2026 – 2027', 'odd  sem', '25FL2112E', 'J')]).size, 1);
+});
+
+/* An F on the ERP's grade list: printed with 0 credits, counted by the ERP with its real ones. */
+
+/** The My CGPA page as the ERP serves it: the totals line above the grid, then the grid. */
+function cgpaPage(totals: string, rows: [string, string, number, number, string, string][]) {
+  const tr = rows
+    .map(([code, grade, point, credits, year, sem], i) => `<tr data-key="${i}"><td>${i + 1}</td><td>x</td><td>y</td><td>${code}</td><td>${code} NAME</td><td>${grade}</td><td>${point}</td><td>${credits}</td><td>${grade === 'F' ? 'F' : 'P'}</td><td>${year}</td><td>${sem}</td><td><a href="#">View</a></td></tr>`)
+    .join('\n');
+  return `<div class="card card-body"><div id="p0" data-pjax-container="">${totals}
+    <div class="d-md-flex align-items-center gap-3 mb-2"><div class="badge text-bg-success fs-5 text-white fw-medium">  CGPA : 0.00  </div></div>
+    <div id="w0" class="mh-60"><div class="summary">Total <b>${rows.length}</b> items.</div>
+    <table class="table table-striped table-bordered"><thead><tr><th>#</th><th>University Id</th><th>Student Name</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion</th><th>Reg Academic Year</th><th>Reg Sem</th><th>&nbsp;</th></tr></thead>
+    <tbody>${tr}</tbody></table></div></div></div><script>const x = "Cumulative : 1";</script>`;
+}
+const totalsLine = (registered: number, declared: number, obtained: number, cumulative: number) =>
+  `<div class="text-primary fw-medium">  Registered Credits: ${registered} ,
+        Result Declared Credits : ${declared}  ,
+        Obtained Credits : ${obtained}  ,
+        Result Awaiting Credits : ${registered - declared}  , &nbsp;
+     Cumulative : ${cumulative} </div>`;
+
+const PASSED: [string, string, number, number, string, string][] = [
+  ['25CS1302E', 'O', 10, 4, '2026-2027', 'Odd Sem'],
+  ['25CS2103E', 'A+', 9, 4, '2026-2027', 'Odd Sem'],
+  ['25EC2206E', 'A+', 9, 4, '2026-2027', 'Odd Sem'],
+  ['25SC2107E', 'A+', 9, 4, '2026-2027', 'Odd Sem'],
+  ['25MT1002E', 'A', 8, 4, '2025-2026', 'Odd Sem'],
+  ['25UC0034', 'P', 9, 0, '2025-2026', 'Odd Sem'],
+];
+
+test('the totals above the grid are read; script text is not', () => {
+  assert.deepEqual(parseCgpaTotals(cgpaPage(totalsLine(82, 24, 20, 180), PASSED)), { declaredCredits: 24, cumulative: 180 });
+  assert.equal(parseCgpaTotals('<table></table><script>const t = "Result Declared Credits : 4 Cumulative : 2";</script>'), null);
+});
+
+test('an F printed with 0 credits counts with the credits the ERP declared for it', () => {
+  // Points 4·10 + 4·9 + 4·9 + 4·9 + 4·8 = 180 over 20 printed credits, but the ERP declares 24:
+  // the F's 4 credits count with 0 points, so CGPA 180 / 24 = 7.50, not 180 / 20 = 9.00.
+  const rows = parseCgpa(cgpaPage(totalsLine(82, 24, 20, 180), [...PASSED, ['25CS2104E', 'F', 0, 0, '2026-2027', 'Odd Sem']]));
+  assert.equal(rows.find((r) => r.courseCode === '25CS2104E')?.credits, 4);
+  const { cgpa, terms } = computeGpa(rows);
+  assert.equal(cgpa, 7.5);
+  assert.deepEqual(terms.map((t) => [t.semester, t.academicYear, t.sgpa, t.credits]), [
+    ['Odd Sem', '2025-2026', 8, 4],
+    ['Odd Sem', '2026-2027', 7.4, 20], // 148 / 20, not 148 / 16 = 9.25
+  ]);
+});
+
+test('no F: the totals change nothing (a student who passed everything reads as before)', () => {
+  const page = cgpaPage(totalsLine(82, 20, 20, 180), PASSED);
+  const rows = parseCgpa(page);
+  assert.deepEqual(rows.map((r) => r.credits), [4, 4, 4, 4, 4, 0]);
+  assert.equal(computeGpa(rows).cgpa, 9);
+});
+
+test('an F left as printed when the totals cannot be trusted for it', () => {
+  const failed: [string, string, number, number, string, string] = ['25CS2104E', 'F', 0, 0, '2026-2027', 'Odd Sem'];
+  const f = (html: string) => parseCgpa(html).find((r) => r.courseCode === '25CS2104E')?.credits;
+  // No totals line (an older page, the mock ERP).
+  assert.equal(f(cgpaPage('', [...PASSED, failed])), 0);
+  // The grid's points don't add up to Cumulative: it isn't the whole list (a page of it, say).
+  assert.equal(f(cgpaPage(totalsLine(82, 28, 24, 216), [...PASSED, failed])), 0);
+  // Nothing missing: the ERP doesn't count this F.
+  assert.equal(f(cgpaPage(totalsLine(82, 20, 20, 180), [...PASSED, failed])), 0);
+});
+
+test('several Fs share the missing credits in halves; the CGPA is exact', () => {
+  const rows = [row('y', 's', 'A', 'O', 10, 4), row('y', 's', 'B', 'F', 0, 0), row('y', 's', 'C', 'F', 0, 0)];
+  const credited = creditFailedCourses(rows, { declaredCredits: 11, cumulative: 40 });
+  assert.deepEqual(credited.map((r) => r.credits), [4, 3.5, 3.5]);
+  assert.equal(computeCGPA(credited).gpa, roundGpa(40, 11));
+  const odd = creditFailedCourses(rows, { declaredCredits: 14, cumulative: 40 });
+  assert.deepEqual(odd.map((r) => r.credits), [4, 5, 5]);
+  assert.equal(creditFailedCourses(rows, null), rows);
 });

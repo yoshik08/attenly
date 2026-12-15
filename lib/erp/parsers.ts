@@ -16,7 +16,7 @@ import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
 import type { ComponentKey, ComponentMap, SubjectAttendance } from '../math';
 import { COMPONENT_ORDER } from '../math';
-import { computeCGPA, groupBySemester } from '../gpa';
+import { computeCGPA, creditFailedCourses, groupBySemester, type GradeTotals } from '../gpa';
 
 function norm(s: string): string {
   return s.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -641,6 +641,7 @@ export interface CgpaRow {
  * grade point, credits, academic year and semester. Follows the header-keyword
  * mapping first, then the positional layout observed in the wild
  * (code=3, name=4, grade=5, point=6, credits=7, status=8, year=9, sem=10).
+ * An F's credits, printed as 0, come from the totals above the grid (lib/gpa.ts).
  */
 export function parseCgpa(html: string): CgpaRow[] {
   try {
@@ -681,10 +682,24 @@ export function parseCgpa(html: string): CgpaRow[] {
         semester: cell(semIdx),
       });
     });
-    return out;
+    return creditFailedCourses(out, parseCgpaTotals(html));
   } catch {
     return [];
   }
+}
+
+/**
+ * The totals My CGPA prints above its grid ("Result Declared Credits : 65 , … Cumulative :
+ * 535.5"), or null when the page has none.
+ */
+export function parseCgpaTotals(html: string): GradeTotals | null {
+  const $ = cheerio.load(html);
+  $('script, style').remove();
+  const text = $.root().text().replace(/\s+/g, ' ');
+  const declared = /Result\s*Declared\s*Credits\s*:\s*(\d+(?:\.\d+)?)/i.exec(text);
+  const cumulative = /Cumulative\s*:\s*(\d+(?:\.\d+)?)/i.exec(text);
+  if (!declared || !cumulative) return null;
+  return { declaredCredits: parseFloat(declared[1]), cumulative: parseFloat(cumulative[1]) };
 }
 
 export interface ResultRow {
