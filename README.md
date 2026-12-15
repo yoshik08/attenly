@@ -10,7 +10,7 @@ It's a student project and has nothing to do with KL University officially.
 
 ## What it does
 
-- Attendance per course, weighted the way the ERP does it (lecture 100, tutorial 100, practical 50, skilling 25) and rounded up the same way, so the numbers match.
+- Attendance per course: the same percentage the ERP gives each course (lecture 100, tutorial 100, practical 50, skilling 25, rounded up), checked course by course against the ERP's own figures.
 - How many lectures, tutorials, practicals or skilling sessions you can miss before dropping under your target (85% by default, or any number you set, per course if you want).
 - Up next: your next class and whether you can skip it.
 - Timetable, also as a calendar feed for Apple or Google Calendar.

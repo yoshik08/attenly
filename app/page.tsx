@@ -207,7 +207,7 @@ function Attendance() {
               })}
             </div>
             <Footnote>
-              Weighted like the ERP (lecture and tutorial 100, practical 50, skilling 25) and rounded up. Check the ERP before you skip.
+              The same percentage the ERP gives each course: lecture and tutorial count 100, practical 50, skilling 25, rounded up.
             </Footnote>
           </>
         )}
