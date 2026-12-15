@@ -12,7 +12,7 @@ export const maxDuration = 60;
 const ID = /^\d{1,4}$/;
 
 /**
- * GET /api/erp/records?set=marks|papers|profile|fees|circulars|courses|handouts&account=<id>[&ay=29&sem=2][&fresh=1]
+ * GET /api/erp/records?set=marks|papers|profile|fees|circulars|courses|handouts|grades&account=<id>[&ay=29&sem=2][&fresh=1]
  *
  * One screen's ERP data. Served from the cache while it is younger than the set's
  * max age; otherwise read from the ERP (reusing the saved session) and cached.

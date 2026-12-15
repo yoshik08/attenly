@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHandout, parseHandoutList } from '../lib/erp/records-parse';
-import { averageSoFar, buildEstimates, gradeFor, project, projectedTotal, type InternalLike } from '../lib/estimate';
+import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, project, projectedTotal, splitAnnounced, type InternalLike } from '../lib/estimate';
 import type { GradeRow } from '../lib/gpa';
 
 const field = (k: string, v: string) => `<tr><td><strong>${k}</strong></td><td><strong class="course-handout">: ${v}</strong></td></tr>`;
@@ -125,4 +125,57 @@ test('estimate: SGPA from the projected grades, CGPA with the past semesters (0-
   const noCredits = buildEstimates([ML], []);
   assert.equal(project(noCredits, {}, {}, [], 100).sgpa, null);
   assert.equal(project(noCredits, {}, { '25SC2107E': 3 }, [], 100).termCredits, 3);
+});
+
+const graded = (code: string, grade: string, academicYear: string, semester: string): GradeRow => ({
+  courseCode: code,
+  courseName: code,
+  grade,
+  gradePoint: grade === 'F' ? 0 : 9,
+  credits: 4,
+  academicYear,
+  semester,
+});
+
+test('estimate: a course already graded on the ERP is left out; one still to be declared stays', () => {
+  const courses = buildEstimates(
+    [
+      { code: '25SC2107E', title: 'ML', components: [] },
+      { code: '25FL2112E', title: 'Japanese 2', components: [] },
+      { code: '25CS2104E', title: 'OS', components: [] },
+    ],
+    [],
+  );
+  const past = [
+    graded('25SC2107E', 'A+', '2026-2027', 'Odd Sem'),
+    // Failed in an earlier term and taken again: still to be estimated.
+    graded('25CS2104E', 'F', '2025-2026', 'Even Sem'),
+  ];
+  const { pending, announced } = splitAnnounced(courses, past, { yearLabel: '2026-2027', semester: 'Odd Sem' });
+  assert.deepEqual(pending.map((c) => c.code), ['25FL2112E', '25CS2104E']);
+  assert.deepEqual(announced, [{ code: '25SC2107E', title: 'ML', grade: 'A+' }]);
+  // An F for this very term is its result.
+  const again = splitAnnounced(courses, [graded('25CS2104E', 'F', '2026 – 2027', 'odd sem')], { yearLabel: '2026-2027', semester: 'Odd Sem' });
+  assert.deepEqual(again.announced.map((a) => a.code), ['25CS2104E']);
+});
+
+test('estimate: earlier terms with courses still to be declared, newest first, from where they were registered', () => {
+  const registered = [
+    { academicYear: '2026-2027', semester: 'Odd Sem', code: '25FL2112E' },
+    { academicYear: '2026-2027', semester: 'Odd Sem', code: '25FL2112E' },
+    { academicYear: '2026-2027', semester: 'Odd Sem', code: '25SP2114' },
+    { academicYear: '2026-2027', semester: 'Even Sem', code: '25CS2205E' },
+    { academicYear: '2025-2026', semester: 'Term3', code: '25XX0001' },
+    { academicYear: '2026-2027', semester: 'Odd Sem', code: '25SC2107E' },
+  ];
+  assert.deepEqual(olderPendingTerms(['25SP2114', '25fl2112e', '25CS2205E', '25XX0001'], registered), [
+    { yearLabel: '2026-2027', semester: 'Even Sem', codes: ['25CS2205E'] },
+    { yearLabel: '2026-2027', semester: 'Odd Sem', codes: ['25FL2112E', '25SP2114'] },
+    { yearLabel: '2025-2026', semester: 'Term3', codes: ['25XX0001'] },
+  ]);
+});
+
+test('estimate: a course with no handout takes its credits from the programme site', () => {
+  const [c] = buildEstimates([{ code: '25cs2205e', title: 'AOOP', components: [] }], [], { '25CS2205E': 4 });
+  assert.equal(c.credits, 4);
 });

@@ -662,9 +662,21 @@ test('CGPA: one SGPA per semester, each from its own courses; the CGPA over all'
   await odd.getByText('SGPA 8.91 · 11 credits · 3 courses').waitFor();
   await even.getByText('SGPA 8.09 · 11 credits · 3 courses').waitFor();
   await term3.getByText('SGPA — · 0 credits · 0 courses').waitFor();
-  await odd.getByRole('cell', { name: /Problem Solving with C/ }).waitFor();
+  const psc = odd.getByRole('listitem').filter({ hasText: 'Problem Solving with C' });
+  await psc.waitFor();
   await odd.getByText('· 0 credits, not counted').waitFor();
-  assert.equal(await even.getByRole('cell', { name: /Problem Solving with C/ }).count(), 0, 'a course counts in exactly one semester');
+  assert.equal(await even.getByRole('listitem').filter({ hasText: 'Problem Solving with C' }).count(), 0, 'a course counts in exactly one semester');
+  // The marks behind the grade, from the course's View page on My CGPA: internal 50, external 32, total 82.
+  const row = psc.getByRole('button').first();
+  await row.getByText('82', { exact: true }).first().waitFor();
+  await row.click();
+  assert.equal(await row.getAttribute('aria-expanded'), 'true');
+  const fields = page.getByRole('region', { name: /Problem Solving with C on the ERP/ });
+  await fields.getByText('Internal Marks').waitFor();
+  await fields.getByText('Total Marks').waitFor();
+  // The ERP's own figures above the list.
+  const erp = page.getByRole('region', { name: 'As on the ERP' });
+  await erp.getByTestId('erp-cgpa').getByText('8.5').waitFor();
   // Newest first.
   const order = await page.locator('section[id^="sem-"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   assert.deepEqual(order, ['Term3 2024-2025', 'Even Sem 2024-2025', 'Odd Sem 2024-2025']);
@@ -1538,6 +1550,50 @@ test('theme: light and OLED from Settings, kept on this device, no flash on relo
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(0, 0, 0)');
   await page.locator('#theme').getByRole('tab', { name: 'Dark' }).click();
   assert.equal(await page.evaluate(() => localStorage.getItem('attenly:theme')), null);
+  await ctx.close();
+});
+
+test('theme: the top-right switch powers up and flips dark and light, both ways, and Settings follows', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(st.app);
+  const toggle = page.getByTestId('theme-toggle').first();
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute('aria-label'), 'Switch to light mode');
+  await toggle.click();
+  // The aura is on screen while the power gathers, and gone once the theme has flipped.
+  await page.locator('.ssj-stage').waitFor({ state: 'attached' });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await page.locator('.ssj-stage').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => localStorage.getItem('attenly:theme')), 'light');
+  assert.equal(await toggle.getAttribute('aria-label'), 'Switch to dark mode');
+  await page.goto(`${st.app}/settings`);
+  // The saved choice is read after hydration.
+  await page.waitForFunction(() => document.querySelector('#theme [role="tab"][aria-selected="true"]')?.textContent?.includes('Light'));
+  await page.getByTestId('theme-toggle').first().click();
+  await page.waitForFunction(() => !document.documentElement.dataset.theme);
+  // Settings' own picker follows the switch without a reload.
+  await page.waitForFunction(() => document.querySelector('#theme [role="tab"][aria-selected="true"]')?.textContent?.includes('Dark'));
+  assert.equal(await page.evaluate(() => localStorage.getItem('attenly:theme')), null);
+  await ctx.close();
+});
+
+test('exact percentages: whole, one or two decimals, cut and never rounded', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/settings`);
+  const exact = page.locator('#exact');
+  await exact.getByRole('tab', { name: '1 decimal' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="exact-preview-figure"]')?.textContent === '84.9%');
+  await page.goto(st.app);
+  const ring = (re) => page.locator('main article .sr-only').filter({ hasText: re }).first();
+  await ring(/^\d{1,3}\.\d$/).waitFor({ state: 'attached' });
+  await page.goto(`${st.app}/settings`);
+  await page.locator('#exact').getByRole('tab', { name: '2 decimals' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="exact-preview-figure"]')?.textContent === '84.96%');
+  await page.goto(st.app);
+  await ring(/^\d{1,3}\.\d\d$/).waitFor({ state: 'attached' });
+  await page.goto(`${st.app}/settings`);
+  await page.locator('#exact').getByRole('tab', { name: 'Whole' }).click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('attenly:settings:v2')).pctDecimals), 0);
   await ctx.close();
 });
 

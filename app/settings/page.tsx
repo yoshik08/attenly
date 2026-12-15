@@ -11,7 +11,7 @@ import { BootScreen } from '@/components/states';
 import { SignIn } from '@/components/gate';
 import { PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, type ComponentKey } from '@/lib/math';
+import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, pctText, type ComponentKey, type PctDecimals } from '@/lib/math';
 import { ago, stopwatch, useNow, useSeconds } from '@/lib/time';
 import { Segmented } from '@/components/segmented';
 import { TargetStepper } from '@/components/target-stepper';
@@ -850,22 +850,30 @@ function Settings() {
       <Section
         id="exact"
         title="Exact percentages"
-        note="Off, every figure is the whole number the ERP shows, rounded up. On, figures read to two decimals and are never rounded, and bands, budgets and verdicts go by that figure too, so 84.21 counts as under 85. On this device."
+        note="Whole number is the figure the ERP shows, rounded up. With one or two decimals, figures are cut, never rounded, and bands, budgets and verdicts go by the exact figure too, so 84.21 counts as under 85. On this device."
       >
-        <div className="grouped">
-          <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-            <span id="exact-pct-label" className="text-[15px] font-medium">
-              Show two decimals
+        <div className="card p-4 sm:p-5">
+          <Segmented
+            label="Exact percentages"
+            stretch
+            value={String(settings.exactPct ? settings.pctDecimals : 0) as '0' | '1' | '2'}
+            onChange={(v) => updateSettings({ pctDecimals: Number(v) as PctDecimals })}
+            options={[
+              { value: '0', label: 'Whole', hint: 'As the ERP' },
+              { value: '1', label: '1 decimal', hint: 'Cut, never rounded' },
+              { value: '2', label: '2 decimals', hint: 'Cut, never rounded' },
+            ]}
+          />
+          <p className="mt-4 flex flex-wrap items-baseline gap-x-2 text-[13px] text-fg-2" aria-live="polite" data-testid="exact-preview">
+            <span>84.96% attended reads</span>
+            <span className="figure text-[20px] text-fg tnum" data-testid="exact-preview-figure">
+              {settings.exactPct && settings.pctDecimals > 0 ? pctText(84.96, settings.pctDecimals) : '85'}
+              <span className="ml-px font-sans text-[12px] font-semibold text-fg-2">%</span>
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.exactPct}
-              aria-labelledby="exact-pct-label"
-              onClick={() => updateSettings({ exactPct: !settings.exactPct })}
-              className="switch press"
-            />
-          </div>
+            <span className="text-fg-3">
+              {settings.exactPct && settings.pctDecimals > 0 ? '· under 85, so not safe yet' : '· the ERP rounds it up'}
+            </span>
+          </p>
         </div>
       </Section>
 

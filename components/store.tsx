@@ -9,6 +9,7 @@ import {
   DEFAULT_WEIGHTS,
   cleanTarget,
   type CourseTargets,
+  type PctDecimals,
   type Target,
   type TcbrSettings,
   type Weights,
@@ -44,8 +45,14 @@ export interface Settings {
   tcbr: TcbrSettings;
   /** Settings → Up next: the Up next bar on Attendance is removed. */
   hideUpNext: boolean;
-  /** Settings → Exact percentages: figures to two decimals instead of the ERP's rounded-up whole number. Off by default. */
+  /**
+   * Settings → Exact percentages: figures to one or two decimals (cut, never rounded) instead of the
+   * ERP's rounded-up whole number, and bands, budgets and verdicts go by the exact figure. Off by default.
+   * Always `pctDecimals > 0`; kept as its own flag for the code that only asks "exact or not".
+   */
   exactPct: boolean;
+  /** How many decimals Exact percentages prints: 0 (off), 1 or 2. */
+  pctDecimals: PctDecimals;
 }
 
 /** 'auto' is the app's own refresh, 'force' the Sync now button, 'patient' Force sync. */
@@ -173,7 +180,12 @@ export const LOCAL_AUTO_MS = 3 * 60 * 1000;
 /** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
-const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false, exactPct: false };
+const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false, exactPct: false, pctDecimals: 0 };
+
+/** Settings → Exact percentages as both fields: the decimals and whether any are shown. */
+function decimalsSetting(d: PctDecimals): Pick<Settings, 'exactPct' | 'pctDecimals'> {
+  return { exactPct: d > 0, pctDecimals: d };
+}
 
 function read<T>(key: string): T | null {
   try {
@@ -255,7 +267,8 @@ function loadSettings(): Settings {
       perCourse: s.tcbr?.perCourse && typeof s.tcbr.perCourse === 'object' ? s.tcbr.perCourse : {},
     },
     hideUpNext: s.hideUpNext === true,
-    exactPct: s.exactPct === true,
+    // Before 1 and 2 decimals, Exact percentages was one switch that meant two.
+    ...decimalsSetting(s.pctDecimals === 1 || s.pctDecimals === 2 || s.pctDecimals === 0 ? s.pctDecimals : s.exactPct === true ? 2 : 0),
   };
 }
 
@@ -999,6 +1012,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((s) => {
       const next = { ...s, ...patch };
+      // The decimals decide the switch: the two never disagree.
+      if (patch.pctDecimals !== undefined) Object.assign(next, decimalsSetting(patch.pctDecimals));
+      else if (patch.exactPct !== undefined) Object.assign(next, decimalsSetting(patch.exactPct ? (s.pctDecimals || 2) : 0));
       write(SETTINGS_KEY, next);
       return next;
     });

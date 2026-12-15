@@ -10,7 +10,7 @@ import { DayStrip, defaultDayOf, FULL_DAY, nextDateOf, WEEK_ORDER } from '@/comp
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
 import { Ring } from '@/components/ring';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, courseTcbr, emptyPlan, sandboxExact, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
+import { COMPONENT_LABELS, courseTcbr, cutPct, emptyPlan, pctText as shownPct, sandboxExact, sandboxPct, statusOf, targetOf, type ComponentKey, type SandboxPlan } from '@/lib/math';
 import { clockOf, courseTitle, localDayKey, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import type { TimetablePeriod } from '@/lib/erp/parsers';
 import { termText } from '@/lib/terms';
@@ -122,8 +122,9 @@ function PlanTheDay() {
     if (!plan) return summary.pct;
     return sandboxPct(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
-  // Settings → Exact percentages: what the screen prints, to two decimals. Bands still use afterFor.
+  // Settings → Exact percentages: what the screen prints, to one or two decimals (cut, never rounded).
   const ex = settings.exactPct;
+  const dec = ex ? settings.pctDecimals : 0;
   const nowShown = (code: string): number | null => {
     const summary = byCode.get(code);
     return (ex ? summary?.exact : summary?.pct) ?? null;
@@ -135,7 +136,7 @@ function PlanTheDay() {
     if (!subj || !plan) return nowShown(code);
     return sandboxExact(subj, settings.weights, plan, courseTcbr(code, settings.tcbr));
   };
-  const pctText = (v: number) => (ex ? v.toFixed(2) : String(v));
+  const pctText = (v: number) => shownPct(v, dec);
 
   const decided = open.filter((p) => decisions[slotKey(dayKeyOf, p)]).length;
   const resetDay = () =>
@@ -222,7 +223,7 @@ function PlanTheDay() {
                   changed && '!shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--tone)_45%,transparent)]',
                 )}
               >
-                <Ring value={after} decimals={ex ? 2 : 0} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
+                <Ring value={after == null || !ex ? after : cutPct(after, dec)} decimals={dec} tone={status} target={summary?.target ?? targetOf(settings, s.code)} size={46} stroke={4.5} />
                 <span className="min-w-0">
                   <span className="mono block text-[11.5px] text-fg-3">{s.code}</span>
                   <span className="block max-w-[150px] truncate text-[13px] font-semibold">{summary?.title ?? s.code}</span>

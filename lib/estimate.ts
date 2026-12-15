@@ -12,8 +12,10 @@
  * - Grade from the total (absolute grading, rounded to a whole mark): O 90+, A+ 80+,
  *   A 70+, B+ 60+, B 50+, C 45+, P 40+, else F. Courses graded relatively can differ.
  * - SGPA/CGPA use lib/gpa.ts, so 0-credit courses count nowhere.
+ * - Only courses whose result isn't announced yet are estimated (splitAnnounced): a course
+ *   the ERP already graded for that term, or passed in any term, is the ERP's grade.
  */
-import { computeCGPA, computeSGPA, type GradeRow } from './gpa';
+import { computeCGPA, computeSGPA, gradePointOf, type GradeRow } from './gpa';
 import type { Handout } from './erp/records-parse';
 
 /** The parts of an internal course this needs (lib/erp/records-parse.ts InternalCourse). */
@@ -49,6 +51,8 @@ export interface CourseEstimate {
   secured: number;
   /** Whether the plan came from a handout. */
   fromHandout: boolean;
+  /** An earlier term's course still waiting for its result: that term, as the ERP names it ("Odd Sem 2026-2027"). */
+  from?: string;
 }
 
 export const GRADE_BANDS: readonly { min: number; grade: string; point: number }[] = [
@@ -73,8 +77,11 @@ export const componentKey = (name: string) => name.toLowerCase().replace(/[^a-z0
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** One estimate per course on either list, in the internals' order, then handout-only courses. */
-export function buildEstimates(internals: InternalLike[], handouts: Handout[]): CourseEstimate[] {
+/**
+ * One estimate per course on either list, in the internals' order, then handout-only courses.
+ * `siteCredits` (by course code) stands in for a course whose handout gives none.
+ */
+export function buildEstimates(internals: InternalLike[], handouts: Handout[], siteCredits: Readonly<Record<string, number>> = {}): CourseEstimate[] {
   const byCode = new Map(handouts.map((h) => [h.code.trim().toUpperCase(), h]));
   const out: CourseEstimate[] = [];
   const seen = new Set<string>();
@@ -110,7 +117,7 @@ export function buildEstimates(internals: InternalLike[], handouts: Handout[]): 
     return {
       code,
       title,
-      credits: h?.credits ?? null,
+      credits: h?.credits ?? siteCredits[code.trim().toUpperCase()] ?? null,
       known,
       unknown,
       secured: round2(known.reduce((a, c) => a + c.weighted, 0)),
@@ -188,4 +195,74 @@ export function project(
   const past = pastRows.filter((r) => !codes.has(r.courseCode.trim().toUpperCase()));
   const term = computeSGPA(rows);
   return { courses: list, sgpa: term.gpa, cgpa: computeCGPA([...past, ...rows]).gpa, termCredits: term.credits };
+}
+
+/** "2026-2027" / "2026 – 2027", "Odd Sem" / "odd  sem": one key. */
+const termPart = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
+
+/** A course the ERP has already graded: its grade there, and the term it was graded for. */
+export interface Announced {
+  code: string;
+  title: string;
+  grade: string;
+}
+
+/**
+ * The term's courses split into those still to be graded (estimated) and those whose result is
+ * already on My CGPA, which aren't: graded for this very term, or passed in any term. An F from
+ * an earlier term doesn't count, since that course is being taken again.
+ */
+export function splitAnnounced(
+  courses: CourseEstimate[],
+  pastRows: readonly GradeRow[],
+  term: { yearLabel: string; semester: string } | null,
+): { pending: CourseEstimate[]; announced: Announced[] } {
+  const pending: CourseEstimate[] = [];
+  const announced: Announced[] = [];
+  for (const c of courses) {
+    const code = c.code.trim().toUpperCase();
+    const hit = pastRows.find((r) => {
+      if (r.courseCode.trim().toUpperCase() !== code || gradePointOf(r) == null) return false;
+      const sameTerm = term != null && termPart(r.academicYear) === termPart(term.yearLabel) && termPart(r.semester) === termPart(term.semester);
+      return sameTerm || r.grade.trim().toUpperCase() !== 'F';
+    });
+    if (hit) announced.push({ code: c.code, title: c.title, grade: hit.grade.trim() });
+    else pending.push(c);
+  }
+  return { pending, announced };
+}
+
+/** Courses of earlier terms whose result isn't declared yet, grouped by the term they were registered in. */
+export interface OlderPending {
+  yearLabel: string;
+  semester: string;
+  codes: string[];
+}
+
+/**
+ * Which earlier terms still have courses waiting for a result: every code the ERP lists as not yet
+ * declared (or registered for a graded term without a grade), placed in the term the Courses tab
+ * registered it for. Newest term first; terms in neither list are left out.
+ */
+export function olderPendingTerms(
+  pendingCodes: readonly string[],
+  registered: readonly { academicYear: string; semester: string; code: string }[],
+): OlderPending[] {
+  const want = new Set(pendingCodes.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  const by = new Map<string, OlderPending>();
+  for (const r of registered) {
+    const code = r.code.trim().toUpperCase();
+    if (!want.has(code) || !r.academicYear.trim() || !r.semester.trim()) continue;
+    const key = `${termPart(r.academicYear)}|${termPart(r.semester)}`;
+    const g = by.get(key) ?? { yearLabel: r.academicYear.trim(), semester: r.semester.trim(), codes: [] };
+    if (!g.codes.includes(code)) g.codes.push(code);
+    by.set(key, g);
+  }
+  const rank = (s: string) => (/odd/i.test(s) ? 1 : /even/i.test(s) ? 2 : 3);
+  return [...by.values()].sort((a, b) => b.yearLabel.localeCompare(a.yearLabel) || rank(b.semester) - rank(a.semester));
+}
+
+/** Whether a year and semester name the same term ("2026-2027" + "Odd Sem"). */
+export function sameTermName(a: { yearLabel: string; semester: string }, b: { yearLabel: string; semester: string }): boolean {
+  return termPart(a.yearLabel) === termPart(b.yearLabel) && termPart(a.semester) === termPart(b.semester);
 }

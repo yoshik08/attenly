@@ -11,7 +11,7 @@ import { Empty, PageHeader, TermLine } from '@/components/page';
 import { CalendarButton } from '@/components/calendar-export';
 import { FillWindow } from '@/components/fill-window';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, type ComponentKey, type Status } from '@/lib/math';
+import { COMPONENT_LABELS, pctText as shownPct, type ComponentKey, type Status } from '@/lib/math';
 import { clockOf, courseTitle, endOf, minutesOf, periodOrder, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { courseHues } from '@/lib/hues';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
@@ -93,7 +93,7 @@ interface Course {
   title: string;
   hue: number;
   pct: number | null;
-  /** pct as printed: two decimals under Settings → Exact percentages. */
+  /** pct as printed: one or two decimals under Settings → Exact percentages. */
   pctText: string;
   status: Status | null;
   budget: string | null;
@@ -137,14 +137,14 @@ function Timetable() {
         hue: hues.get(p.subjectCode) ?? 260,
         // Settings → Exact percentages prints two decimals; the band and budget still follow the ERP's figure.
         pct: (settings.exactPct ? s?.exact : s?.pct) ?? null,
-        pctText: settings.exactPct ? (s?.exact ?? 0).toFixed(2) : String(s?.pct ?? ''),
+        pctText: settings.exactPct ? shownPct(s?.exact ?? 0, settings.pctDecimals) : String(s?.pct ?? ''),
         status: s?.status ?? null,
         budget: budgetShort(s),
         perWeek: 1,
       });
     }
     return [...seen.values()].sort((a, b) => b.perWeek - a.perWeek || a.title.localeCompare(b.title));
-  }, [all, summaries, hues, settings.exactPct]);
+  }, [all, summaries, hues, settings.exactPct, settings.pctDecimals]);
   const byCode = useMemo(() => new Map(courses.map((c) => [c.code, c])), [courses]);
 
   /** Every period number the week uses, with a gap row wherever numbers skip (a break). */

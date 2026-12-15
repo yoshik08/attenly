@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ceilPct,
+  cutPct,
+  pctText,
   componentBudget,
   courseTcbr,
   DEFAULT_TARGET,
@@ -223,4 +225,17 @@ test('fmtPct prints two decimals only when asked', () => {
   assert.equal(fmtPct(84.6), '85%');
   assert.equal(fmtPct(84.6, true), '84.60%');
   assert.equal(fmtPct(null, true), '—');
+});
+
+test('exact percentages at one or two decimals: cut, never rounded', () => {
+  assert.equal(cutPct(84.99, 1), 84.9);
+  assert.equal(cutPct(84.99, 2), 84.99);
+  assert.equal(cutPct(85, 1), 85);
+  assert.equal(cutPct(70.73, 0), 70);
+  // 0.1 steps that floats can't hold exactly still land on the figure shown.
+  assert.equal(cutPct(84.3, 1), 84.3);
+  assert.equal(cutPct(0.05, 1), 0);
+  assert.equal(pctText(84.99, 1), '84.9');
+  assert.equal(pctText(84.9, 2), '84.90');
+  assert.equal(pctText(85, 0), '85');
 });

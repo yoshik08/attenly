@@ -34,6 +34,7 @@ import {
 } from '@phosphor-icons/react';
 import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore, type PersistState } from './store';
 import { useThemeSync } from './theme';
+import { ThemeToggle } from './theme-toggle';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
 import { cn } from './cn';
@@ -97,9 +98,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={cn('min-h-dvh', signedIn && 'lg:grid lg:grid-cols-[252px_minmax(0,1fr)]')}>
       {signedIn && <Sidebar />}
-      <div className="flex min-h-dvh min-w-0 flex-col">
+      <div className="relative flex min-h-dvh min-w-0 flex-col">
         <TopBar signedIn={signedIn} />
-        <main className="page-bottom mx-auto w-full max-w-[1120px] flex-1 px-4 sm:px-6 lg:px-12">{children}</main>
+        {/* Desktop has no top bar once signed in: the theme switch sits at the column's top right. */}
+        {signedIn && (
+          <div className="absolute right-5 top-4 z-30 hidden lg:block">
+            <ThemeToggle />
+          </div>
+        )}
+        <main data-ssj-shake className="page-bottom mx-auto w-full max-w-[1120px] flex-1 px-4 sm:px-6 lg:px-12">
+          {children}
+        </main>
       </div>
       {signedIn && <Dock />}
     </div>
@@ -170,12 +179,11 @@ function TopBar({ signedIn }: { signedIn: boolean }) {
           <Logo size={20} />
           <span className="wordmark text-[19px]">Attenly</span>
         </Link>
-        {signedIn && (
-          <div className="flex min-w-0 items-center gap-2">
-            {hasAccount && <SyncButton variant="bar" />}
-            <AccountMenu variant="bar" />
-          </div>
-        )}
+        <div className="flex min-w-0 items-center gap-2">
+          {signedIn && hasAccount && <SyncButton variant="bar" />}
+          {signedIn && <AccountMenu variant="bar" />}
+          <ThemeToggle className="!h-9 !w-9" />
+        </div>
       </div>
     </header>
   );

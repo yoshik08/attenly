@@ -239,3 +239,71 @@ test('a booklet question marked negative is not written', () => {
     { question: '1.B', max: 7, got: null, notWritten: true },
   ]);
 });
+
+/* My CGPA as the ERP prints it: the totals above the list, each row's View link, and a View page. */
+import { parseCgpaSummary, parseGradeDetail, parseGradeRefs } from '../lib/erp/records-parse';
+
+const MY_CGPA = `<div class="exam-student-course-external-total-consolidated-marks-info-index">
+<h4 class="redflag">SEM END EXAM RESULT</h4><div class="card card-body"><div id="p0">
+<div class="text-primary fw-medium">  Registered Credits: 82 ,
+    Result Declared Credits : 65  ,
+    Obtained Credits : 65  ,
+    Result Awaiting Credits : 17  , &nbsp;
+ Cumulative : 568.5 </div>
+<div style='color: blueviolet'> Result Not Yet Declared : 25SP2114,25FL2112E,25CS2205E </div> <br>
+<div style='color: red'> Degree Attainment Requirements : Degree Requirements Not Defined by COE, Contact COE </div>
+<div class="d-md-flex"><div class="badge text-bg-success fs-5">  CGPA : 8.75  </div>
+<div class='d-block badge'> (This is a beta version. In case of any discrepancies please raise a ticket) </div></div>
+<div id="w0"><div class="summary">Total <b>2</b> items.</div>
+<table class="table table-striped table-bordered"><thead>
+<tr><th>#</th><th>University Id</th><th>Student Name</th><th>Course Code</th><th>Course Name</th><th>Grade</th><th>Grade Point</th><th>Credits</th><th>Promotion </th><th>Reg Academic Year</th><th>Reg Sem</th><th class="action-column">&nbsp;</th></tr>
+</thead><tbody>
+<tr data-key="0"><td>1</td><td>2500000001</td><td>TEST STUDENT</td><td>25CS1201E</td><td>FRONT END DEVELOPMENT</td><td>O</td><td>10</td><td>3</td><td>P</td><td>2025-2026</td><td>Term3</td><td><a class="crudjax2" href="/index.php?r=studentinfo%2Fstudentendexamresult%2Fview&amp;id=M%CA%9E" title="View" aria-label="View"><svg></svg></a></td></tr>
+<tr data-key="1"><td>2</td><td>2500000001</td><td>TEST STUDENT</td><td>25UC0034</td><td>LOGIC BUILDING PRACTICUM</td><td>P</td><td>10</td><td>0</td><td>P</td><td>2025-2026</td><td>Odd Sem</td><td></td></tr>
+</tbody></table></div></div></div></div>`;
+
+test('My CGPA: the totals, the CGPA badge and the courses not yet declared, as printed', () => {
+  assert.deepEqual(parseCgpaSummary(MY_CGPA), {
+    registeredCredits: 82,
+    declaredCredits: 65,
+    obtainedCredits: 65,
+    awaitingCredits: 17,
+    cumulative: 568.5,
+    cgpa: 8.75,
+    notDeclared: ['25SP2114', '25FL2112E', '25CS2205E'],
+    degreeNote: 'Degree Requirements Not Defined by COE, Contact COE',
+  });
+  assert.equal(parseCgpaSummary('<table><tr><th>x</th></tr></table>'), null);
+});
+
+test('My CGPA: each row’s View link with its course, year and semester; rows without one are left out', () => {
+  assert.deepEqual(parseGradeRefs(MY_CGPA), [
+    { code: '25CS1201E', academicYear: '2025-2026', semester: 'Term3', href: '/index.php?r=studentinfo%2Fstudentendexamresult%2Fview&id=M%CA%9E' },
+  ]);
+});
+
+test('a course’s View page: internal, external and total marks, and its fields without who the student is', () => {
+  const html = `<div><h4 class="redflag">Consolidate Info</h4><table id="w0" class="table table-striped table-bordered detail-view">
+<tr><th>University ID</th><td>2500000001</td></tr><tr><th>Sname</th><td>TEST  STUDENT</td></tr>
+<tr><th>Acy</th><td>2025-2026</td></tr><tr><th>Sem</th><td>Term3</td></tr><tr><th>Offering Year</th><td>1</td></tr>
+<tr><th>Course Code</th><td>25CS1201E</td></tr><tr><th>Course Desc</th><td>FRONT END DEVELOPMENT</td></tr>
+<tr><th>Grade</th><td>O</td></tr><tr><th>Grade Point</th><td>10</td></tr><tr><th>Credits</th><td>3</td></tr>
+<tr><th>Promotion Status</th><td>P</td></tr><tr><th>Internal Marks</th><td>58</td></tr><tr><th>External Marks</th><td>39</td></tr>
+<tr><th>Total Marks</th><td>97</td></tr><tr><th>External Labs Status</th><td>P</td></tr><tr><th>External Labs Marks</th><td>39</td></tr>
+<tr><th>External Theory Status</th><td>NA</td></tr><tr><th>External Theory Marks</th><td>0</td></tr></table></div>`;
+  const d = parseGradeDetail(html)!;
+  assert.equal(d.code, '25CS1201E');
+  assert.equal(d.academicYear, '2025-2026');
+  assert.equal(d.semester, 'Term3');
+  assert.equal(d.internal, 58);
+  assert.equal(d.external, 39);
+  assert.equal(d.total, 97);
+  assert.equal(d.fields.some(([k]) => k === 'University ID' || k === 'Sname'), false);
+  assert.deepEqual(d.fields.slice(-4), [
+    ['External Labs Status', 'P'],
+    ['External Labs Marks', '39'],
+    ['External Theory Status', 'NA'],
+    ['External Theory Marks', '0'],
+  ]);
+  assert.equal(parseGradeDetail('<p>Not found</p>'), null);
+});

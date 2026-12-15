@@ -735,3 +735,122 @@ export function parseHandout(html: string): Handout {
     });
   return out;
 }
+
+/* --------------------------------------------------------------------------- */
+/* My CGPA, as the ERP prints it: its totals, and each course's marks          */
+/* --------------------------------------------------------------------------- */
+
+/** The figures My CGPA prints above its grid, exactly as printed (null when one is missing). */
+export interface CgpaSummary {
+  registeredCredits: number | null;
+  declaredCredits: number | null;
+  obtainedCredits: number | null;
+  awaitingCredits: number | null;
+  cumulative: number | null;
+  /** The ERP's own CGPA ("CGPA : 8.75"). */
+  cgpa: number | null;
+  /** "Result Not Yet Declared": the course codes, in the ERP's order. */
+  notDeclared: string[];
+  /** "Degree Attainment Requirements": the ERP's sentence, as written. */
+  degreeNote: string | null;
+}
+
+/**
+ * My CGPA's header: "Registered Credits: 82 , Result Declared Credits : 65 , Obtained Credits :
+ * 65 , Result Awaiting Credits : 17 , Cumulative : 568.5", the codes under "Result Not Yet
+ * Declared", and the "CGPA : 8.75" badge. Null when the page has none of them.
+ */
+export function parseCgpaSummary(html: string): CgpaSummary | null {
+  try {
+    const $ = cheerio.load(html);
+    $('script, style, table').remove();
+    const text = clean($.root().text());
+    const num = (re: RegExp) => {
+      const m = re.exec(text);
+      return m ? parseFloat(m[1]) : null;
+    };
+    const pending = /Result\s*Not\s*Yet\s*Declared\s*:\s*([A-Z0-9,\s]*?)(?=\s*(?:Degree\s*Attainment|CGPA\s*:|\(|$))/i.exec(text);
+    const degree = /Degree\s*Attainment\s*Requirements\s*:\s*(.+?)(?=\s*(?:CGPA\s*:|\(This|Total\s+\d|$))/i.exec(text);
+    const summary: CgpaSummary = {
+      registeredCredits: num(/Registered\s*Credits\s*:\s*(\d+(?:\.\d+)?)/i),
+      declaredCredits: num(/Result\s*Declared\s*Credits\s*:\s*(\d+(?:\.\d+)?)/i),
+      obtainedCredits: num(/Obtained\s*Credits\s*:\s*(\d+(?:\.\d+)?)/i),
+      awaitingCredits: num(/Result\s*Awaiting\s*Credits\s*:\s*(\d+(?:\.\d+)?)/i),
+      cumulative: num(/Cumulative\s*:\s*(\d+(?:\.\d+)?)/i),
+      cgpa: num(/\bCGPA\s*:\s*(\d+(?:\.\d+)?)/i),
+      notDeclared: pending ? pending[1].split(/[,\s]+/).map((c) => c.trim()).filter((c) => /^[A-Z0-9]{4,}$/i.test(c)) : [],
+      degreeNote: degree ? clean(degree[1]).replace(/[,\s]+$/, '') || null : null,
+    };
+    const any = Object.values(summary).some((v) => (Array.isArray(v) ? v.length > 0 : v != null));
+    return any ? summary : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A course row of My CGPA and the link to its "View" page (the marks behind the grade). */
+export interface GradeRef {
+  code: string;
+  academicYear: string;
+  semester: string;
+  href: string;
+}
+
+/** Each My CGPA row's View link, by course code, year and semester. */
+export function parseGradeRefs(html: string): GradeRef[] {
+  const g = gridWith(html, ['course', 'code'], ['grade']);
+  if (!g) return [];
+  const code = col(g, 'course', 'code');
+  const year = col(g, 'academic', 'year');
+  const sem = g.headers.findIndex((h) => /\bsem(ester)?\b/i.test(h) && !/year/i.test(h));
+  const out: GradeRef[] = [];
+  for (const r of g.rows) {
+    const c = r[code]?.text ?? '';
+    const link = r.flatMap((cell) => cell.links).find((l) => /studentendexamresult(%2F|\/)view/i.test(l.href));
+    if (!c || !link) continue;
+    out.push({ code: c, academicYear: year >= 0 ? (r[year]?.text ?? '') : '', semester: sem >= 0 ? (r[sem]?.text ?? '') : '', href: link.href });
+  }
+  return out;
+}
+
+/** One course's View page: the marks behind its grade, and every field as the ERP labels it. */
+export interface GradeDetail {
+  code: string;
+  academicYear: string;
+  semester: string;
+  internal: number | null;
+  external: number | null;
+  total: number | null;
+  /** Every row of the page, label and value, in the ERP's order. */
+  fields: [string, string][];
+}
+
+/** "Consolidate Info": a two-column table of label → value. */
+export function parseGradeDetail(html: string): GradeDetail | null {
+  try {
+    const $ = cheerio.load(html);
+    const fields: [string, string][] = [];
+    $('table.detail-view tr, table tr').each((_, tr) => {
+      const th = clean($(tr).find('th').first().text());
+      const td = clean($(tr).find('td').first().text());
+      if (th && !fields.some(([k]) => k === th)) fields.push([th, td]);
+    });
+    if (fields.length === 0) return null;
+    const get = (re: RegExp) => fields.find(([k]) => re.test(k))?.[1] ?? '';
+    // Who the student is: already known, and not something to keep a copy of per course.
+    const shown = fields.filter(([k]) => !/^(university\s*id|s\s*name|student\s*name|name)$/i.test(k));
+    const code = get(/^course\s*code$/i);
+    if (!code) return null;
+    return {
+      code,
+      academicYear: get(/^(acy|academic\s*year)$/i),
+      semester: get(/^sem(ester)?$/i),
+      internal: numOrNull(get(/^internal\s*marks?$/i)),
+      external: numOrNull(get(/^external\s*marks?$/i)),
+      total: numOrNull(get(/^total\s*marks?$/i)),
+      fields: shown,
+    };
+  } catch {
+    return null;
+  }
+}

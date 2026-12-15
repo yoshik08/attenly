@@ -87,6 +87,8 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  /* The theme switch's power-up: a fast gather that hangs at the top. */
+  --ease-burst: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --digit-dur: 320ms;
   --digit-distance: 8px;
@@ -971,6 +973,15 @@ select optgroup {
 .t-digit {
   display: inline-block;
 }
+/* Exact percentages: the digits after the point, half size beside the whole number ("84" ".61"). */
+.fig-frac {
+  font-size: 0.5em;
+  letter-spacing: 0;
+  margin-left: 0.04em;
+}
+.t-digit.fig-frac + .t-digit.fig-frac {
+  margin-left: 0;
+}
 .t-digit-group.is-animating .t-digit:not([data-same]) {
   animation: t-digit-pop-in var(--digit-dur) var(--ease-out) both;
   animation-delay: calc(var(--digit-stagger) * var(--i, 0));
@@ -1416,4 +1427,386 @@ select optgroup {
   height: var(--d);
   flex: none;
   border-radius: 999px;
+}
+
+/* ------------------------------------------------------------------ */
+/* The top-right theme switch and its power-up (components/theme-toggle) */
+/* ------------------------------------------------------------------ */
+
+.ssj-toggle {
+  --ssj-glow: 255 196 41;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--color-fg);
+  background: var(--color-raised);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  isolation: isolate;
+  transition:
+    box-shadow 300ms var(--ease-smooth),
+    color 300ms var(--ease-smooth),
+    background 300ms var(--ease-smooth);
+}
+.ssj-toggle[data-to="dark"] {
+  --ssj-glow: 92 170 255;
+}
+/* A ring of energy that wakes up on hover and blazes while charging. */
+.ssj-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, rgb(var(--ssj-glow) / 0), rgb(var(--ssj-glow) / 0.9), rgb(var(--ssj-glow) / 0), rgb(var(--ssj-glow) / 0.75), rgb(var(--ssj-glow) / 0));
+  opacity: 0;
+  filter: blur(3px);
+  transition: opacity 260ms var(--ease-smooth);
+  animation: ssj-spin 2.4s linear infinite;
+  animation-play-state: paused;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ssj-toggle:hover {
+    color: rgb(var(--ssj-glow));
+    box-shadow:
+      inset 0 0 0 1px rgb(var(--ssj-glow) / 0.55),
+      0 0 18px rgb(var(--ssj-glow) / 0.35);
+  }
+  .ssj-toggle:hover::before {
+    opacity: 0.55;
+    animation-play-state: running;
+  }
+}
+.ssj-toggle[data-charging] {
+  color: rgb(var(--ssj-glow));
+  box-shadow:
+    inset 0 0 0 1.5px rgb(var(--ssj-glow) / 0.9),
+    0 0 24px rgb(var(--ssj-glow) / 0.75),
+    0 0 60px rgb(var(--ssj-glow) / 0.45);
+}
+.ssj-toggle[data-charging]::before {
+  opacity: 1;
+  animation-duration: 0.45s;
+  animation-play-state: running;
+}
+.ssj-toggle[data-charging] .ssj-toggle-icon {
+  animation: ssj-buzz 70ms linear infinite;
+}
+.ssj-toggle-icon {
+  display: inline-flex;
+  animation: ssj-icon-in 520ms var(--ease-out) both;
+}
+@keyframes ssj-icon-in {
+  from {
+    transform: rotate(-120deg) scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes ssj-buzz {
+  0% { transform: translate(0.6px, -0.4px) scale(1.12); }
+  25% { transform: translate(-0.6px, 0.5px) scale(1.16); }
+  50% { transform: translate(0.5px, 0.6px) scale(1.12); }
+  75% { transform: translate(-0.5px, -0.6px) scale(1.18); }
+  100% { transform: translate(0.6px, -0.4px) scale(1.12); }
+}
+@keyframes ssj-spin {
+  to { transform: rotate(1turn); }
+}
+
+/* The stage: fixed over everything, its own view-transition group so it keeps moving while
+   the page underneath is swapped. Gold on the way to light, electric blue on the way to dark. */
+.ssj-stage {
+  --a: 255 214 64;
+  --b: 255 156 0;
+  --c: 255 250 220;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  overflow: hidden;
+  view-transition-name: ssj-stage;
+  transition: opacity 300ms var(--ease-smooth);
+}
+.ssj-stage[data-to="dark"] {
+  --a: 96 196 255;
+  --b: 64 92 255;
+  --c: 226 244 255;
+}
+.ssj-stage.is-gone {
+  opacity: 0;
+}
+.ssj-stage > * {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+}
+
+/* The core: a white-hot point that swells while charging and pops at the burst. */
+.ssj-core {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgb(255 255 255) 0 30%, rgb(var(--c)) 45%, rgb(var(--a) / 0.9) 60%, rgb(var(--b) / 0) 72%);
+  box-shadow: 0 0 30px 10px rgb(var(--a) / 0.6);
+  animation: ssj-core 1300ms var(--ease-burst) both;
+}
+@keyframes ssj-core {
+  0% { transform: scale(0.4); opacity: 0; }
+  12% { opacity: 1; }
+  30% { transform: scale(2.6); }
+  33% { transform: scale(2.2); }
+  /* the burst */
+  36% { transform: scale(5.5); opacity: 1; }
+  70% { transform: scale(3); opacity: 0.35; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* The aura: three layers of jagged flame licking upward, flickering at different speeds. */
+.ssj-aura {
+  width: 150px;
+  height: 210px;
+  margin: -128px 0 0 -75px;
+  transform-origin: 50% 72%;
+  animation: ssj-aura 1350ms var(--ease-burst) both;
+  filter: drop-shadow(0 0 14px rgb(var(--a) / 0.85)) drop-shadow(0 0 34px rgb(var(--b) / 0.6));
+}
+.ssj-flame {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0%, 58% 22%, 70% 6%, 72% 30%, 88% 16%, 82% 42%, 100% 36%, 88% 60%, 98% 74%, 80% 82%, 74% 100%, 50% 90%, 26% 100%, 20% 82%, 2% 74%, 12% 60%, 0% 36%, 18% 42%, 12% 16%, 28% 30%, 30% 6%, 42% 22%);
+  background: linear-gradient(to top, rgb(var(--b) / 0.15) 0%, rgb(var(--b) / 0.85) 30%, rgb(var(--a)) 60%, rgb(var(--c)) 100%);
+  transform-origin: 50% 80%;
+  mix-blend-mode: screen;
+}
+.ssj-flame-1 {
+  inset: 18% 22% 6%;
+  background: linear-gradient(to top, rgb(var(--a) / 0.4), rgb(var(--c)) 55%, rgb(255 255 255));
+  animation: ssj-flicker-a 110ms steps(2, jump-none) infinite alternate;
+}
+.ssj-flame-2 {
+  inset: 6% 10% 2%;
+  opacity: 0.85;
+  animation: ssj-flicker-b 140ms steps(2, jump-none) infinite alternate;
+}
+.ssj-flame-3 {
+  inset: -8% -6% 0;
+  opacity: 0.5;
+  filter: blur(2px);
+  animation: ssj-flicker-c 170ms steps(3, jump-none) infinite alternate;
+}
+@keyframes ssj-aura {
+  0% { transform: scale(0.15, 0.1); opacity: 0; }
+  14% { opacity: 1; }
+  32% { transform: scale(1, 1.05); }
+  /* the burst flares it up */
+  38% { transform: scale(1.45, 1.6); opacity: 1; }
+  75% { transform: scale(1.25, 1.4); opacity: 0.55; }
+  100% { transform: scale(1.1, 1.2); opacity: 0; }
+}
+@keyframes ssj-flicker-a {
+  from { transform: scale(0.94, 0.9) skewX(-2deg); }
+  to { transform: scale(1.06, 1.08) skewX(2deg); }
+}
+@keyframes ssj-flicker-b {
+  from { transform: scale(1.04, 0.94) skewX(3deg); }
+  to { transform: scale(0.95, 1.07) skewX(-3deg); }
+}
+@keyframes ssj-flicker-c {
+  from { transform: scale(0.96, 1.06) translateY(2%); }
+  to { transform: scale(1.06, 0.95) translateY(-2%); }
+}
+
+/* Rays: a slow fan of light behind it all. */
+.ssj-rays {
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  border-radius: 999px;
+  background: repeating-conic-gradient(from 0deg, rgb(var(--a) / 0) 0deg 7deg, rgb(var(--a) / 0.28) 8deg 9.5deg, rgb(var(--a) / 0) 11deg 20deg);
+  mask: radial-gradient(circle, #000 0 4%, rgb(0 0 0 / 0.65) 14%, transparent 42%);
+  animation: ssj-rays 1400ms var(--ease-burst) both;
+}
+@keyframes ssj-rays {
+  0% { transform: scale(0.2) rotate(0); opacity: 0; }
+  30% { opacity: 0.8; }
+  40% { transform: scale(1) rotate(40deg); opacity: 1; }
+  100% { transform: scale(1.2) rotate(110deg); opacity: 0; }
+}
+
+/* Lightning: jagged bolts that strike in and out. */
+.ssj-bolts {
+  width: 360px;
+  height: 360px;
+  margin: -180px 0 0 -180px;
+  overflow: visible;
+  filter: drop-shadow(0 0 4px rgb(var(--c))) drop-shadow(0 0 10px rgb(var(--a)));
+}
+.ssj-bolts polyline {
+  fill: none;
+  stroke: rgb(var(--c));
+  stroke-width: 2.4;
+  stroke-linejoin: miter;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: ssj-bolt 900ms steps(1, end) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes ssj-bolt {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  14% { opacity: 0.1; }
+  22% { opacity: 1; }
+  30% { opacity: 0; }
+  44% { opacity: 0.9; }
+  52% { opacity: 0; }
+  60% { opacity: 1; }
+  68%, 100% { opacity: 0; }
+}
+
+/* Embers rising off the aura. */
+.ssj-spark {
+  width: var(--s, 3px);
+  height: var(--s, 3px);
+  margin: calc(var(--s, 3px) / -2) 0 0 calc(var(--s, 3px) / -2);
+  border-radius: 999px;
+  background: rgb(var(--c));
+  box-shadow: 0 0 8px 2px rgb(var(--a) / 0.9);
+  opacity: 0;
+  animation: ssj-spark 900ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes ssj-spark {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+}
+
+/* The shockwave at the burst, and a softer echo after it. */
+.ssj-ring {
+  transform: scale(0.012);
+  /* Drawn at full size and scaled up from a dot, so the line starts hairline-thin and lands at 3px. */
+  width: 1200px;
+  height: 1200px;
+  margin: -600px 0 0 -600px;
+  border-radius: 999px;
+  border: 3px solid rgb(var(--c));
+  box-shadow:
+    0 0 24px rgb(var(--a) / 0.9),
+    inset 0 0 24px rgb(var(--a) / 0.6);
+  opacity: 0;
+}
+.ssj-stage.is-burst .ssj-ring {
+  animation: ssj-ring 760ms var(--ease-out) both;
+}
+.ssj-stage.is-burst .ssj-ring-2 {
+  border-width: 1.5px;
+  animation-duration: 1000ms;
+  animation-delay: 90ms;
+}
+@keyframes ssj-ring {
+  0% { transform: scale(0.012); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+/* A flash of light over the window as the theme flips. */
+.ssj-flash {
+  left: 0;
+  top: 0;
+  inset: 0;
+  background: radial-gradient(circle at var(--x) var(--y), rgb(255 255 255 / 0.9), rgb(var(--a) / 0.55) 18%, rgb(var(--b) / 0.18) 45%, transparent 70%);
+  opacity: 0;
+}
+.ssj-stage.is-burst .ssj-flash {
+  animation: ssj-flash 620ms var(--ease-out) both;
+}
+@keyframes ssj-flash {
+  0% { opacity: 0; }
+  18% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+/* The page shakes while the power gathers. */
+.ssj-shake {
+  animation: ssj-shake 440ms linear both;
+}
+@keyframes ssj-shake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-1px, 1px); }
+  20% { transform: translate(1.5px, -1px); }
+  30% { transform: translate(-2px, 0.5px); }
+  40% { transform: translate(2px, 1.5px); }
+  50% { transform: translate(-2.5px, -1.5px); }
+  60% { transform: translate(2.5px, 1px); }
+  70% { transform: translate(-3px, 1.5px); }
+  80% { transform: translate(3px, -2px); }
+  90% { transform: translate(-2px, 1px); }
+}
+
+/* The new theme spreads from the button in a circle. */
+.ssj-vt::view-transition-old(root),
+.ssj-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.ssj-vt::view-transition-new(root) {
+  animation: ssj-reveal 720ms var(--ease-smooth) both;
+}
+.ssj-vt::view-transition-group(ssj-stage) {
+  animation: none;
+  z-index: 10;
+}
+.ssj-vt::view-transition-old(ssj-stage) {
+  display: none;
+}
+.ssj-vt::view-transition-new(ssj-stage) {
+  animation: none;
+}
+@keyframes ssj-reveal {
+  from { clip-path: circle(0 at var(--ssj-x) var(--ssj-y)); }
+  to { clip-path: circle(var(--ssj-r) at var(--ssj-x) var(--ssj-y)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ssj-toggle::before,
+  .ssj-toggle-icon,
+  .ssj-toggle[data-charging] .ssj-toggle-icon {
+    animation: none !important;
+  }
+  .ssj-stage {
+    display: none;
+  }
+}
+
+/* CGPA: the SGPA bars grow up from the baseline one after another; a marks bar sweeps in from the left. */
+[data-grow] {
+  transform-origin: 50% 100%;
+  animation: bar-grow 640ms var(--ease-out) both;
+  animation-delay: calc(80ms * var(--i, 0));
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0.04); opacity: 0.4; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+.bar-sweep {
+  transform-origin: 0 50%;
+  animation: bar-sweep 560ms var(--ease-out) both;
+}
+@keyframes bar-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-grow],
+  .bar-sweep {
+    animation: none !important;
+  }
 }

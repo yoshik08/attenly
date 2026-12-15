@@ -67,17 +67,33 @@ export function Figure({
   className,
   countUp = false,
   decimals = 0,
+  fraction = false,
 }: {
   value: number | null;
   suffix?: string;
   className?: string;
   countUp?: boolean;
   decimals?: number;
+  /** Print the digits after the point smaller than the whole number (.fig-frac): "84" then ".21". */
+  fraction?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const prev = useRef<number | null | undefined>(undefined);
   const fmt = (v: number) => v.toFixed(decimals);
   const text = value == null ? '—' : `${fmt(value)}${suffix}`;
+  const split = fraction && decimals > 0;
+  /** Sets the figure's text, the part after the point in its own smaller span when `split`. */
+  const paint = (el: HTMLElement, s: string) => {
+    const dot = split ? s.indexOf('.') : -1;
+    if (dot < 0) {
+      el.textContent = s;
+      return;
+    }
+    const frac = document.createElement('span');
+    frac.className = 'fig-frac';
+    frac.textContent = s.slice(dot, dot + 1 + decimals);
+    el.replaceChildren(document.createTextNode(s.slice(0, dot)), frac, document.createTextNode(s.slice(dot + 1 + decimals)));
+  };
 
   useIso(() => {
     const el = ref.current;
@@ -91,27 +107,27 @@ export function Figure({
     }
     if (before === undefined) {
       if (countUp && !reducedMotion()) {
-        el.textContent = `${fmt(0)}${suffix}`;
+        paint(el, `${fmt(0)}${suffix}`);
         const cancel = tween(
           value,
           520,
           (v) => {
-            el.textContent = `${fmt(decimals ? v : Math.round(v))}${suffix}`;
+            paint(el, `${fmt(decimals ? v : Math.round(v))}${suffix}`);
           },
           () => {
-            el.textContent = `${fmt(value)}${suffix}`;
+            paint(el, `${fmt(value)}${suffix}`);
           },
         );
         return () => {
           cancel();
-          el.textContent = `${fmt(value)}${suffix}`;
+          paint(el, `${fmt(value)}${suffix}`);
         };
       }
-      el.textContent = `${fmt(value)}${suffix}`;
+      paint(el, `${fmt(value)}${suffix}`);
       return;
     }
     if (before === value || before == null || reducedMotion()) {
-      el.textContent = `${fmt(value)}${suffix}`;
+      paint(el, `${fmt(value)}${suffix}`);
       return;
     }
     // Number pop-in (transitions.dev): shared leading digits stay still.
@@ -119,6 +135,7 @@ export function Figure({
     const old = `${fmt(before)}${suffix}`;
     let same = 0;
     while (same < next.length && same < old.length && next[same] === old[same]) same++;
+    const dot = split ? next.indexOf('.') : -1;
     const group = document.createElement('span');
     group.className = 't-digit-group';
     let k = 0;
@@ -126,6 +143,7 @@ export function Figure({
       const d = document.createElement('span');
       d.className = 't-digit';
       d.textContent = next[i];
+      if (dot >= 0 && i >= dot && i <= dot + decimals) d.classList.add('fig-frac');
       if (i < same) d.setAttribute('data-same', '');
       else d.style.setProperty('--i', String(k++));
       group.appendChild(d);
@@ -133,7 +151,8 @@ export function Figure({
     el.replaceChildren(group);
     void group.offsetWidth;
     group.classList.add('is-animating');
-  }, [value]);
+    // Decimals and suffix too: switching Settings → Exact percentages repaints a figure whose value stayed put (100 → 100.00).
+  }, [value, decimals, split, suffix]);
 
   return (
     <span className={className}>
