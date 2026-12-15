@@ -177,12 +177,13 @@ function TopBar({ signedIn }: { signedIn: boolean }) {
       <div className="mx-auto flex h-[var(--bar-h)] max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" className="press flex shrink-0 items-center gap-2 rounded-lg py-1" aria-label="Attenly home">
           <Logo size={20} />
-          <span className="wordmark text-[19px]">Attenly</span>
+          {/* The narrowest phones keep the mark alone once signed in: the sync pill, account and theme switch need the room. */}
+          <span className={cn('wordmark text-[19px]', signedIn && 'max-[399px]:sr-only')}>Attenly</span>
         </Link>
         <div className="flex min-w-0 items-center gap-2">
           {signedIn && hasAccount && <SyncButton variant="bar" />}
           {signedIn && <AccountMenu variant="bar" />}
-          <ThemeToggle className="!h-9 !w-9" />
+          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -402,7 +403,7 @@ function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
         className={cn(
           'press flex min-w-0 items-center gap-2 text-[13px] font-medium text-fg-2 hover:text-fg',
           variant === 'bar'
-            ? 'h-9 max-w-[200px] rounded-full bg-raised px-3 hair'
+            ? 'h-9 max-w-[min(200px,100%)] rounded-full bg-raised px-3 hair'
             : 'h-10 w-full rounded-[12px] px-3 hover:bg-white/[0.045]',
         )}
       >
@@ -551,7 +552,7 @@ function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
   const name = local ? 'Without Google' : (user?.name ?? 'Signed in');
 
   return (
-    <div className="relative">
+    <div className={cn('relative', variant === 'bar' && 'shrink-0')}>
       <button
         ref={btn}
         type="button"
@@ -567,7 +568,7 @@ function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
         )}
       >
         {variant === 'bar' ? (
-          <span className="mono text-[12.5px] font-semibold text-fg">{short}</span>
+          <span className="mono whitespace-nowrap text-[12.5px] font-semibold text-fg">{short}</span>
         ) : (
           <>
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-raised-2 to-raised text-fg hair">
