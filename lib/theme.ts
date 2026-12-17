@@ -7,7 +7,6 @@
  */
 export type Theme = 'dark' | 'light' | 'oled';
 
-export const THEMES: Theme[] = ['dark', 'light', 'oled'];
 export const THEME_KEY = 'attenly:theme';
 
 /** The browser chrome's colour (status bar, Android task switcher) for each theme. */
