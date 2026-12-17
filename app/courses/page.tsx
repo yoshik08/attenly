@@ -120,6 +120,25 @@ function Courses() {
     return m;
   }, [snapshot]);
 
+  // The term's total credits: results where they're out, else worked out from the weekly hours.
+  const termCredits = useMemo(() => {
+    let sum = 0;
+    let approx = false;
+    let missing = 0;
+    for (const g of groups) {
+      const known = credits.get(g.code);
+      const w = weekly.get(g.code);
+      const worked = w && [...w.values()].some((n) => n > 0) ? creditsFrom(w) : null;
+      const c = known ?? worked;
+      if (c == null) missing++;
+      else {
+        sum += c;
+        if (known == null) approx = true;
+      }
+    }
+    return { sum, approx, missing, counted: groups.length - missing };
+  }, [groups, credits, weekly]);
+
   const pickYear = (year: string) => {
     const y = years.find((x) => x.studyYear === year);
     if (!y) return;
@@ -175,6 +194,24 @@ function Courses() {
           {yearInfo && sel && (
             <p className="mt-7 text-[13px] font-semibold text-fg-2">
               {sel.term} <span className="text-fg-3 tnum">{yearInfo.academicYear}</span>
+              {termCredits.counted > 0 && (
+                <span
+                  className="text-fg-3 tnum"
+                  title={
+                    termCredits.missing > 0
+                      ? `${termCredits.missing} course${termCredits.missing === 1 ? ' has' : 's have'} no credits yet and ${termCredits.missing === 1 ? "isn't" : "aren't"} counted`
+                      : undefined
+                  }
+                >
+                  {' · '}
+                  <span className="text-fg">
+                    {termCredits.approx && '≈'}
+                    {fmtCredits(termCredits.sum)}
+                  </span>{' '}
+                  credit{termCredits.sum === 1 ? '' : 's'}
+                  {termCredits.missing > 0 && ` (${termCredits.counted} of ${groups.length} courses)`}
+                </span>
+              )}
             </p>
           )}
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)] items-start gap-3 md:grid-cols-2 lg:gap-4">
