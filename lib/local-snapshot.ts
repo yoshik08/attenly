@@ -6,39 +6,20 @@
  */
 import type { ClientSnapshot } from './db/snapshots';
 import type { Dataset, FullSyncData } from './erp/full-sync';
-import { termFromIds, type TermOptions } from './terms';
+import { labelledTerm, sameTermIds, type TermOptions } from './terms';
 import type { ProgramInfo } from './program';
 
 /** Carries the refreshed sealed ERP session back to the browser on every local answer. */
 export const LOCAL_ERP_HEADER = 'X-Attenly-Erp';
 
-/** A year and semester as the ERP's forms take them. */
-export interface TermIds {
-  academicyear: string;
-  semesterid: string;
-}
-
-const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
-
-/** `value` when it is a well-formed year and semester, else null. */
-export function termIdsOf(value: unknown): TermIds | null {
-  const t = value as { academicyear?: unknown; semesterid?: unknown } | null;
-  if (!t || typeof t.academicyear !== 'string' || typeof t.semesterid !== 'string') return null;
-  if (!TERM_ID.test(t.academicyear) || !TERM_ID.test(t.semesterid)) return null;
-  return { academicyear: t.academicyear, semesterid: t.semesterid };
-}
-
-export function sameTerm(a: { academicyear?: string; semesterid?: string } | null | undefined, b: { academicyear?: string; semesterid?: string } | null | undefined): boolean {
-  return Boolean(a && b && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
-}
+export { termIdsOf, type TermIds } from './terms';
 
 /** What one pull from the ERP looks like to the browser, before anything older is kept. */
 export function snapshotFromPull(universityId: string, data: FullSyncData, termOptions?: TermOptions | null, program?: ProgramInfo | null): ClientSnapshot {
   const options = termOptions ?? null;
-  const term = data.term.yearLabel || !options ? data.term : { ...termFromIds(data.term, options), semester: data.term.semester || termFromIds(data.term, options).semester };
   return {
     universityId,
-    term,
+    term: labelledTerm(data.term, options),
     syncedAt: data.syncedAt,
     attendance: data.attendance,
     timetable: data.timetable,
@@ -63,7 +44,7 @@ export function snapshotFromPull(universityId: string, data: FullSyncData, termO
 export function keepFailed(previous: ClientSnapshot | null, next: ClientSnapshot, failed: readonly Dataset[]): ClientSnapshot {
   if (!previous || previous.universityId !== next.universityId) return next;
   const kept = (d: Dataset) => failed.includes(d);
-  if (!sameTerm(previous.term, next.term)) {
+  if (!sameTermIds(previous.term, next.term)) {
     // CGPA and fee orders belong to the account, not the term: keep them across a term change.
     return {
       ...next,

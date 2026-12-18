@@ -2,7 +2,7 @@ import { getDb } from './mongo';
 import type { FullSyncData, SyncTerm } from '../erp/full-sync';
 import type { SubjectAttendance } from '../math';
 import type { CgpaRow, ClassRecord, FeeOrder, InternalRow, ResultRow, TimetableDay } from '../erp/parsers';
-import { termFromIds, type TermOptions } from '../terms';
+import { labelledTerm, sameTermIds, type TermOptions } from '../terms';
 import { cleanProgram, type ProgramInfo } from '../program';
 import { withPersonalGpaDisplay } from '../gpa-display';
 
@@ -70,14 +70,6 @@ export function termKey(term: { academicyear?: string; semesterid?: string; seme
   return [term.academicyear ?? '', term.semesterid ?? '', term.semester ?? ''].join('::');
 }
 
-/**
- * Two terms are the same term when the ERP's year and semester ids are: the semester's
- * label ("Odd Sem", "Odd Semester") is only how the ERP words it that day.
- */
-function sameIds(a: { academicyear?: string; semesterid?: string } | null | undefined, b: { academicyear?: string; semesterid?: string }): boolean {
-  return Boolean(a && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
-}
-
 let indexed = false;
 const snapshots = async () => {
   const col = (await getDb()).collection<SnapshotDoc>('snapshots');
@@ -94,11 +86,10 @@ const snapshots = async () => {
 
 export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapshot {
   const options = doc.termOptions ?? null;
-  // Older snapshots stored only the ERP's internal year id ("30"); add its label.
-  const term = doc.term.yearLabel || !options ? doc.term : { ...termFromIds(doc.term, options), semester: doc.term.semester || termFromIds(doc.term, options).semester };
   return withPersonalGpaDisplay({
     universityId: doc.universityId,
-    term,
+    // Older snapshots stored only the ERP's internal year id ("30"); add its label.
+    term: labelledTerm(doc.term, options),
     syncedAt: new Date(doc.syncedAt).toISOString(),
     attendance: doc.attendance ?? [],
     timetable: doc.timetable ?? [],
@@ -152,7 +143,7 @@ export async function saveFullSnapshot(input: {
 }): Promise<SnapshotDoc> {
   const { data, previous: latest } = input;
   // The term's own last copy: the latest snapshot when it is this term, else the one saved for it.
-  const previous = sameIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
+  const previous = sameTermIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
   const sameTerm = !!previous;
   /** Account-wide sets fall back to the latest snapshot, whichever term it was. */
   const anyPrevious = previous ?? latest ?? null;

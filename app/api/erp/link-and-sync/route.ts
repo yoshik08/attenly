@@ -6,7 +6,7 @@ import { getLatestSnapshot, saveFullSnapshot, toClientSnapshot } from '@/lib/db/
 import { findAccount, getUser, linkAccount } from '@/lib/db/users';
 import { saveErpSession } from '@/lib/db/erp-session';
 import { termFromIds } from '@/lib/terms';
-import { CORE_DATASETS } from '@/lib/sync-codes';
+import { nothingUsable } from '@/lib/sync-codes';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
         registersGraceMs: 45_000,
       }),
     );
-    if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
+    if (nothingUsable(data.failed)) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }
     const previous = await getLatestSnapshot(me.googleId, universityId);

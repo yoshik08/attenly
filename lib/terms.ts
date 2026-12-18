@@ -26,6 +26,25 @@ export interface TermOptions {
   semesters: TermOption[];
 }
 
+/** A year and semester as the ERP's forms take them. */
+export interface TermIds {
+  academicyear: string;
+  semesterid: string;
+}
+
+const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
+
+/**
+ * `value` when it is a well-formed year and semester (ERP ids), else null. Checks a term a
+ * browser sends: the semester picked in Settings, cloud or local.
+ */
+export function termIdsOf(value: unknown): TermIds | null {
+  const t = value as { academicyear?: unknown; semesterid?: unknown } | null;
+  if (!t || typeof t.academicyear !== 'string' || typeof t.semesterid !== 'string') return null;
+  if (!TERM_ID.test(t.academicyear) || !TERM_ID.test(t.semesterid)) return null;
+  return { academicyear: t.academicyear, semesterid: t.semesterid };
+}
+
 /** A term as the ERP's forms take it: ids for the year and semester, plus readable labels. */
 export interface Term {
   academicyear: string;
@@ -84,6 +103,27 @@ export function termFromIds(ids: { academicyear: string; semesterid: string }, o
     semester: sem?.label ?? ids.semesterid,
     ...(year ? { yearLabel: year.label } : {}),
   };
+}
+
+/**
+ * Two terms are the same term when the ERP's year and semester ids are: the semester's
+ * label ("Odd Sem", "Odd Semester") is only how the ERP words it that day. False when
+ * either is missing.
+ */
+export function sameTermIds(
+  a: { academicyear?: string; semesterid?: string } | null | undefined,
+  b: { academicyear?: string; semesterid?: string } | null | undefined,
+): boolean {
+  return Boolean(a && b && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
+}
+
+/**
+ * A stored or pulled term with its readable labels: one that has its year label is kept as
+ * it is; otherwise (older snapshots stored only the ERP's internal year id, "30") the labels
+ * come from the ERP's lists, keeping its own semester label when it has one.
+ */
+export function labelledTerm(term: Term, options: TermOptions | null): Term {
+  return term.yearLabel || !options ? term : { ...termFromIds(term, options), semester: term.semester || termFromIds(term, options).semester };
 }
 
 /** "Even Sem 2026-2027" — always the readable year, never the ERP's internal id. */

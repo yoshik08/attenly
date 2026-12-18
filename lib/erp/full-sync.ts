@@ -29,7 +29,6 @@ import {
   parseFeeOrderPages,
   parseRegister,
   parseRegisterLinks,
-  computeGpa,
   type InternalRow,
   type ResultRow,
   type CgpaRow,
@@ -38,6 +37,7 @@ import {
   type ClassRecord,
 } from './parsers';
 import { fetchSolvedCaptcha } from './autocaptcha';
+import { computeGpa } from '../gpa';
 import { coded } from './errors';
 import type { SubjectAttendance } from '../math';
 import { termCandidates, type Term } from '../terms';

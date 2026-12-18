@@ -5,14 +5,15 @@ import { waitForLock, withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
 import { withErpDeadline } from './erp/client';
-import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
-import { termFromIds, type Term } from './terms';
+import { classifySyncError, MANUAL_SLOW_MESSAGE, nothingUsable, SYNC_MESSAGES, type SyncCode } from './sync-codes';
+import { sameTermIds, termFromIds, type Term } from './terms';
 import { creditsReader, programOf, programRanker } from './klef';
 import { hintIsRunning } from './program';
 import { betterProgram } from './local-snapshot';
+import { FRESH_MS, freshAt } from './freshness';
 
-/** Cloud data younger than this is served as-is; older data triggers a sync (3 min). */
-export const FRESH_MS = 180_000;
+export { FRESH_MS } from './freshness';
+
 /** A crashed sync releases its lock after this long. */
 const LOCK_MS = 150_000;
 /**
@@ -69,15 +70,6 @@ async function stillLinked(googleId: string, universityId: string): Promise<bool
   return Boolean(now && findAccount(now, universityId));
 }
 
-/**
- * When a snapshot's data was last all read: its sync, or for a sync that couldn't read the
- * attendance, the last sync that did (a partial sync doesn't make stale attendance fresh).
- */
-function freshAt(doc: SnapshotDoc): number {
-  const synced = new Date(doc.syncedAt).getTime();
-  if (doc.attendanceSyncedAt === undefined) return synced;
-  return Math.min(synced, doc.attendanceSyncedAt ? new Date(doc.attendanceSyncedAt).getTime() : 0);
-}
 const classify = classifySyncError;
 
 /** Resolve `p`, or give up at `at` with a coded, readable timeout. */
@@ -112,7 +104,7 @@ function slowMessage(opts: { manual?: boolean; patient?: boolean }): string {
   if (opts.patient) {
     return `The ERP didn’t finish within ${Math.round(PATIENT_BUDGET_MS / 60_000 * 2) / 2} minutes. Attenly kept the numbers it has, and the background sync keeps trying.`;
   }
-  if (opts.manual) return 'The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.';
+  if (opts.manual) return MANUAL_SLOW_MESSAGE;
   return MESSAGES.erp_slow;
 }
 
@@ -235,9 +227,9 @@ export async function syncAccount(opts: {
       data = await withDeadline(pulled(session), deadline);
     }
 
-    if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
+    if (nothingUsable(data.failed)) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
     // Which trimester programme the term's courses are in (null: not a trimester student).
-    const sameTerm = Boolean(previous?.term && previous.term.academicyear === data.term.academicyear && previous.term.semesterid === data.term.semesterid);
+    const sameTerm = sameTermIds(previous?.term, data.term);
     const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
     const found = await programOf(
       courses.map((c) => c.code),
