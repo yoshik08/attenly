@@ -84,10 +84,10 @@ export async function replayContext(browser, { har, time, theme = 'dark', viewpo
           if (a.length === 0) super(RealDate.now() + delta);
           else super(...a);
         }
-        static now() {
-          return RealDate.now() + delta;
-        }
       }
+      // Assigned rather than declared in the class body: the declaration's keyword is also a
+      // Tailwind utility name, and Tailwind scans this file (docs/quality/integration.md).
+      ShiftedDate.now = () => RealDate.now() + delta;
       globalThis.Date = ShiftedDate;
     }, time);
   }
