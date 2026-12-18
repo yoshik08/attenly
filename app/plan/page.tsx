@@ -204,7 +204,7 @@ function PlanTheDay() {
       <div className="material sticky top-[calc(var(--bar-h)+var(--safe-t))] z-30 -mx-4 mt-5 px-4 py-3 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-12 lg:px-12">
         <ul
           tabIndex={0}
-          className="-mx-4 flex gap-2 overflow-x-auto rounded-[18px] px-4 no-bar sm:mx-0 sm:px-0 lg:flex-wrap"
+          className="-mx-4 flex gap-2 overflow-x-auto rounded-[18px] px-4 sm:mx-0 sm:px-0 lg:flex-wrap"
           aria-label="Courses and the percentage each would have"
         >
           {subjects.map((s) => {

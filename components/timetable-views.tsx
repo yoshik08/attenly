@@ -85,7 +85,7 @@ export function Legend({
   }, []);
   return (
     <section aria-label="Courses this week" className="mt-6 lg:mt-3">
-      <ul ref={list} className="tt-legend -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-bar sm:mx-0 sm:px-0">
+      <ul ref={list} className="tt-legend -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         {courses.map((c) => {
           const on = lit === c.code;
           return (

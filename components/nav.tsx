@@ -3,7 +3,7 @@
 /** The sections of the app: the desktop sidebar and the phone dock with its More sheet. */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import {
   BookOpenText,
   Books,
@@ -70,8 +70,6 @@ function isActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 /* ------------------------------------------------------------------ */
 /* Desktop: the sidebar                                                */
 /* ------------------------------------------------------------------ */
@@ -95,7 +93,7 @@ export function Sidebar() {
         <Logo />
         <span className="wordmark">Attenly</span>
       </Link>
-      <nav aria-label="Sections" className="no-bar -mx-1 flex min-h-0 flex-col gap-0.5 overflow-y-auto px-1">
+      <nav aria-label="Sections" className="-mx-1 flex min-h-0 flex-col gap-0.5 overflow-y-auto px-1">
         {MAIN.map((s) => (
           <SideLink key={s.href} s={s} pathname={pathname} />
         ))}
@@ -121,52 +119,17 @@ export function Sidebar() {
 export function Dock() {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
-  const list = useRef<HTMLUListElement>(null);
-  const pill = useRef<HTMLSpanElement>(null);
-  const placed = useRef(false);
   const moreActive = MORE.some((s) => isActive(pathname, s.href));
-
-  const place = useCallback((animate: boolean) => {
-    const ul = list.current;
-    const p = pill.current;
-    if (!ul || !p) return;
-    const active = ul.querySelector<HTMLElement>('[data-active="true"]');
-    if (!active) {
-      p.style.opacity = '0';
-      return;
-    }
-    if (!animate) p.style.transition = 'none';
-    p.style.opacity = '1';
-    p.style.width = `${active.offsetWidth - 8}px`;
-    p.style.transform = `translateX(${active.offsetLeft + 4}px)`;
-    if (!animate) {
-      void p.offsetWidth;
-      p.style.transition = '';
-    }
-  }, []);
-
-  useIso(() => {
-    place(placed.current);
-    placed.current = true;
-  }, [pathname, place]);
-
-  useEffect(() => {
-    const ul = list.current;
-    if (!ul || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => place(false));
-    ro.observe(ul);
-    return () => ro.disconnect();
-  }, [place]);
+  const selected = moreActive ? DOCK.length : DOCK.findIndex((s) => isActive(pathname, s.href));
 
   return (
     <>
       <nav className="lg:hidden" aria-label="Sections">
-        <div className="dock-fade z-30" aria-hidden />
-        <div className="dock z-40">
-          <span ref={pill} className="dock-pill" aria-hidden />
-          <ul ref={list} className="relative grid h-full grid-cols-5 px-1.5">
-            {DOCK.map(({ href, label, short, Icon }) => {
-              const active = isActive(pathname, href);
+        <div className="dock z-40" style={{ '--dock-columns': DOCK.length + 1 } as CSSProperties}>
+          {selected >= 0 && <span className="dock-pill" aria-hidden style={{ transform: `translateX(${selected * 100}%)` }} />}
+          <ul className="relative grid h-full">
+            {DOCK.map(({ href, label, short, Icon }, index) => {
+              const active = selected === index;
               return (
                 <li key={href} className="min-w-0" data-active={active}>
                   <Link
@@ -176,15 +139,15 @@ export function Dock() {
                     data-on={active}
                     className="dock-link press"
                   >
-                    <Icon size={25} weight="fill" aria-hidden />
-                    <span className="max-w-full truncate px-0.5">{short ?? label}</span>
+                    <Icon size={28} weight="fill" aria-hidden />
+                    <span className="max-w-full truncate">{short ?? label}</span>
                   </Link>
                 </li>
               );
             })}
             <li className="min-w-0" data-active={moreActive}>
               <button type="button" onClick={() => setMore(true)} aria-expanded={more} aria-haspopup="dialog" data-on={moreActive} className="dock-link press">
-                <DotsThreeCircle size={25} weight="fill" aria-hidden />
+                <DotsThreeCircle size={28} weight="fill" aria-hidden />
                 More
               </button>
             </li>

@@ -66,7 +66,7 @@ export function DayStrip({
     bar.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[j]?.focus();
   };
   return (
-    <div className={cn('-mx-4 overflow-x-auto px-4 no-bar sm:mx-0 sm:px-0', className)}>
+    <div className={cn('-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', className)}>
       <div ref={bar} role="tablist" aria-label={label} onKeyDown={onKey} className="flex gap-1.5">
         {ordered.map((d) => {
           const selected = d === value;
