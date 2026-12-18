@@ -417,11 +417,6 @@ export async function recordSync(
   });
 }
 
-/** The last day attendance is taken (YYYY-MM-DD), or null to forecast to month end. */
-export async function setLastInstructionDay(googleId: string, day: string | null): Promise<boolean> {
-  return setPrefs(googleId, { lastInstructionDay: day });
-}
-
 /** The per-user preferences (lib/prefs.ts) as the app reads them. */
 export interface UserPrefs {
   lastInstructionDay: string | null;

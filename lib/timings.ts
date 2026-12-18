@@ -150,11 +150,6 @@ export function periodCount(timetable: readonly TimetableDay[]): number {
   return Math.min(max, MAX_PERIODS);
 }
 
-/** Whether a slot has a time to show. */
-export function isTimed(p: Pick<TimetablePeriod, 'start'>): boolean {
-  return Boolean(p.start?.trim());
-}
-
 /** Minutes after midnight as "HH:MM". */
 function clock24(m: number): string {
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

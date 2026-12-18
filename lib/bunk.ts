@@ -281,3 +281,40 @@ function searchMore(o: {
   dfs(0);
   return best ? (best as string[]).sort() : null;
 }
+
+/**
+ * The Forecast marks that apply a bunk plan: the days it skips absent, holidays kept, and every
+ * class the planner left out because it was marked not taken kept not taken, so the forecast
+ * shows exactly the figures the plan promised. Other per-class picks (a class marked absent on
+ * its own) are planned afresh, like the days marked absent before.
+ *
+ * `slotsOf(key)` lists that day's classes still to come, by slot; a skipped day with some of
+ * them not taken keeps them so, its other classes absent.
+ */
+export function applyBunkPlan(opts: {
+  marks: Readonly<Record<string, 'absent' | 'holiday'>>;
+  byClass: Readonly<Record<string, Readonly<Record<string, 'absent' | 'off'>>>>;
+  skip: readonly string[];
+  slotsOf: (key: string) => readonly string[];
+}): { marks: Record<string, 'absent' | 'holiday'>; byClass: Record<string, Record<string, 'absent' | 'off'>> } {
+  const marks: Record<string, 'absent' | 'holiday'> = {};
+  for (const [k, v] of Object.entries(opts.marks)) if (v === 'holiday') marks[k] = 'holiday';
+  const byClass: Record<string, Record<string, 'absent' | 'off'>> = {};
+  for (const [k, slots] of Object.entries(opts.byClass)) {
+    if (marks[k] === 'holiday') continue;
+    const off = Object.fromEntries(Object.entries(slots).filter(([, v]) => v === 'off')) as Record<string, 'off'>;
+    if (Object.keys(off).length > 0) byClass[k] = off;
+  }
+  for (const k of opts.skip) {
+    const off = byClass[k];
+    if (!off) {
+      marks[k] = 'absent';
+      continue;
+    }
+    // Some of the day's classes weren't taken: the rest are the ones skipped.
+    const day: Record<string, 'absent' | 'off'> = { ...off };
+    for (const slot of opts.slotsOf(k)) if (day[slot] !== 'off') day[slot] = 'absent';
+    byClass[k] = day;
+  }
+  return { marks, byClass };
+}

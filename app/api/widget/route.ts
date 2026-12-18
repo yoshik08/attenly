@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   if (!snap) return Response.json({ error: 'No sync yet.' }, { status: 404 });
   return Response.json(
     {
-      courses: widgetCourses((snap.attendance ?? []).map((s) => summarize(s, claims.s))),
+      courses: widgetCourses((snap.attendance ?? []).map((s) => summarize(s, claims.s)), claims.s.pctDecimals),
       target: claims.s.target,
       syncedAt: new Date(snap.syncedAt).getTime(),
     },

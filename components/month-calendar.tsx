@@ -1,6 +1,6 @@
 'use client';
 
-import { CaretLeft, CaretRight } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight } from '@/components/icons';
 
 export const MONTHS = [
   'January',
@@ -123,15 +123,3 @@ export function MonthCalendar({
     </div>
   );
 }
-
-/** A day cell in a state tone. */
-export function dayToneClass(state: 'plain' | 'green' | 'amber' | 'red' | 'grey') {
-  return {
-    plain: 'text-fg bg-surface hair hover:bg-raised',
-    green: 'bg-safe/12 text-safe hover:bg-safe/20',
-    amber: 'bg-cond/12 text-cond hover:bg-cond/20',
-    red: 'bg-det/14 text-det hover:bg-det/22',
-    grey: 'bg-raised text-fg-2',
-  }[state];
-}
-

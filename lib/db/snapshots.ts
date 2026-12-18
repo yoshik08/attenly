@@ -2,7 +2,7 @@ import { getDb } from './mongo';
 import type { FullSyncData, SyncTerm } from '../erp/full-sync';
 import type { SubjectAttendance } from '../math';
 import type { CgpaRow, ClassRecord, FeeOrder, InternalRow, ResultRow, TimetableDay } from '../erp/parsers';
-import { termFromIds, type TermOptions } from '../terms';
+import { labelledTerm, sameTermIds, type TermOptions } from '../terms';
 import { cleanProgram, type ProgramInfo } from '../program';
 import { withPersonalGpaDisplay } from '../gpa-display';
 
@@ -70,14 +70,6 @@ export function termKey(term: { academicyear?: string; semesterid?: string; seme
   return [term.academicyear ?? '', term.semesterid ?? '', term.semester ?? ''].join('::');
 }
 
-/**
- * Two terms are the same term when the ERP's year and semester ids are: the semester's
- * label ("Odd Sem", "Odd Semester") is only how the ERP words it that day.
- */
-function sameIds(a: { academicyear?: string; semesterid?: string } | null | undefined, b: { academicyear?: string; semesterid?: string }): boolean {
-  return Boolean(a && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
-}
-
 let indexed = false;
 const snapshots = async () => {
   const col = (await getDb()).collection<SnapshotDoc>('snapshots');
@@ -94,11 +86,10 @@ const snapshots = async () => {
 
 export function toClientSnapshot(doc: Omit<SnapshotDoc, 'creds'>): ClientSnapshot {
   const options = doc.termOptions ?? null;
-  // Older snapshots stored only the ERP's internal year id ("30"); add its label.
-  const term = doc.term.yearLabel || !options ? doc.term : { ...termFromIds(doc.term, options), semester: doc.term.semester || termFromIds(doc.term, options).semester };
   return withPersonalGpaDisplay({
     universityId: doc.universityId,
-    term,
+    // Older snapshots stored only the ERP's internal year id ("30"); add its label.
+    term: labelledTerm(doc.term, options),
     syncedAt: new Date(doc.syncedAt).toISOString(),
     attendance: doc.attendance ?? [],
     timetable: doc.timetable ?? [],
@@ -152,15 +143,20 @@ export async function saveFullSnapshot(input: {
 }): Promise<SnapshotDoc> {
   const { data, previous: latest } = input;
   // The term's own last copy: the latest snapshot when it is this term, else the one saved for it.
-  const previous = sameIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
+  const previous = sameTermIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
   const sameTerm = !!previous;
-  /** Account-wide sets fall back to the latest snapshot, whichever term it was. */
-  const anyPrevious = previous ?? latest ?? null;
-  // CGPA and fee orders belong to the account, not the term: a failed read keeps the last
-  // good copy even when the term changed (a new semester, or another one picked in Settings).
+  // CGPA and fee orders belong to the account, not the term: a failed read keeps the newest
+  // good copy, whichever term's snapshot holds it, even when the term changed (a new
+  // semester, or switching back to one visited before, whose own copy is older).
   const accountWide = (dataset: FullSyncData['failed'][number]) => dataset === 'cgpa' || dataset === 'fees';
+  const newestFirst = [latest, previous]
+    .filter((d): d is SnapshotDoc => d != null)
+    .sort((a, b) => new Date(b.syncedAt).getTime() - new Date(a.syncedAt).getTime());
+  /** The newest snapshot that holds this account-wide set (any copy, when none holds it). */
+  const accountCopy = <K extends 'cgpaRows' | 'feeOrders'>(key: K): SnapshotDoc | null =>
+    newestFirst.find((d) => Array.isArray(d[key]) && d[key].length > 0) ?? newestFirst[0] ?? null;
   const keep = <K extends keyof SnapshotDoc>(dataset: FullSyncData['failed'][number], key: K, fresh: SnapshotDoc[K]) => {
-    const from = accountWide(dataset) ? anyPrevious : previous;
+    const from = accountWide(dataset) ? accountCopy(dataset === 'cgpa' ? 'cgpaRows' : 'feeOrders') : previous;
     if (!data.failed.includes(dataset) || !from) return fresh;
     const old = from[key];
     // An empty old copy (nothing read before) never wins over what this sync did read.
@@ -188,8 +184,9 @@ export async function saveFullSnapshot(input: {
     internals: keep('internals', 'internals', data.internals),
     results: keep('results', 'results', data.results),
     cgpaRows,
-    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (anyPrevious?.cgpa ?? null),
-    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (anyPrevious?.sgpaTerms ?? []),
+    // The CGPA and SGPAs come with the rows they were computed from.
+    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (accountCopy('cgpaRows')?.cgpa ?? null),
+    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (accountCopy('cgpaRows')?.sgpaTerms ?? []),
     feeOrders: keep('fees', 'feeOrders', data.feeOrders),
     classes: keep('registers', 'classes', data.classes),
     ...(input.termOptions ? { termOptions: input.termOptions } : {}),

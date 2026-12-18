@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { CaretDown, Clock, Minus, Plus } from '@phosphor-icons/react';
+import { CaretDown, Clock, Minus, Plus } from '@/components/icons';
 import { BubbleSheet, type Future } from './bubbles';
 import { Figure } from './motion';
 import { Ring } from './ring';

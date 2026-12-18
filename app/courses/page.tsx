@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Books } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { Books } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { Segmented } from '@/components/segmented';
@@ -35,7 +35,7 @@ interface CourseGroup {
 }
 
 function Courses() {
-  const { snapshot } = useStore();
+  const { snapshot } = useStoreData();
   const rec = useRecord('courses');
   const classes = useMemo(() => rec.data?.classes ?? [], [rec.data]);
 

@@ -1,8 +1,8 @@
 ﻿'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Check, Minus, Target, X } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Target } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
 import { Ring } from '@/components/ring';
@@ -12,55 +12,16 @@ import { Band } from '@/components/course';
 import { Footnote, Notice, PageHeader } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
-import { COMPONENT_LABELS, courseTcbr, cutPct, emptyPlan, pctText as shownPct, sandboxExact, sandboxPct, statusOf, type ComponentKey, type SandboxPlan, type Status } from '@/lib/math';
-import { planBunkDays } from '@/lib/bunk';
-import { TargetStepper } from '@/components/target-stepper';
-import { aheadToday, clockOf, courseTitle, localDayKey, markedOn, recordedOn, slotKeyOf, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import { courseTcbr, cutPct, pctText as shownPct, sandboxExact, sandboxPct, statusOf, type ComponentKey } from '@/lib/math';
+import { applyBunkPlan, planBunkDays } from '@/lib/bunk';
+import { aheadToday, courseTitle, localDayKey, markedOn, recordedOn, slotKeyOf, sortPeriods, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import { FORECAST_SAVE_PREFIX, dayPicks, loadSaved, markOf as markOfIn, projectPlans, saveMarks, slotOf, windowDays, without, type ClassMark, type ClassMarks, type DayMark } from '@/lib/forecast';
+import { DayPlan } from '@/components/day-plan';
+import { BunkSheet, LastDaySheet } from '@/components/forecast-sheets';
 import type { TimetablePeriod } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
 import { holidayOn, type Holiday } from '@/lib/prefs';
 import { instructionEnd, lastTeachingWeekday, programName, teachingWeekdays } from '@/lib/program';
-
-type DayMark = 'absent' | 'holiday';
-/** One class: present, absent, or not taken (counted for neither side, like a holiday). */
-type ClassMark = 'present' | 'absent' | 'off';
-
-/** One class of a day, as the day's panel marks it: its course and period. */
-const slotOf = (p: TimetablePeriod) => slotKeyOf(p.subjectCode, p.period);
-
-type ClassMarks = Record<string, Record<string, Exclude<ClassMark, 'present'>>>;
-interface Saved {
-  marks: Record<string, DayMark>;
-  byClass: ClassMarks;
-  /** The day a bunk plan's window ran to (YYYY-MM-DD). */
-  horizon: string | null;
-}
-/** The marks this device keeps between visits, one entry per account (components/store.tsx clears them). */
-const FORECAST_SAVE_PREFIX = 'attenly:forecast:';
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** An account's saved marks, without days already behind (`today`, YYYY-MM-DD) or anything malformed. */
-function loadSaved(key: string | null, today: string): Saved {
-  const empty: Saved = { marks: {}, byClass: {}, horizon: null };
-  if (!key) return empty;
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Record<keyof Saved, unknown>> | null;
-    if (!raw || typeof raw !== 'object') return empty;
-    const ahead = (k: string) => DATE_RE.test(k) && k >= today;
-    const marks: Record<string, DayMark> = {};
-    for (const [k, v] of Object.entries((raw.marks as object) ?? {})) if (ahead(k) && (v === 'absent' || v === 'holiday')) marks[k] = v;
-    const byClass: ClassMarks = {};
-    for (const [k, slots] of Object.entries((raw.byClass as object) ?? {})) {
-      if (!ahead(k) || !slots || typeof slots !== 'object') continue;
-      const own = Object.fromEntries(Object.entries(slots).filter(([, v]) => v === 'absent' || v === 'off')) as ClassMarks[string];
-      if (Object.keys(own).length > 0) byClass[k] = own;
-    }
-    const horizon = typeof raw.horizon === 'string' && ahead(raw.horizon) ? raw.horizon : null;
-    return { marks, byClass, horizon };
-  } catch {
-    return empty;
-  }
-}
 
 export default function ForecastPage() {
   return (
@@ -71,7 +32,7 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable, activeAccount } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable, activeAccount } = useStoreData();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
@@ -114,13 +75,7 @@ function Forecast() {
   }
   useEffect(() => {
     if (!saveKey || savedFor !== saveKey) return;
-    try {
-      const empty = Object.keys(marks).length === 0 && Object.keys(byClass).length === 0 && !horizon;
-      if (empty) localStorage.removeItem(saveKey);
-      else localStorage.setItem(saveKey, JSON.stringify({ marks, byClass, horizon: horizon ? dayKey(horizon) : null } satisfies Saved));
-    } catch {
-      /* storage full or blocked: the marks last until the page is left */
-    }
+    saveMarks(saveKey, { marks, byClass, horizon: horizon ? dayKey(horizon) : null });
   }, [saveKey, savedFor, marks, byClass, horizon]);
   const byCode = useMemo(() => {
     const m = new Map<string, CourseSummary>();
@@ -199,19 +154,10 @@ function Forecast() {
    * Every day the projection covers: today through the window's end. Sundays and the
    * holidays saved on the Holidays tab are fixed holidays; any other day can be marked.
    */
-  const days = useMemo(() => {
-    const out: { date: Date; key: string; state: DayMark | 'present'; sunday: boolean; saved: Holiday | null; fixed: boolean }[] = [];
-    if (Number.isNaN(windowEnd.getTime())) return out;
-    for (let d = new Date(startOfToday); d <= windowEnd; d.setDate(d.getDate() + 1)) {
-      const date = new Date(d);
-      const key = dayKey(date);
-      const sunday = date.getDay() === 0 && sundayOff;
-      const saved = holidayOn(holidays, key);
-      const fixed = sunday || !!saved;
-      out.push({ date, key, sunday, saved, fixed, state: fixed ? 'holiday' : (marks[key] ?? 'present') });
-    }
-    return out;
-  }, [startOfToday, windowEnd, marks, holidays, sundayOff]);
+  const days = useMemo(
+    () => windowDays({ from: startOfToday, to: windowEnd, marks, holidays, sundayOff }),
+    [startOfToday, windowEnd, marks, holidays, sundayOff],
+  );
   /** Saved holidays inside the window, for the line under the calendar. */
   const savedInWindow = useMemo(() => {
     const seen = new Map<string, Holiday>();
@@ -224,24 +170,7 @@ function Forecast() {
    * class per scheduled period, an absent day a missed one, and a holiday (or
    * Sunday) counts for neither.
    */
-  const plans = useMemo(() => {
-    const m = new Map<string, SandboxPlan>();
-    for (const day of days) {
-      if (day.state === 'holiday') continue;
-      const own = day.state === 'present' ? byClass[day.key] : undefined;
-      for (const p of periodsOn(day.date)) {
-        const mark = day.state === 'absent' ? 'absent' : (own?.[slotOf(p)] ?? 'present');
-        // A class not taken counts for neither side.
-        if (mark === 'off') continue;
-        const plan = m.get(p.subjectCode) ?? emptyPlan();
-        const k: ComponentKey = p.type ?? 'L';
-        if (mark === 'present') plan[k].attend += 1;
-        else plan[k].skip += 1;
-        m.set(p.subjectCode, plan);
-      }
-    }
-    return m;
-  }, [days, periodsOn, byClass]);
+  const plans = useMemo(() => projectPlans(days, periodsOn, byClass), [days, periodsOn, byClass]);
 
   /**
    * The most whole days to skip through the window with every course still at the target
@@ -272,13 +201,15 @@ function Forecast() {
   }, [bunkOpen, days, periodsOn, byClass, subjects, settings.weights, settings.tcbr, settings.exactPct, goal]);
   const showBunk = () => {
     if (!bunk) return;
-    setMarks((m) => {
-      const next: Record<string, DayMark> = {};
-      for (const [k, v] of Object.entries(m)) if (v === 'holiday') next[k] = v;
-      for (const k of bunk.skip) next[k] = 'absent';
-      return next;
+    // Holidays and classes marked not taken stay as they are: the plan was made without them.
+    const applied = applyBunkPlan({
+      marks,
+      byClass,
+      skip: bunk.skip,
+      slotsOf: (key) => periodsOn(new Date(`${key}T00:00:00`)).map(slotOf),
     });
-    setByClass({});
+    setMarks(applied.marks);
+    setByClass(applied.byClass);
     if (bunk.skip[0]) {
       // The window the plan was made for stays, wherever the calendar goes to show its first day.
       if (!lastDay) setHorizon(windowEnd);
@@ -337,18 +268,14 @@ function Forecast() {
   /** The classes of a day still to come, in the timetable's order (today's: the ones not over). */
   const classesOn = (date: Date) => sortPeriods(periodsOn(date));
   /** One class of a marked day: absent with the day, not taken on a holiday, else as picked. */
-  const markOf = (key: string, state: DayMark | 'present', p: TimetablePeriod): ClassMark =>
-    state === 'absent' ? 'absent' : state === 'holiday' ? 'off' : (byClass[key]?.[slotOf(p)] ?? 'present');
+  const markOf = (key: string, state: DayMark | 'present', p: TimetablePeriod): ClassMark => markOfIn(byClass, key, state, p);
   const missed = (key: string, state: DayMark | 'present', p: TimetablePeriod) => markOf(key, state, p) === 'absent';
   /**
    * One day's classes from its panel. Every class absent is an absent day, none taken a
    * holiday, all attended a plain day; only a mix is kept class by class.
    */
   const setClasses = (key: string, list: TimetablePeriod[], pick: (p: TimetablePeriod) => ClassMark) => {
-    const picks = list.map((p) => [slotOf(p), pick(p)] as const);
-    const every = (v: ClassMark) => picks.length > 0 && picks.every(([, m]) => m === v);
-    const whole = every('absent') ? 'absent' : every('off') ? 'holiday' : null;
-    const own = Object.fromEntries(picks.filter(([, m]) => m !== 'present')) as Record<string, Exclude<ClassMark, 'present'>>;
+    const { whole, own } = dayPicks(list, pick);
     setMarks((m) => (whole ? { ...m, [key]: whole } : without(m, key)));
     setByClass((s) => (!whole && Object.keys(own).length > 0 ? { ...s, [key]: own } : without(s, key)));
   };
@@ -707,382 +634,39 @@ function Forecast() {
           );
         })()}
 
-      <Sheet open={bunkOpen} onClose={() => setBunkOpen(false)} title="Estimate bunk days">
-        <p className="text-[14px] text-fg-2 pretty">
-          The most full days you can skip until {endLabel} and still finish every course at or above your target.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-raised/60 px-4 py-3 hair">
-          <span id="bunk-target-label" className="text-[15px] font-medium">
-            Finish every course on at least
-          </span>
-          <TargetStepper labelledBy="bunk-target-label" value={goal} onChange={setBunkTarget} />
-        </div>
-        {end.source === 'none' && (
-          <p className="mt-3 text-[13px] text-fg-2 pretty">
-            Only counts up to {endLabel} for now.{' '}
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setBunkOpen(false);
-                openPicker();
-              }}
-            >
-              Set the last instruction day
-            </button>{' '}
-            to cover the whole semester.
-          </p>
-        )}
-        {bunk && (
-          <div aria-live="polite" className="mt-5">
-            <p className="flex items-baseline gap-2">
-              <span className="figure text-[40px] leading-none tnum" data-testid="bunk-count">
-                {bunk.skip.length}
-              </span>
-              <span className="text-[15px] font-semibold">
-                {bunk.skip.length === 1 ? 'day' : 'days'} to skip
-              </span>
-              <span className="text-[13px] text-fg-3 tnum">
-                of {bunk.classDays} class {bunk.classDays === 1 ? 'day' : 'days'} left
-              </span>
-            </p>
-            {bunk.short.length > 0 && (
-              <p data-tone="detained" className="mt-3 rounded-[14px] bg-tone/10 p-3 text-[13px] leading-relaxed text-fg pretty">
-                {bunk.short.map((c) => byCode.get(c)?.title ?? c).join(', ')} can&rsquo;t reach {goal}% even going to every class left, so no
-                day with {bunk.short.length === 1 ? 'it' : 'them'} is on this list.
-              </p>
-            )}
-            {bunk.skip.length === 0 ? (
-              <p className="mt-3 text-[13.5px] text-fg-2 pretty">
-                {bunk.classDays === 0
-                  ? 'No classes are left in this window.'
-                  : bunk.tightest.length > 0
-                    ? `Any full day off drops ${bunk.tightest.map((c) => byCode.get(c)?.title ?? c).join(', ')} under ${goal}%. Try a lower target, or skip single classes on Plan the day.`
-                    : `Every day left has a course that needs it to stay at ${goal}%.`}
-              </p>
-            ) : (
-              <>
-                <p className="mt-4 text-[13px] font-semibold text-fg-2">Days you can skip</p>
-                <ul className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3" aria-label="Days you can skip">
-                  {bunk.skip.map((k) => {
-                    const date = new Date(`${k}T00:00:00`);
-                    const n = periodsOn(date).length;
-                    return (
-                      <li key={k} className="rounded-[12px] bg-det/12 px-3 py-2">
-                        <span className="block text-[13.5px] font-semibold">
-                          {date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
-                        </span>
-                        <span className="block text-[12px] text-fg-3 tnum">
-                          {n} {n === 1 ? 'class' : 'classes'}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {bunk.attend.length > 0 && (
-                  <>
-                    <p className="mt-5 text-[13px] font-semibold text-fg-2">Days you need to go</p>
-                    <p className="mt-0.5 text-[12.5px] text-fg-3 pretty">Skip one of these as well and a course drops below {goal}%.</p>
-                    <ul className="mt-2 flex flex-col gap-1.5" aria-label="Days you need to go" data-testid="bunk-attend">
-                      {bunk.attend.map(({ key, need }) => {
-                        const date = new Date(`${key}T00:00:00`);
-                        const n = periodsOn(date).length;
-                        const names = need.map((c) => byCode.get(c)?.title ?? c);
-                        return (
-                          <li key={key} className="flex items-baseline gap-3 rounded-[12px] bg-raised/60 px-3 py-2 hair">
-                            <span className="w-[92px] shrink-0 text-[13.5px] font-semibold">
-                              {date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
-                            </span>
-                            <span className="shrink-0 text-[12px] text-fg-3 tnum">
-                              {n} {n === 1 ? 'class' : 'classes'}
-                            </span>
-                            {names.length > 0 && (
-                              <span className="min-w-0 truncate text-[12px] text-fg-2" title={names.join(', ')}>
-                                for {names.slice(0, 2).join(', ')}
-                                {names.length > 2 ? ` +${names.length - 2}` : ''}
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </>
-                )}
-                <p className="mt-5 text-[13px] font-semibold text-fg-2">Where each course ends up</p>
-                <ul className="mt-2 flex flex-col gap-1">
-                  {subjects.map((s) => {
-                    const after = bunk.final[s.code];
-                    return (
-                      <li key={s.code} className="flex items-baseline justify-between gap-3 text-[13px]">
-                        <span className="min-w-0 truncate text-fg-2">{byCode.get(s.code)?.title ?? s.code}</span>
-                        <span data-tone={statusOf(after) ?? 'none'} className="shrink-0 font-semibold text-tone tnum">
-                          {after == null ? '—' : `${txt(after)}%`}
-                          {bunk.best[s.code] != null && bunk.best[s.code] !== after && (
-                            <span className="ml-1.5 font-normal text-fg-3">(going to all: {txt(bunk.best[s.code]!)}%)</span>
-                          )}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
-        <p className="mt-4 text-[12px] leading-relaxed text-fg-3 pretty">
-          Assumes every timetabled class happens and you go to all the others. Holidays are left out.
-        </p>
-        <div className="mt-5 flex items-center justify-between gap-3 hair-t pt-4">
-          <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setBunkOpen(false)}>
-            Close
-          </button>
-          <button type="button" className="btn btn-primary btn-sm press" disabled={!bunk || bunk.skip.length === 0} onClick={showBunk}>
-            <CalendarBlank size={16} aria-hidden /> Show on the calendar
-          </button>
-        </div>
-      </Sheet>
+      <BunkSheet
+        open={bunkOpen}
+        onClose={() => setBunkOpen(false)}
+        endLabel={endLabel}
+        noLastDay={end.source === 'none'}
+        onSetLastDay={() => {
+          setBunkOpen(false);
+          openPicker();
+        }}
+        goal={goal}
+        onGoal={setBunkTarget}
+        bunk={bunk}
+        subjects={subjects}
+        titleOf={(c) => byCode.get(c)?.title ?? c}
+        countOn={(date) => periodsOn(date).length}
+        pct={txt}
+        onShow={showBunk}
+      />
 
-      <Sheet open={picking} onClose={() => setPicking(false)} title="Last instruction day">
-        <p className="text-[14px] text-fg-2 pretty">
-          The last day attendance is taken. The forecast stops here instead of running to the end of the month.
-          {end.estimate && !end.estimate.over ? ` Attenly estimates ${fmtDay(end.estimate.day)} for this trimester.` : ''}
-        </p>
-        <MonthCalendar
-          className="mt-5"
-          month={pickerMonth}
-          onMonthChange={setPickerMonth}
-          label="Pick the last instruction day"
-          renderDay={(date) => {
-            const key = dayKey(date);
-            const picked = key === lastInstructionDay;
-            const isToday = key === dayKey(today);
-            const gone = date < startOfToday;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={picked}
-                aria-label={`${date.getDate()} ${MONTHS[date.getMonth()]}${gone ? ', already passed' : ''}`}
-                disabled={gone}
-                onClick={() => void pickLastDay(key)}
-                className={cn(
-                  dayCellClass,
-                  picked ? 'bg-fg text-black' : 'text-fg hover:bg-raised',
-                  !picked && gone && 'text-fg-3 opacity-50',
-                  isToday && !picked && 'shadow-[inset_0_0_0_2px_var(--color-fg)]',
-                )}
-              >
-                <DayNum day={date.getDate()} />
-              </button>
-            );
-          }}
-        />
-        {pickError && (
-          <p role="alert" className="mt-3 text-[13px] text-det">
-            {pickError}
-          </p>
-        )}
-        <div className="mt-5 flex items-center justify-between gap-3 hair-t pt-4">
-          <button type="button" className="btn btn-ghost btn-sm press" onClick={() => void clearDay()}>
-            {end.estimate && !end.estimate.over ? 'Use the estimate' : 'Use month end'}
-          </button>
-          <button type="button" className="btn btn-secondary btn-sm press" onClick={() => setPicking(false)}>
-            Close
-          </button>
-        </div>
-      </Sheet>
-    </div>
-  );
-}
-
-/** A copy of `rec` without `key` (the same object when it has none). */
-function without<T>(rec: Record<string, T>, key: string): Record<string, T> {
-  if (!(key in rec)) return rec;
-  const next = { ...rec };
-  delete next[key];
-  return next;
-}
-
-const DAY_CHOICES: { value: Exclude<ClassMark, 'off'> | 'holiday'; label: string; Icon: typeof Check; on: string }[] = [
-  { value: 'present', label: 'All present', Icon: Check, on: 'bg-fg text-black' },
-  { value: 'absent', label: 'All absent', Icon: X, on: 'bg-det text-black' },
-  { value: 'holiday', label: 'Holiday', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
-];
-
-/** Each class: ✓ present, ✕ absent, – not taken (counted for neither side). */
-const CLASS_CHOICES: { value: ClassMark; label: string; Icon: typeof Check; on: string }[] = [
-  { value: 'present', label: 'Present', Icon: Check, on: 'bg-fg text-black' },
-  { value: 'absent', label: 'Absent', Icon: X, on: 'bg-det text-black' },
-  { value: 'off', label: 'Not taken', Icon: Minus, on: 'bg-raised-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--ink)/0.14)]' },
-];
-
-/**
- * One day of the forecast, class by class, the way Plan the day lays a day out: the whole
- * day at once on top, then each class present or absent. Every pick moves the projection
- * at once, here (each course: now → projected) and on the page behind.
- */
-function DayPlan({
-  titleId,
-  date,
-  isToday,
-  laterOnly,
-  periods,
-  holiday,
-  markOf,
-  onPick,
-  onDay,
-  course,
-  pct,
-  endLabel,
-  onClose,
-}: {
-  titleId: string;
-  date: Date;
-  isToday: boolean;
-  /** Today, with some classes already on the ERP or over: only the rest are here. */
-  laterOnly: boolean;
-  periods: TimetablePeriod[];
-  holiday: boolean;
-  markOf: (p: TimetablePeriod) => ClassMark;
-  onPick: (p: TimetablePeriod, v: ClassMark) => void;
-  onDay: (v: ClassMark | 'holiday') => void;
-  course: (code: string, title: string) => { name: string; now: number | null; after: number | null; tone: Status | null };
-  pct: (v: number) => string;
-  endLabel: string;
-  /** The panel's own close button (a sheet brings its own). */
-  onClose?: () => void;
-}) {
-  const n = periods.length;
-  const count = (v: ClassMark) => periods.filter((p) => markOf(p) === v).length;
-  const [here, away, off] = [count('present'), count('absent'), count('off')];
-  const dayOn = (v: ClassMark | 'holiday') => n > 0 && (v === 'holiday' ? holiday : (v === 'absent' ? away : here) === n);
-  return (
-    <div className={cn('@container', onClose ? 'p-4 sm:p-5' : '')}>
-      <div className={cn('flex items-start justify-between gap-3', !onClose && 'pr-11')}>
-        <div className="min-w-0">
-          <h2 id={titleId} className="h2 text-[20px]">
-            {date.toLocaleDateString('en-IN', { weekday: 'long' })}{' '}
-            <span className="font-sans text-[14px] font-medium tracking-normal text-fg-3">
-              {date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-              {isToday ? ' · today' : ''}
-            </span>
-          </h2>
-          <p className="mt-1 text-[13px] text-fg-3 tnum" aria-live="polite">
-            {holiday
-              ? 'A holiday: counted for neither side.'
-              : n === 0
-                ? 'No classes left on this day.'
-                : here === n
-                  ? `Going to ${n === 1 ? 'the one class' : `all ${n} classes`}`
-                  : away === n
-                    ? `Missing ${n === 1 ? 'the one class' : `all ${n} classes`}`
-                    : [here && `${here} present`, away && `${away} absent`, off && `${off} not taken`].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        {onClose && (
-          <button type="button" onClick={onClose} className="icon-btn press -mr-1 -mt-1 shrink-0" aria-label="Close">
-            <X size={16} weight="bold" />
-          </button>
-        )}
-      </div>
-
-      {n > 0 && (
-        <>
-          <div className="mt-4 flex gap-1 rounded-[14px] bg-black/40 p-1 hair" role="group" aria-label="The whole day">
-            {DAY_CHOICES.map((c, i) => {
-              const on = dayOn(c.value);
-              return (
-                <button
-                  key={c.value}
-                  type="button"
-                  // Keyboard focus lands on the day's first choice, not the close button before it.
-                  data-autofocus={i === 0 || undefined}
-                  aria-pressed={on}
-                  onClick={() => onDay(c.value)}
-                  className={cn(
-                    'press inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-2 text-[12.5px] font-semibold sm:h-9',
-                    on ? c.on : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
-                  )}
-                >
-                  <c.Icon size={13} weight="bold" aria-hidden className="hidden @[340px]:block" />
-                  {c.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <ol className="mt-3 flex flex-col gap-1.5" aria-label="Classes">
-            {periods.map((p, i) => {
-              const mark = markOf(p);
-              const c = course(p.subjectCode, p.subjectTitle);
-              const changed = c.now != null && c.after != null && c.after !== c.now;
-              const num = p.period.replace(/\D/g, '');
-              return (
-                <li
-                  // A timetable can list one course twice in a period (batches): the index keeps keys apart.
-                  key={`${i}|${p.period}|${p.subjectCode}`}
-                  className={cn(
-                    'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[16px] py-2 pl-2 pr-1.5 transition-[background-color,box-shadow,opacity] duration-200',
-                    mark === 'off' ? 'opacity-60 hair' : mark === 'absent' ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',
-                  )}
-                >
-                  <div className="text-center">
-                    <span className="figure block text-[17px] leading-none">{num}</span>
-                    <span className="clock mt-1 block text-[10.5px] text-fg-3">{clockOf(startOf(p)).split(' ')[0]}</span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-semibold leading-snug">{c.name}</p>
-                    <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-fg-2 tnum">
-                      <span className="truncate">{p.type ? COMPONENT_LABELS[p.type] : 'Class'}</span>
-                      {c.now != null && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span className={changed ? 'text-fg-3' : 'font-semibold'}>{pct(c.now)}%</span>
-                          {changed && (
-                            <>
-                              <ArrowRight size={10} className="shrink-0 text-fg-3" aria-hidden />
-                              <span className="sr-only">projected</span>
-                              <span data-tone={c.tone ?? 'none'} className="font-semibold text-tone">
-                                {pct(c.after!)}%
-                              </span>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <div className="flex gap-0.5 rounded-[12px] bg-black/40 p-0.5 hair" role="group" aria-label={`${c.name}, period ${num}`}>
-                    {CLASS_CHOICES.map((o) => {
-                      const on = mark === o.value;
-                      return (
-                        <button
-                          key={o.value}
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={o.label}
-                          title={o.label}
-                          onClick={() => onPick(p, o.value)}
-                          className={cn(
-                            'press inline-flex h-9 min-w-9 items-center justify-center rounded-[9px] px-2 text-[12px] font-semibold',
-                            on ? o.on : 'text-fg-2 hover:bg-white/[0.06] hover:text-fg',
-                          )}
-                        >
-                          <o.Icon size={13} weight="bold" aria-hidden />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </>
-      )}
-
-      <p className="mt-3.5 text-[12px] leading-relaxed text-fg-3 pretty">
-        {laterOnly ? 'Only today’s classes still to come; the rest are on the ERP or over. ' : ''}
-        ✓ present, ✕ absent, – not taken (counted for neither). Each course: now, then where it lands through {endLabel}.
-      </p>
+      <LastDaySheet
+        open={picking}
+        onClose={() => setPicking(false)}
+        estimate={end.estimate}
+        fmtDay={fmtDay}
+        month={pickerMonth}
+        onMonthChange={setPickerMonth}
+        saved={lastInstructionDay}
+        today={today}
+        startOfToday={startOfToday}
+        onPick={pickLastDay}
+        error={pickError}
+        onClear={clearDay}
+      />
     </div>
   );
 }

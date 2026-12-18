@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@/components/icons';
 import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { DayStrip, defaultDayOf, FULL_DAY, nextDateOf, WEEK_ORDER } from '@/components/day-strip';
 import { Empty, Footnote, Notice, PageHeader, TermLine } from '@/components/page';
@@ -44,7 +44,7 @@ function slotKey(date: string, p: TimetablePeriod) {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function PlanTheDay() {
-  const { snapshot, settings, holidays, roomChanges, timetable } = useStore();
+  const { snapshot, settings, holidays, roomChanges, timetable } = useStoreData();
   const now = useNow(60_000);
   const date = useMemo(() => new Date(now), [now]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);

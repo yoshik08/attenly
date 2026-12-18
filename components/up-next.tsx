@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, XCircle } from '@phosphor-icons/react';
+import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, XCircle } from '@/components/icons';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';

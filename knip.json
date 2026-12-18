@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["tests/**/*.test.ts", "tests/*.mjs", "tests/mock-erp/server.mjs", "tests/quality/**/*.mjs", "tests/perf/*.mjs", "scripts/**/*.mjs"],
+  "project": ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts", "tests/**/*.{ts,mjs}", "scripts/**/*.mjs", "*.{ts,mjs}"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": ["domhandler", "tailwindcss", "prettier"],
+  "rules": {
+    "exports": "warn",
+    "types": "warn",
+    "enumMembers": "warn",
+    "duplicates": "warn"
+  }
+}

@@ -3,7 +3,7 @@ import { withErpDeadline } from '@/lib/erp/client';
 import { localBody, localJson, openLogin, signedOut, withLocalErp } from '@/lib/local';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { withPersonalGpaDisplay } from '@/lib/gpa-display';
-import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, SYNC_STATUS } from '@/lib/sync-codes';
+import { classifySyncError, MANUAL_SLOW_MESSAGE, nothingUsable, SYNC_MESSAGES, SYNC_STATUS } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
 import { creditsReader, programOf, programRanker } from '@/lib/klef';
 import { MANUAL_BUDGET_MS, PATIENT_BUDGET_MS } from '@/lib/sync';
@@ -61,8 +61,8 @@ export async function POST(req: Request) {
       return { data, termOptions: s.termOptions };
     }));
     const { data, termOptions } = value;
-    if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
-      if (manual && Date.now() >= until - 250) throw coded('The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.', 'erp_slow');
+    if (nothingUsable(data.failed)) {
+      if (manual && Date.now() >= until - 250) throw coded(MANUAL_SLOW_MESSAGE, 'erp_slow');
       throw coded(SYNC_MESSAGES.erp_unreachable, 'erp_unreachable');
     }
     const program = await programOf(data.attendance.map((c) => c.code), { waitMs: 1_500 });

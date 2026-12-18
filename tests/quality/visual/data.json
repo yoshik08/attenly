@@ -1,0 +1,4495 @@
+{
+ "madeAt": "2026-12-18T06:02:51.053Z",
+ "account": "9900000001",
+ "snapshot": {
+  "universityId": "9900000001",
+  "term": {
+   "academicyear": "30",
+   "semesterid": "2",
+   "semester": "Even Sem",
+   "yearLabel": "2026-2027"
+  },
+  "syncedAt": "2026-12-18T06:02:51.053Z",
+  "attendance": [
+   {
+    "code": "24CS2201",
+    "title": "Design and Analysis of Algorithms",
+    "components": {
+     "L": {
+      "conducted": 40,
+      "attended": 34
+     },
+     "T": {
+      "conducted": 12,
+      "attended": 10
+     },
+     "P": {
+      "conducted": 22,
+      "attended": 18
+     },
+     "S": {
+      "conducted": 0,
+      "attended": 0
+     }
+    }
+   },
+   {
+    "code": "24CS2202",
+    "title": "Database Management Systems",
+    "components": {
+     "L": {
+      "conducted": 38,
+      "attended": 36
+     },
+     "T": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "P": {
+      "conducted": 22,
+      "attended": 20
+     },
+     "S": {
+      "conducted": 0,
+      "attended": 0
+     }
+    }
+   },
+   {
+    "code": "24CS2203",
+    "title": "Operating Systems",
+    "components": {
+     "L": {
+      "conducted": 38,
+      "attended": 29
+     },
+     "T": {
+      "conducted": 11,
+      "attended": 9
+     },
+     "P": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "S": {
+      "conducted": 0,
+      "attended": 0
+     }
+    }
+   },
+   {
+    "code": "24CS2204",
+    "title": "Computer Networks",
+    "components": {
+     "L": {
+      "conducted": 36,
+      "attended": 25
+     },
+     "T": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "P": {
+      "conducted": 18,
+      "attended": 12
+     },
+     "S": {
+      "conducted": 0,
+      "attended": 0
+     }
+    }
+   },
+   {
+    "code": "24MT2005",
+    "title": "Probability and Statistics",
+    "components": {
+     "L": {
+      "conducted": 36,
+      "attended": 33
+     },
+     "T": {
+      "conducted": 12,
+      "attended": 11
+     },
+     "P": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "S": {
+      "conducted": 0,
+      "attended": 0
+     }
+    }
+   },
+   {
+    "code": "24UC2203",
+    "title": "Technical Skills for Engineers",
+    "components": {
+     "L": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "T": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "P": {
+      "conducted": 0,
+      "attended": 0
+     },
+     "S": {
+      "conducted": 16,
+      "attended": 14
+     }
+    }
+   }
+  ],
+  "timetable": [
+   {
+    "day": "Mon",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2202",
+      "subjectTitle": "24CS2202-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P3",
+      "start": "11:00",
+      "end": "11:50",
+      "subjectCode": "24MT2005",
+      "subjectTitle": "24MT2005-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P5",
+      "start": "1:40",
+      "end": "2:30",
+      "subjectCode": "24CS2204",
+      "subjectTitle": "24CS2204-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     },
+     {
+      "period": "P6",
+      "start": "2:30",
+      "end": "3:20",
+      "subjectCode": "24CS2204",
+      "subjectTitle": "24CS2204-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     }
+    ]
+   },
+   {
+    "day": "Tue",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24CS2203",
+      "subjectTitle": "24CS2203-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-T - S-12 -RoomNo-C-214",
+      "room": "C-214",
+      "faculty": "",
+      "type": "T"
+     },
+     {
+      "period": "P3",
+      "start": "11:00",
+      "end": "11:50",
+      "subjectCode": "24CS2202",
+      "subjectTitle": "24CS2202-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     },
+     {
+      "period": "P4",
+      "start": "11:50",
+      "end": "12:40",
+      "subjectCode": "24CS2202",
+      "subjectTitle": "24CS2202-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     },
+     {
+      "period": "P5",
+      "start": "1:40",
+      "end": "2:30",
+      "subjectCode": "24MT2005",
+      "subjectTitle": "24MT2005-T - S-12 -RoomNo-C-214",
+      "room": "C-214",
+      "faculty": "",
+      "type": "T"
+     }
+    ]
+   },
+   {
+    "day": "Wed",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24CS2204",
+      "subjectTitle": "24CS2204-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P3",
+      "start": "11:00",
+      "end": "11:50",
+      "subjectCode": "24CS2203",
+      "subjectTitle": "24CS2203-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P5",
+      "start": "1:40",
+      "end": "2:30",
+      "subjectCode": "24UC2203",
+      "subjectTitle": "24UC2203-S - S-12 -RoomNo-R&D-2",
+      "room": "R&D-2",
+      "faculty": "",
+      "type": "S"
+     },
+     {
+      "period": "P6",
+      "start": "2:30",
+      "end": "3:20",
+      "subjectCode": "24UC2203",
+      "subjectTitle": "24UC2203-S - S-12 -RoomNo-R&D-2",
+      "room": "R&D-2",
+      "faculty": "",
+      "type": "S"
+     }
+    ]
+   },
+   {
+    "day": "Thu",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24MT2005",
+      "subjectTitle": "24MT2005-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2203",
+      "subjectTitle": "24CS2203-T - S-12 -RoomNo-C-214",
+      "room": "C-214",
+      "faculty": "",
+      "type": "T"
+     },
+     {
+      "period": "P3",
+      "start": "11:00",
+      "end": "11:50",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     },
+     {
+      "period": "P4",
+      "start": "11:50",
+      "end": "12:40",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-P - S-12 -RoomNo-Lab-4",
+      "room": "Lab-4",
+      "faculty": "",
+      "type": "P"
+     },
+     {
+      "period": "P5",
+      "start": "1:40",
+      "end": "2:30",
+      "subjectCode": "24CS2204",
+      "subjectTitle": "24CS2204-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     }
+    ]
+   },
+   {
+    "day": "Fri",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24CS2202",
+      "subjectTitle": "24CS2202-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2201",
+      "subjectTitle": "24CS2201-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P3",
+      "start": "11:00",
+      "end": "11:50",
+      "subjectCode": "24CS2203",
+      "subjectTitle": "24CS2203-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P4",
+      "start": "11:50",
+      "end": "12:40",
+      "subjectCode": "24MT2005",
+      "subjectTitle": "24MT2005-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     }
+    ]
+   },
+   {
+    "day": "Sat",
+    "periods": [
+     {
+      "period": "P1",
+      "start": "09:00",
+      "end": "09:50",
+      "subjectCode": "24CS2204",
+      "subjectTitle": "24CS2204-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     },
+     {
+      "period": "P2",
+      "start": "09:50",
+      "end": "10:40",
+      "subjectCode": "24CS2202",
+      "subjectTitle": "24CS2202-L - S-12 -RoomNo-C-301",
+      "room": "C-301",
+      "faculty": "",
+      "type": "L"
+     }
+    ]
+   }
+  ],
+  "internals": [],
+  "results": [],
+  "cgpaRows": [
+   {
+    "courseCode": "24CS1101",
+    "courseName": "Problem Solving with C",
+    "grade": "A+",
+    "gradePoint": 9,
+    "credits": 4,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Odd Sem"
+   },
+   {
+    "courseCode": "24MT1001",
+    "courseName": "Linear Algebra and Calculus",
+    "grade": "A",
+    "gradePoint": 8,
+    "credits": 4,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Odd Sem"
+   },
+   {
+    "courseCode": "24EC1101",
+    "courseName": "Digital Logic Design",
+    "grade": "O",
+    "gradePoint": 10,
+    "credits": 3,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Odd Sem"
+   },
+   {
+    "courseCode": "24CS1202",
+    "courseName": "Data Structures",
+    "grade": "A",
+    "gradePoint": 8,
+    "credits": 4,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Even Sem"
+   },
+   {
+    "courseCode": "24CS1203",
+    "courseName": "Object Oriented Programming",
+    "grade": "A+",
+    "gradePoint": 9,
+    "credits": 4,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Even Sem"
+   },
+   {
+    "courseCode": "24MT1102",
+    "courseName": "Discrete Mathematics",
+    "grade": "B+",
+    "gradePoint": 7,
+    "credits": 3,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Even Sem"
+   },
+   {
+    "courseCode": "24UC0001",
+    "courseName": "Global Logic Building Contest Practicum",
+    "grade": "P",
+    "gradePoint": 10,
+    "credits": 0,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Odd Sem"
+   },
+   {
+    "courseCode": "24UC0002",
+    "courseName": "Global Logic Building Contest Practicum",
+    "grade": "P",
+    "gradePoint": 8,
+    "credits": 0,
+    "status": "",
+    "academicYear": "2024-2025",
+    "semester": "Term3"
+   }
+  ],
+  "cgpa": 8.5,
+  "sgpaTerms": [
+   {
+    "key": "2024-2025::Odd Sem",
+    "academicYear": "2024-2025",
+    "semester": "Odd Sem",
+    "sgpa": 8.91,
+    "credits": 11
+   },
+   {
+    "key": "2024-2025::Even Sem",
+    "academicYear": "2024-2025",
+    "semester": "Even Sem",
+    "sgpa": 8.09,
+    "credits": 11
+   },
+   {
+    "key": "2024-2025::Term3",
+    "academicYear": "2024-2025",
+    "semester": "Term3",
+    "sgpa": null,
+    "credits": 0
+   }
+  ],
+  "feeOrders": [
+   {
+    "orderNo": "SBI:P-96539:T-1793586750",
+    "academicYear": "2026-2027",
+    "semester": "Even Sem",
+    "head": "TUITION FEE",
+    "subHead": "Semester-2 Tuition Fee",
+    "gateway": "ePay",
+    "currency": "INR",
+    "amount": 45000,
+    "orderDate": "2026-11-02",
+    "status": "success",
+    "gatewayRef": "0255910414",
+    "receiptHref": "/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Ffee_receipt&id=ord-1"
+   },
+   {
+    "orderNo": "HDF:P-96539:T-1793586629",
+    "academicYear": "2026-2027",
+    "semester": "Even Sem",
+    "head": "TUITION FEE",
+    "subHead": "Semester-2 Tuition Fee",
+    "gateway": "CCAVENUE",
+    "currency": "INR",
+    "amount": 100000,
+    "orderDate": "2026-11-02",
+    "status": "success",
+    "gatewayRef": "114958766236",
+    "receiptHref": "/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Ffee_receipt&id=ord-2"
+   },
+   {
+    "orderNo": "HDF:P-96539:T-1791714022",
+    "academicYear": "2026-2027",
+    "semester": "Odd Sem",
+    "head": "End Sem Exam Fee",
+    "subHead": "Regular Exam Fee",
+    "gateway": "CCAVENUE",
+    "currency": "INR",
+    "amount": 1500,
+    "orderDate": "2026-10-21",
+    "status": "pending",
+    "gatewayRef": "",
+    "receiptHref": "/index.php?r=feepayments%2Fstudentfeeorderdetailsinfo%2Ffee_receipt&id=ord-3"
+   }
+  ],
+  "classes": [
+   {
+    "date": "2026-08-03",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-02",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-03",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-04",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-07",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-08",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-09",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-10",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-11",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-14",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-15",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-16",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-17",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-18",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-21",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-22",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-23",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-24",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-25",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "T",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "T",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2201",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2201",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2201",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2201",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2201",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2201",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2201",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2201",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-02",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-03",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-04",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-07",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-08",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-09",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-10",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-11",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-14",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-15",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-16",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-17",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-18",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-21",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-22",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-23",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2202",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2202",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2202",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2202",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2202",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2202",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2202",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2202",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2203",
+    "period": "7",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2203",
+    "period": "8",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2203",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2203",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-02",
+    "code": "24CS2203",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-03",
+    "code": "24CS2203",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-04",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-07",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-08",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-09",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-10",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-11",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-14",
+    "code": "24CS2203",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-15",
+    "code": "24CS2203",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-16",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-17",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-18",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-21",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-22",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-23",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "T",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "T",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2203",
+    "period": "4",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2203",
+    "period": "5",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2203",
+    "period": "6",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2203",
+    "period": "7",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2203",
+    "period": "8",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2203",
+    "period": "1",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2203",
+    "period": "2",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2203",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-02",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-03",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-04",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-07",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-08",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-09",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-10",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-11",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-14",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-15",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-16",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-17",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-18",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-21",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "P",
+    "present": false
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24CS2204",
+    "period": "3",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24CS2204",
+    "period": "4",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24CS2204",
+    "period": "5",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24CS2204",
+    "period": "6",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24CS2204",
+    "period": "7",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24CS2204",
+    "period": "8",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24CS2204",
+    "period": "1",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24CS2204",
+    "period": "2",
+    "component": "P",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "L",
+    "present": false
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24MT2005",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24MT2005",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24MT2005",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24MT2005",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24MT2005",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24MT2005",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24MT2005",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24MT2005",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-25",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-26",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-27",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-28",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-31",
+    "code": "24MT2005",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-01",
+    "code": "24MT2005",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-02",
+    "code": "24MT2005",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-03",
+    "code": "24MT2005",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-04",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-07",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-08",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-09",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-10",
+    "code": "24MT2005",
+    "period": "5",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-11",
+    "code": "24MT2005",
+    "period": "6",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-14",
+    "code": "24MT2005",
+    "period": "7",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-15",
+    "code": "24MT2005",
+    "period": "8",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-16",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-17",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-18",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-09-21",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "L",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "T",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24MT2005",
+    "period": "5",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24MT2005",
+    "period": "6",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24MT2005",
+    "period": "7",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24MT2005",
+    "period": "8",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24MT2005",
+    "period": "1",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24MT2005",
+    "period": "2",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24MT2005",
+    "period": "3",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24MT2005",
+    "period": "4",
+    "component": "T",
+    "present": true
+   },
+   {
+    "date": "2026-08-03",
+    "code": "24UC2203",
+    "period": "1",
+    "component": "S",
+    "present": false
+   },
+   {
+    "date": "2026-08-04",
+    "code": "24UC2203",
+    "period": "2",
+    "component": "S",
+    "present": false
+   },
+   {
+    "date": "2026-08-05",
+    "code": "24UC2203",
+    "period": "3",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-06",
+    "code": "24UC2203",
+    "period": "4",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-07",
+    "code": "24UC2203",
+    "period": "5",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-10",
+    "code": "24UC2203",
+    "period": "6",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-11",
+    "code": "24UC2203",
+    "period": "7",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-12",
+    "code": "24UC2203",
+    "period": "8",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-13",
+    "code": "24UC2203",
+    "period": "1",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-14",
+    "code": "24UC2203",
+    "period": "2",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-17",
+    "code": "24UC2203",
+    "period": "3",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-18",
+    "code": "24UC2203",
+    "period": "4",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-19",
+    "code": "24UC2203",
+    "period": "5",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-20",
+    "code": "24UC2203",
+    "period": "6",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-21",
+    "code": "24UC2203",
+    "period": "7",
+    "component": "S",
+    "present": true
+   },
+   {
+    "date": "2026-08-24",
+    "code": "24UC2203",
+    "period": "8",
+    "component": "S",
+    "present": true
+   }
+  ],
+  "termOptions": {
+   "years": [
+    {
+     "id": "29",
+     "label": "2025-2026"
+    },
+    {
+     "id": "30",
+     "label": "2026-2027"
+    }
+   ],
+   "semesters": [
+    {
+     "id": "1",
+     "label": "Odd Sem"
+    },
+    {
+     "id": "2",
+     "label": "Even Sem"
+    }
+   ]
+  },
+  "issues": {},
+  "attendanceSyncedAt": "2026-12-18T06:02:51.053Z",
+  "program": null
+ },
+ "records": {
+  "marks": {
+   "terms": [
+    {
+     "academicyear": "30",
+     "yearLabel": "2026-2027",
+     "semesterid": "2",
+     "semester": "Even Sem"
+    },
+    {
+     "academicyear": "30",
+     "yearLabel": "2026-2027",
+     "semesterid": "1",
+     "semester": "Odd Sem"
+    },
+    {
+     "academicyear": "29",
+     "yearLabel": "2025-2026",
+     "semesterid": "2",
+     "semester": "Even Sem"
+    },
+    {
+     "academicyear": "29",
+     "yearLabel": "2025-2026",
+     "semesterid": "1",
+     "semester": "Odd Sem"
+    }
+   ],
+   "term": {
+    "academicyear": "30",
+    "yearLabel": "2026-2027",
+    "semesterid": "2",
+    "semester": "Even Sem"
+   },
+   "courses": [
+    {
+     "code": "24CS2201",
+     "title": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    },
+    {
+     "code": "24CS2202",
+     "title": "DATABASE MANAGEMENT SYSTEMS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    },
+    {
+     "code": "24CS2203",
+     "title": "OPERATING SYSTEMS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    },
+    {
+     "code": "24CS2204",
+     "title": "COMPUTER NETWORKS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    },
+    {
+     "code": "24MT2005",
+     "title": "PROBABILITY AND STATISTICS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    },
+    {
+     "code": "24UC2203",
+     "title": "TECHNICAL SKILLS FOR ENGINEERS",
+     "components": [
+      {
+       "name": "Mid-Term Examination (Descriptive)",
+       "marked": true,
+       "total": 24,
+       "max": 45,
+       "weight": 20,
+       "weighted": 10.667,
+       "parts": [
+        {
+         "label": "1.A",
+         "marks": 4,
+         "notWritten": false
+        },
+        {
+         "label": "1.B",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "1.C",
+         "marks": 0,
+         "notWritten": false
+        },
+        {
+         "label": "2.A",
+         "marks": 3,
+         "notWritten": false
+        },
+        {
+         "label": "2.B",
+         "marks": 2,
+         "notWritten": false
+        },
+        {
+         "label": "2.C",
+         "marks": 1,
+         "notWritten": false
+        },
+        {
+         "label": "3.A",
+         "marks": 5,
+         "notWritten": false
+        },
+        {
+         "label": "3.B",
+         "marks": null,
+         "notWritten": true
+        },
+        {
+         "label": "3.C",
+         "marks": 4,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "Practical Continuous Evaluation",
+       "marked": true,
+       "total": 93,
+       "max": 100,
+       "weight": 15,
+       "weighted": 13.95,
+       "parts": [
+        {
+         "label": "CO1",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO2",
+         "marks": 16,
+         "notWritten": false
+        },
+        {
+         "label": "CO3",
+         "marks": 14,
+         "notWritten": false
+        },
+        {
+         "label": "CO4",
+         "marks": 17,
+         "notWritten": false
+        },
+        {
+         "label": "CO5",
+         "marks": 15,
+         "notWritten": false
+        },
+        {
+         "label": "CO6",
+         "marks": 16,
+         "notWritten": false
+        }
+       ],
+       "remarks": ""
+      },
+      {
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "marked": false
+      }
+     ]
+    }
+   ],
+   "seating": [
+    {
+     "date": "2026-11-24",
+     "examType": "Mid-Term",
+     "slot": "FN",
+     "courseCode": "24CS2201",
+     "room": "C-204"
+    }
+   ],
+   "credits": {}
+  },
+  "papers": {
+   "papers": [
+    {
+     "courseCode": "24CS2201",
+     "courseName": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "exam": "Mid-Term Examination (Descriptive)",
+     "questions": [
+      {
+       "question": "1.A",
+       "max": 5,
+       "got": 4,
+       "notWritten": false
+      },
+      {
+       "question": "1.B",
+       "max": 7,
+       "got": 6.5,
+       "notWritten": false
+      },
+      {
+       "question": "2.A",
+       "max": 5,
+       "got": 2.5,
+       "notWritten": false
+      },
+      {
+       "question": "2.B",
+       "max": 7,
+       "got": 5,
+       "notWritten": false
+      }
+     ],
+     "hasScan": true
+    },
+    {
+     "courseCode": "24CS2203",
+     "courseName": "OPERATING SYSTEMS",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "exam": "Mid-Term Examination (Descriptive)",
+     "questions": [
+      {
+       "question": "1.A",
+       "max": 5,
+       "got": 3,
+       "notWritten": false
+      },
+      {
+       "question": "1.B",
+       "max": 7,
+       "got": 6.5,
+       "notWritten": false
+      },
+      {
+       "question": "2.A",
+       "max": 5,
+       "got": 2.5,
+       "notWritten": false
+      },
+      {
+       "question": "2.B",
+       "max": 7,
+       "got": null,
+       "notWritten": true
+      }
+     ],
+     "hasScan": false
+    }
+   ]
+  },
+  "profile": {
+   "profile": {
+    "name": "TEST STUDENT ONE",
+    "universityId": "9900000001",
+    "department": "Computer Science and Engineering",
+    "admissionDate": "04-08-2024",
+    "regulation": "R24",
+    "program": "UG"
+   },
+   "bus": [
+    {
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "bus": "212",
+     "route": "CAMPUS ROUTE NO 3",
+     "stage": "CAMPUS ROUTE NO 3 (BENZ CIRCLE) - BENZ CIRCLE",
+     "seat": "18",
+     "shift": "General Shift",
+     "fee": 42000,
+     "feeType": "Yearly(10 Months)"
+    },
+    {
+     "academicYear": "2026-2027",
+     "semester": "Odd Sem",
+     "bus": "214",
+     "route": "CAMPUS ROUTE NO 3",
+     "stage": "CAMPUS ROUTE NO 3 (BENZ CIRCLE) - BENZ CIRCLE",
+     "seat": "22",
+     "shift": "General Shift",
+     "fee": 46000,
+     "feeType": "Yearly(10 Months)"
+    }
+   ],
+   "counselling": [
+    {
+     "date": "2026-11-12",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "counsellor": "TEST COUNSELLOR",
+     "category": "Academic",
+     "with": "Parent",
+     "problem": "",
+     "remarks": "Called a parent about attendance in Computer Networks."
+    },
+    {
+     "date": "2026-11-10",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "counsellor": "TEST COUNSELLOR",
+     "category": "Academic",
+     "with": "Student",
+     "problem": "",
+     "remarks": "Discussed the mid-term plan and the lab record."
+    }
+   ]
+  },
+  "fees": {
+   "ledger": [
+    {
+     "academicYear": "2025-2026",
+     "studyYear": "1",
+     "semester": "1",
+     "gross": 150000,
+     "concession": 10000,
+     "toPay": 140000,
+     "paid": 140000,
+     "due": 0,
+     "receipts": [
+      {
+       "date": "2025-07-04",
+       "receiptNo": "KL-1000:1",
+       "amount": 140000
+      }
+     ]
+    },
+    {
+     "academicYear": "2026-2027",
+     "studyYear": "2",
+     "semester": "2",
+     "gross": 150000,
+     "concession": 5000,
+     "toPay": 145000,
+     "paid": 100000,
+     "due": 45000,
+     "receipts": [
+      {
+       "date": "2026-11-02",
+       "receiptNo": "SBI:P-96539:T-1793500001",
+       "amount": 45000
+      },
+      {
+       "date": "2026-10-28",
+       "receiptNo": "HDF:P-96539:T-1793500002",
+       "amount": 55000
+      }
+     ]
+    }
+   ],
+   "dues": [
+    {
+     "label": "Sem Fee",
+     "amount": 45000
+    }
+   ]
+  },
+  "circulars": {
+   "circulars": [
+    {
+     "id": "50003",
+     "subject": "Mid-term examination schedule for Even Sem 2026-27 – Reg.",
+     "note": "",
+     "date": "2026-11-16 10:12:00",
+     "hasDocument": true
+    },
+    {
+     "id": "50002",
+     "subject": "Campus closed on account of a public holiday – Reg.",
+     "note": "",
+     "date": "2026-11-11 09:30:00",
+     "hasDocument": false
+    },
+    {
+     "id": "50001",
+     "subject": "Hackathon registrations open – Reg.",
+     "note": "",
+     "date": "2026-10-29 17:05:00",
+     "hasDocument": true
+    }
+   ],
+   "total": 3
+  },
+  "courses": {
+   "classes": [
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2201",
+     "title": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "ltps": "L",
+     "section": "S-12",
+     "faculty": "Ravi Kumar"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2201",
+     "title": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "ltps": "T",
+     "section": "S-12",
+     "faculty": "Ravi Kumar"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2201",
+     "title": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "ltps": "P",
+     "section": "S-12-A",
+     "faculty": "Sita Lakshmi"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2202",
+     "title": "DATABASE MANAGEMENT SYSTEMS",
+     "ltps": "L",
+     "section": "S-12",
+     "faculty": "Anil Varma"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2202",
+     "title": "DATABASE MANAGEMENT SYSTEMS",
+     "ltps": "P",
+     "section": "S-12-B",
+     "faculty": "Anil Varma"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2203",
+     "title": "OPERATING SYSTEMS",
+     "ltps": "L",
+     "section": "S-12",
+     "faculty": "Meena Rao"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24CS2203",
+     "title": "OPERATING SYSTEMS",
+     "ltps": "T",
+     "section": "S-12",
+     "faculty": "Meena Rao"
+    },
+    {
+     "studyYear": "2",
+     "academicYear": "2026-2027",
+     "semester": "Even Sem",
+     "code": "24UC2203",
+     "title": "TECHNICAL SKILLS FOR ENGINEERS",
+     "ltps": "S",
+     "section": "S-12",
+     "faculty": "Kiran Babu"
+    },
+    {
+     "studyYear": "1",
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "code": "24CS1101",
+     "title": "PROBLEM SOLVING WITH C",
+     "ltps": "L",
+     "section": "S-30",
+     "faculty": "Lakshmi Prasad"
+    },
+    {
+     "studyYear": "1",
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "code": "24CS1101",
+     "title": "PROBLEM SOLVING WITH C",
+     "ltps": "P",
+     "section": "S-30-A",
+     "faculty": "Lakshmi Prasad"
+    },
+    {
+     "studyYear": "1",
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "code": "24MT1001",
+     "title": "LINEAR ALGEBRA AND CALCULUS",
+     "ltps": "L",
+     "section": "S-30",
+     "faculty": "Suresh Naidu"
+    },
+    {
+     "studyYear": "1",
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "code": "24MT1001",
+     "title": "LINEAR ALGEBRA AND CALCULUS",
+     "ltps": "T",
+     "section": "S-30",
+     "faculty": "Suresh Naidu"
+    },
+    {
+     "studyYear": "1",
+     "academicYear": "2025-2026",
+     "semester": "Odd Sem",
+     "code": "24EC1101",
+     "title": "DIGITAL LOGIC DESIGN",
+     "ltps": "L",
+     "section": "S-30",
+     "faculty": "Padma Devi"
+    }
+   ]
+  },
+  "handouts": {
+   "terms": [
+    {
+     "academicyear": "30",
+     "yearLabel": "2026-2027",
+     "semesterid": "2",
+     "semester": "Even Sem"
+    },
+    {
+     "academicyear": "30",
+     "yearLabel": "2026-2027",
+     "semesterid": "1",
+     "semester": "Odd Sem"
+    },
+    {
+     "academicyear": "29",
+     "yearLabel": "2025-2026",
+     "semesterid": "2",
+     "semester": "Even Sem"
+    },
+    {
+     "academicyear": "29",
+     "yearLabel": "2025-2026",
+     "semesterid": "1",
+     "semester": "Odd Sem"
+    }
+   ],
+   "term": {
+    "academicyear": "30",
+    "yearLabel": "2026-2027",
+    "semesterid": "2",
+    "semester": "Even Sem"
+   },
+   "handouts": [
+    {
+     "code": "24CS2201",
+     "title": "DESIGN AND ANALYSIS OF ALGORITHMS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "code": "24CS2202",
+     "title": "DATABASE MANAGEMENT SYSTEMS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "code": "24CS2203",
+     "title": "OPERATING SYSTEMS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "code": "24CS2204",
+     "title": "COMPUTER NETWORKS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "code": "24MT2005",
+     "title": "PROBABILITY AND STATISTICS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "code": "24UC2203",
+     "title": "TECHNICAL SKILLS FOR ENGINEERS",
+     "credits": 4,
+     "ltps": "3-0-2-0",
+     "components": [
+      {
+       "type": "End Semester Summative Evaluation",
+       "name": "End Semester Exam",
+       "weight": 40,
+       "max": 90
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Practical Continuous Evaluation",
+       "weight": 15,
+       "max": 100
+      },
+      {
+       "type": "In Semester Formative Evaluation",
+       "name": "Home Assignment and Textbook",
+       "weight": 5,
+       "max": 60
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "Mid-Term Examination (Descriptive)",
+       "weight": 20,
+       "max": 45
+      },
+      {
+       "type": "In Semester Summative Evaluation",
+       "name": "MOOCs Evaluation (Certificate + Test)",
+       "weight": 20,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  "grades": {
+   "summary": {
+    "registeredCredits": null,
+    "declaredCredits": null,
+    "obtainedCredits": null,
+    "awaitingCredits": null,
+    "cumulative": null,
+    "cgpa": 8.5,
+    "notDeclared": [],
+    "degreeNote": null
+   },
+   "courses": [
+    {
+     "code": "24CS1101",
+     "academicYear": "2024-2025",
+     "semester": "Odd Sem",
+     "internal": 50,
+     "external": 32,
+     "total": 82,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Odd Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24CS1101"
+      ],
+      [
+       "Course Desc",
+       "Problem Solving with C"
+      ],
+      [
+       "Grade",
+       "A+"
+      ],
+      [
+       "Grade Point",
+       "9"
+      ],
+      [
+       "Credits",
+       "4"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "50"
+      ],
+      [
+       "External Marks",
+       "32"
+      ],
+      [
+       "Total Marks",
+       "82"
+      ]
+     ]
+    },
+    {
+     "code": "24MT1001",
+     "academicYear": "2024-2025",
+     "semester": "Odd Sem",
+     "internal": 44,
+     "external": 29,
+     "total": 73,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Odd Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24MT1001"
+      ],
+      [
+       "Course Desc",
+       "Linear Algebra and Calculus"
+      ],
+      [
+       "Grade",
+       "A"
+      ],
+      [
+       "Grade Point",
+       "8"
+      ],
+      [
+       "Credits",
+       "4"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "44"
+      ],
+      [
+       "External Marks",
+       "29"
+      ],
+      [
+       "Total Marks",
+       "73"
+      ]
+     ]
+    },
+    {
+     "code": "24EC1101",
+     "academicYear": "2024-2025",
+     "semester": "Odd Sem",
+     "internal": 55,
+     "external": 36,
+     "total": 91,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Odd Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24EC1101"
+      ],
+      [
+       "Course Desc",
+       "Digital Logic Design"
+      ],
+      [
+       "Grade",
+       "O"
+      ],
+      [
+       "Grade Point",
+       "10"
+      ],
+      [
+       "Credits",
+       "3"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "55"
+      ],
+      [
+       "External Marks",
+       "36"
+      ],
+      [
+       "Total Marks",
+       "91"
+      ]
+     ]
+    },
+    {
+     "code": "24CS1202",
+     "academicYear": "2024-2025",
+     "semester": "Even Sem",
+     "internal": 44,
+     "external": 29,
+     "total": 73,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Even Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24CS1202"
+      ],
+      [
+       "Course Desc",
+       "Data Structures"
+      ],
+      [
+       "Grade",
+       "A"
+      ],
+      [
+       "Grade Point",
+       "8"
+      ],
+      [
+       "Credits",
+       "4"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "44"
+      ],
+      [
+       "External Marks",
+       "29"
+      ],
+      [
+       "Total Marks",
+       "73"
+      ]
+     ]
+    },
+    {
+     "code": "24CS1203",
+     "academicYear": "2024-2025",
+     "semester": "Even Sem",
+     "internal": 50,
+     "external": 32,
+     "total": 82,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Even Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24CS1203"
+      ],
+      [
+       "Course Desc",
+       "Object Oriented Programming"
+      ],
+      [
+       "Grade",
+       "A+"
+      ],
+      [
+       "Grade Point",
+       "9"
+      ],
+      [
+       "Credits",
+       "4"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "50"
+      ],
+      [
+       "External Marks",
+       "32"
+      ],
+      [
+       "Total Marks",
+       "82"
+      ]
+     ]
+    },
+    {
+     "code": "24MT1102",
+     "academicYear": "2024-2025",
+     "semester": "Even Sem",
+     "internal": 39,
+     "external": 25,
+     "total": 64,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Even Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24MT1102"
+      ],
+      [
+       "Course Desc",
+       "Discrete Mathematics"
+      ],
+      [
+       "Grade",
+       "B+"
+      ],
+      [
+       "Grade Point",
+       "7"
+      ],
+      [
+       "Credits",
+       "3"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "39"
+      ],
+      [
+       "External Marks",
+       "25"
+      ],
+      [
+       "Total Marks",
+       "64"
+      ]
+     ]
+    },
+    {
+     "code": "24UC0001",
+     "academicYear": "2024-2025",
+     "semester": "Odd Sem",
+     "internal": 55,
+     "external": 36,
+     "total": 91,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Odd Sem"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24UC0001"
+      ],
+      [
+       "Course Desc",
+       "Global Logic Building Contest Practicum"
+      ],
+      [
+       "Grade",
+       "P"
+      ],
+      [
+       "Grade Point",
+       "10"
+      ],
+      [
+       "Credits",
+       "0"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "55"
+      ],
+      [
+       "External Marks",
+       "36"
+      ],
+      [
+       "Total Marks",
+       "91"
+      ]
+     ]
+    },
+    {
+     "code": "24UC0002",
+     "academicYear": "2024-2025",
+     "semester": "Term3",
+     "internal": 44,
+     "external": 29,
+     "total": 73,
+     "fields": [
+      [
+       "Acy",
+       "2024-2025"
+      ],
+      [
+       "Sem",
+       "Term3"
+      ],
+      [
+       "Offering Year",
+       "1"
+      ],
+      [
+       "Course Code",
+       "24UC0002"
+      ],
+      [
+       "Course Desc",
+       "Global Logic Building Contest Practicum"
+      ],
+      [
+       "Grade",
+       "P"
+      ],
+      [
+       "Grade Point",
+       "8"
+      ],
+      [
+       "Credits",
+       "0"
+      ],
+      [
+       "Promotion Status",
+       "P"
+      ],
+      [
+       "Internal Marks",
+       "44"
+      ],
+      [
+       "External Marks",
+       "29"
+      ],
+      [
+       "Total Marks",
+       "73"
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

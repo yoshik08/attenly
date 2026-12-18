@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, X } from '@phosphor-icons/react';
-import { useStore } from './store';
+import { ArrowCounterClockwise, X } from '@/components/icons';
+import { useStoreData } from './store';
 import { useRecord } from './records';
 import { RecordLine, RecordProblem, RecordSkeleton, marks, nameCase } from './record-ui';
 import { Figure } from './motion';
 import { Segmented } from './segmented';
 import { cn } from './cn';
-import { averageSoFar, buildEstimates, project, sameTermName, splitAnnounced, type CourseEstimate, type Expectations, type OlderPending } from '@/lib/estimate';
+import { averageSoFar, buildEstimates, handoutsForTerm, project, sameTermName, splitAnnounced, type CourseEstimate, type Expectations, type OlderPending } from '@/lib/estimate';
 import type { GradeRow } from '@/lib/gpa';
 
 const STORE_PREFIX = 'attenly:estimate:v1:';
@@ -67,7 +67,7 @@ export function EstimateCgpa({
   olderPending?: OlderPending[];
   onClose: () => void;
 }) {
-  const { snapshot, active } = useStore();
+  const { snapshot, active } = useStoreData();
   // The synced term unless a year and semester were picked here (kept for this account only).
   const termKey = `${TERM_PREFIX}${active ?? '-'}`;
   const [picked, setPicked] = useState<Pick | null>(null);
@@ -91,7 +91,8 @@ export function EstimateCgpa({
 
   const term = internals.data?.term ?? handouts.data?.term ?? null;
   const all = useMemo(
-    () => buildEstimates(internals.data?.courses ?? [], handouts.data?.handouts ?? [], internals.data?.credits),
+    // A handout read for another term than the internals (the ERP's answer to a term it lacks) isn't this term's plan.
+    () => buildEstimates(internals.data?.courses ?? [], handoutsForTerm(internals.data?.term, handouts.data), internals.data?.credits),
     [internals.data, handouts.data],
   );
   // Only what the ERP hasn't graded yet: a course already on My CGPA keeps the ERP's grade.
@@ -177,8 +178,8 @@ export function EstimateCgpa({
 
   const fallback = saved.fallback ?? average ?? 75;
   const projection = useMemo(
-    () => project(courses, saved.expect, saved.credits, pastRows, fallback),
-    [courses, saved, pastRows, fallback],
+    () => project(courses, saved.expect, saved.credits, pastRows, fallback, term),
+    [courses, saved, pastRows, fallback, term],
   );
   const missingCredits = courses.filter((c) => c.credits == null && saved.credits[c.code] == null);
   const loading = (internals.loading || handouts.loading) && courses.length === 0;

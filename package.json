@@ -8,10 +8,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test tests/parsers.test.ts tests/records.test.ts tests/solve.test.ts tests/gpa.test.ts tests/estimate.test.ts tests/math.test.ts tests/insights.test.ts tests/prefs.test.ts tests/seal.test.ts tests/sync.test.ts tests/local.test.ts tests/calendar.test.ts tests/motion.test.ts tests/program.test.ts tests/timings.test.ts tests/bunk.test.ts tests/regressions.test.ts",
+    "test": "tsx --test tests/parsers.test.ts tests/records.test.ts tests/solve.test.ts tests/gpa.test.ts tests/estimate.test.ts tests/math.test.ts tests/insights.test.ts tests/prefs.test.ts tests/seal.test.ts tests/sync.test.ts tests/local.test.ts tests/calendar.test.ts tests/motion.test.ts tests/program.test.ts tests/timings.test.ts tests/bunk.test.ts tests/regressions.test.ts tests/snapshots.test.ts tests/icons.test.ts tests/store-modules.test.ts tests/forecast.test.ts tests/timetable-week.test.ts tests/audit-p0.test.ts tests/audit-p0-sync.test.ts tests/audit-p0-local.test.ts",
     "test:e2e": "node tests/e2e.mjs",
     "typecheck": "tsc --noEmit",
-    "stack": "node tests/stack.mjs"
+    "stack": "node tests/stack.mjs",
+    "test:quality": "node --import ./tests/quality/isolation.mjs --import tsx --test tests/quality/isolation.test.ts tests/quality/upgrade.test.ts",
+    "quality:deadcode": "knip --no-progress",
+    "quality:format": "scripts/quality/format-check.sh",
+    "quality:bundle": "node tests/quality/bundle-size.mjs --check",
+    "quality:runtime": "node tests/quality/runtime-metrics.mjs",
+    "quality:upgrade": "scripts/quality/upgrade-check.sh",
+    "quality:upgrade:browser": "node tests/quality/upgrade/browser.mjs",
+    "visual:shoot": "node tests/quality/visual/visual.mjs shoot",
+    "visual:compare": "node tests/quality/visual/visual.mjs compare"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -35,8 +44,10 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
+    "knip": "6.56.2",
     "mongodb-memory-server": "^11.3.0",
     "playwright": "^1.64.1",
+    "prettier": "3.10.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"

@@ -1,14 +1,14 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ClockCounterClockwise } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { ClockCounterClockwise } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, type ComponentKey } from '@/lib/math';
-import { aheadToday, clockOf, courseTitle, endOf, minutesOf, sortPeriods, startOf, WEEK } from '@/lib/insights';
+import { aheadToday, clockOf, courseTitle, endOf, minutesOf, periodNumber, sortPeriods, startOf, WEEK } from '@/lib/insights';
 import type { ClassRecord } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
 import { termText } from '@/lib/terms';
@@ -50,7 +50,7 @@ export default function HistoryPage() {
 }
 
 function History() {
-  const { snapshot, holidays, timetable } = useStore();
+  const { snapshot, holidays, timetable } = useStoreData();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const classes = useMemo(() => snapshot?.classes ?? [], [snapshot]);
@@ -89,7 +89,7 @@ function History() {
     const date = new Date(`${day}T00:00:00`);
     const slots = Number.isNaN(date.getTime()) ? [] : sortPeriods(timetable.find((t) => t.day === WEEK[date.getDay()])?.periods ?? []);
     const timeOf = (period: string) => {
-      const slot = slots.find((p) => p.period.replace(/\D/g, '') === period);
+      const slot = slots.find((p) => periodNumber(p.period) === periodNumber(period));
       return slot ? startOf(slot) : '';
     };
     const rows: DayRow[] = [];
@@ -119,7 +119,7 @@ function History() {
     if (inTerm) {
       for (const p of slots) {
         const period = p.period.replace(/\D/g, '');
-        if (rows.some((r) => r.code === p.subjectCode && r.period === period)) continue;
+        if (rows.some((r) => r.code === p.subjectCode && periodNumber(r.period) === periodNumber(period))) continue;
         if (isToday && !over(p)) continue;
         rows.push({
           key: `t-${p.period}-${p.subjectCode}`,

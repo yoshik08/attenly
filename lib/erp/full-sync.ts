@@ -24,12 +24,12 @@ import {
 import {
   parseAttendance,
   isAttendanceAnswer,
+  isGridAnswer,
   parseTimetable,
   parseCgpa,
   parseFeeOrderPages,
   parseRegister,
   parseRegisterLinks,
-  computeGpa,
   type InternalRow,
   type ResultRow,
   type CgpaRow,
@@ -38,6 +38,7 @@ import {
   type ClassRecord,
 } from './parsers';
 import { fetchSolvedCaptcha } from './autocaptcha';
+import { computeGpa } from '../gpa';
 import { coded } from './errors';
 import type { SubjectAttendance } from '../math';
 import { termCandidates, type Term } from '../terms';
@@ -380,9 +381,12 @@ async function pullTerm(
   const settled = await Promise.allSettled([
     attendanceHtml,
     fetchTimetableHtml(session, term).then(({ html }) => {
+      // A maintenance or error page served as a plain 200 is a failed read, not a week without classes.
+      if (!isGridAnswer(html)) throw new Error('the ERP answered the timetable without a table');
       timetable = parseTimetable(html);
     }),
     fetchCgpaHtml(session).then(async ({ html }) => {
+      if (!isGridAnswer(html)) throw new Error('the ERP answered My CGPA without a table');
       cgpaRows = parseCgpa(html);
       const failed = cgpaRows.filter((r) => r.grade.trim().toUpperCase() === 'F').map((r) => r.courseCode);
       if (failed.length > 0 && opts.credits) {
@@ -396,6 +400,8 @@ async function pullTerm(
       if (pages.slice(1).some((html) => parseFeeOrderPages([html]).length === 0)) {
         throw new Error('a page of fee orders came back without orders');
       }
+      // The first page may rightly hold none (no online payment yet), but only as the ERP's grid.
+      if (!isGridAnswer(pages[0] ?? '')) throw new Error('the ERP answered the fee orders without a table');
       feeOrders = parseFeeOrderPages(pages);
     }),
   ]);
@@ -469,6 +475,8 @@ async function readRegisters(
       return;
     }
     if (r.value === late) return;
+    // A register that came back as a maintenance page is a register not read (History keeps its copy).
+    if (!isGridAnswer(r.value.html)) return;
     ok++;
     classes = classes.concat(parseRegister(r.value.html, links[i].code, links[i].component));
   });
