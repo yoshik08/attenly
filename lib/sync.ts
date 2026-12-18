@@ -10,9 +10,10 @@ import { sameTermIds, termFromIds, type Term } from './terms';
 import { creditsReader, programOf, programRanker } from './klef';
 import { hintIsRunning } from './program';
 import { betterProgram } from './local-snapshot';
+import { FRESH_MS, freshAt } from './freshness';
 
-/** Cloud data younger than this is served as-is; older data triggers a sync (3 min). */
-export const FRESH_MS = 180_000;
+export { FRESH_MS } from './freshness';
+
 /** A crashed sync releases its lock after this long. */
 const LOCK_MS = 150_000;
 /**
@@ -69,15 +70,6 @@ async function stillLinked(googleId: string, universityId: string): Promise<bool
   return Boolean(now && findAccount(now, universityId));
 }
 
-/**
- * When a snapshot's data was last all read: its sync, or for a sync that couldn't read the
- * attendance, the last sync that did (a partial sync doesn't make stale attendance fresh).
- */
-function freshAt(doc: SnapshotDoc): number {
-  const synced = new Date(doc.syncedAt).getTime();
-  if (doc.attendanceSyncedAt === undefined) return synced;
-  return Math.min(synced, doc.attendanceSyncedAt ? new Date(doc.attendanceSyncedAt).getTime() : 0);
-}
 const classify = classifySyncError;
 
 /** Resolve `p`, or give up at `at` with a coded, readable timeout. */

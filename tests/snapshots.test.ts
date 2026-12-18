@@ -17,6 +17,7 @@ import type { ProgramInfo } from '../lib/program';
 import * as snapshots from '../lib/db/snapshots';
 import * as local from '../lib/local-snapshot';
 import { labelledTerm, sameTermIds, termFromIds } from '../lib/terms';
+import { FRESH_MS, freshAt } from '../lib/freshness';
 
 /* ------------------------------------------------------------------ */
 /* An in-memory `snapshots` collection: only what lib/db/snapshots.ts calls */
@@ -355,7 +356,8 @@ test('term ids from the browser are checked before use', () => {
 });
 
 test('two terms are the same term by their ids, whatever their labels say', () => {
-  assert.equal(sameTermIds(EVEN, { ...EVEN, semester: 'Even Semester', yearLabel: undefined }), true);
+  const relabelled = { ...EVEN, semester: 'Even Semester', yearLabel: undefined };
+  assert.equal(sameTermIds(EVEN, relabelled), true);
   assert.equal(sameTermIds(EVEN, ODD), false);
   assert.equal(sameTermIds(EVEN, { ...EVEN, academicyear: '31' }), false);
   assert.equal(sameTermIds(null, EVEN), false);
@@ -365,4 +367,20 @@ test('two terms are the same term by their ids, whatever their labels say', () =
   const bare = { academicyear: '30', semesterid: '1', semester: '' };
   assert.equal(labelledTerm(bare, null), bare);
   assert.equal(labelledTerm(EVEN, OPTIONS), EVEN);
+});
+
+test('fresh: a snapshot counts from its sync, or from the older read of attendance it kept', () => {
+  assert.equal(FRESH_MS, 180_000);
+  const synced = Date.parse(T2);
+  // As the server stores it (Dates) and as the browser gets it (strings), alike.
+  assert.equal(freshAt({ syncedAt: new Date(T2) }), synced, 'stored before attendanceSyncedAt existed');
+  assert.equal(freshAt({ syncedAt: T2, attendanceSyncedAt: T2 }), synced);
+  assert.equal(freshAt({ syncedAt: new Date(T2), attendanceSyncedAt: new Date(T1) }), Date.parse(T1), 'kept attendance is as old as its read');
+  assert.equal(freshAt({ syncedAt: T2, attendanceSyncedAt: T1 }), Date.parse(T1));
+  assert.equal(freshAt({ syncedAt: T2, attendanceSyncedAt: null }), 0, 'never read for this term: never fresh');
+  // What the browser is handed keeps the server's answer.
+  const stored = { universityId: U, term: EVEN, termKey: '', syncedAt: new Date(T2), attendanceSyncedAt: new Date(T1) } as unknown as snapshots.SnapshotDoc;
+  assert.equal(freshAt(snapshots.toClientSnapshot(stored)), freshAt(stored));
+  const old = { ...stored, attendanceSyncedAt: undefined };
+  assert.equal(freshAt(snapshots.toClientSnapshot(old)), freshAt(old));
 });

@@ -19,6 +19,7 @@ import type { AccountView } from '@/lib/db/users';
 import type { Dataset } from '@/lib/erp/full-sync';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { keepFailed } from '@/lib/local-snapshot';
+import { FRESH_MS, freshAt } from '@/lib/freshness';
 import { hintIsRunning } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
 import { LOCAL_KEY, localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
@@ -305,14 +306,6 @@ function takeEarlyData(account: string | null): Promise<Loaded> | null {
   return early.res;
 }
 
-/** When a snapshot's data was last all read: its sync, or the older read of attendance a partial sync kept. */
-function freshAt(snap: ClientSnapshot): number {
-  const synced = new Date(snap.syncedAt).getTime();
-  if (snap.attendanceSyncedAt === undefined) return synced;
-  const att = snap.attendanceSyncedAt ? new Date(snap.attendanceSyncedAt).getTime() : 0;
-  return Math.min(synced, att);
-}
-
 const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
 
 /** How long Force sync waits for the ERP at most (the server's PATIENT_BUDGET_MS, for the words on screen). */
@@ -331,7 +324,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     accounts: [],
     active: null,
     snapshot: null,
-    freshMs: 180_000,
+    freshMs: FRESH_MS,
     skew: 0,
     loadError: null,
     sync: IDLE_SYNC,
