@@ -102,7 +102,12 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
         // Signed out meanwhile, or signed in again (another account, or this one with a newer
         // login): this answer belongs to a sign-in that is gone and changes nothing.
-        if (stateRef.current.active !== loc.universityId || !isLocalSignIn(loc.key)) return null;
+        if (stateRef.current.active !== loc.universityId || !isLocalSignIn(loc.key)) {
+          // Signed in again with the same ID (another tab): the new sign-in's data shows, and
+          // this tab's "Syncing…" ends instead of waiting for its next sync.
+          if (stateRef.current.active === loc.universityId) setState((p) => (p.sync.running ? { ...p, sync: { ...p.sync, running: false } } : p));
+          return null;
+        }
         if (d.ok && d.snapshot) {
           // Kept over the copy stored now (another tab may have synced meanwhile), not the one read
           // before asking; and never over a newer one.
