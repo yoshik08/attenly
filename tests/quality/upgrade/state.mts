@@ -97,6 +97,44 @@ const pull = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+/**
+ * Sets the clock to `at` (Date.now() and new Date()) and returns what puts it back: tokens in a
+ * committed fixture were made at one moment, and their own expiry is checked against that moment.
+ */
+function pinClock(at: number): () => void {
+  const Real = globalThis.Date;
+  class Pinned extends Real {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(at);
+      else super(...(args as [number]));
+    }
+  }
+  // Assigned rather than declared in the class body (Tailwind scans this file for class names).
+  Pinned.now = () => at;
+  globalThis.Date = Pinned as DateConstructor;
+  return () => {
+    globalThis.Date = Real;
+  };
+}
+
+function atTime<R>(at: number, fn: () => R): R {
+  const restore = pinClock(at);
+  try {
+    return fn();
+  } finally {
+    restore();
+  }
+}
+
+async function atTimeAsync<R>(at: number, fn: () => Promise<R>): Promise<R> {
+  const restore = pinClock(at);
+  try {
+    return await fn();
+  } finally {
+    restore();
+  }
+}
+
 /** The state `root`'s code writes: tokens, user documents, snapshots (MONGODB_URI must be a disposable server). */
 export async function produce(root: string, db: Db, label: string): Promise<State> {
   setEnv({ SESSION_SECRET: SECRETS.OLD_SESSION_SECRET, SESSION_SECRET_PREVIOUS: undefined, NEXTAUTH_SECRET: SECRETS.NEXTAUTH_SECRET });
@@ -184,16 +222,34 @@ export async function consume(root: string, db: Db, state: State): Promise<strin
   assert.equal(seal.openPassword(B, t.seal), null, 'a seal opens only for its own account');
   checked.push('encrypted passwords (current and rotated key)');
   assert.deepEqual(local.openLogin(t.localLogin), { universityId: A, password: PASS_A }, 'sealed local login');
-  const erp = local.openErp(t.localErp, A);
+  // A sealed ERP session expires a few hours after it was sealed (lib/local.ts), so a committed
+  // fixture can't be opened at today's date. Its expiry is found from the token itself (it opens
+  // up to that moment and never after), then it is checked on both sides of it.
+  const opens = (at: number) => atTime(at, () => local.openErp(t.localErp, A)) != null;
+  let open = 0;
+  let closed = Date.now();
+  if (opens(closed)) [open, closed] = [closed, closed + 366 * 24 * 3600_000];
+  assert.ok(opens(open) && !opens(closed), 'sealed ERP session opens before its expiry and not after');
+  while (closed - open > 1) {
+    const mid = Math.floor((open + closed) / 2);
+    if (opens(mid)) open = mid;
+    else closed = mid;
+  }
+  const erp = atTime(open, () => local.openErp(t.localErp, A));
   assert.equal(erp?.csrf, 'csrf-synthetic', 'sealed ERP session');
-  assert.equal(local.openErp(t.localErp, B), null, 'an ERP session opens only for its own account');
+  assert.equal(
+    atTime(open, () => local.openErp(t.localErp, B)),
+    null,
+    'an ERP session opens only for its own account',
+  );
   checked.push('local sign-in and sealed ERP session');
   const w = widget.verifyWidget(t.widget);
   assert.equal(w?.u, A, 'widget link');
   assert.equal(w?.s.target, 80);
   assert.deepEqual(calendar.verifyCalendar(t.calendar), { g: G1, u: A }, 'calendar link');
   checked.push('widget and calendar links');
-  const jwt = await decode({ token: t.nextAuthJwt, secret: SECRETS.NEXTAUTH_SECRET });
+  // Made at the same moment as the ERP session above: read as of then (it carries a 30-day expiry).
+  const jwt = await atTimeAsync(open, () => decode({ token: t.nextAuthJwt, secret: SECRETS.NEXTAUTH_SECRET }));
   assert.equal(jwt?.sub, G1, 'Google session cookie');
   checked.push('Google (NextAuth) session');
 
