@@ -93,6 +93,11 @@ export const DEFAULT_TCBR: TcbrSettings = { enabled: false, perCourse: {} };
 
 /** Budgets stop counting here; anything beyond reads as "plenty". */
 export const BUDGET_CAP = 999;
+/**
+ * Classes still to attend are counted exactly up to this many; past it a target reads as
+ * out of reach (only a target the figure can never get to, or a degenerate weight, gets there).
+ */
+const NEEDED_LIMIT = 1_000_000;
 
 /**
  * ceil(num / den × 100) without floating-point drift: 7/100 is 7%, not 8%.
@@ -226,8 +231,13 @@ export function componentBudget(
   k: ComponentKey,
   tcbr?: TcbrMap,
   exact = false,
+  /**
+   * The type is on the timetable but has no class on the register yet: budgeted all the
+   * same, since its first classes already move the figure (weightedSums counts planned ones).
+   */
+  scheduled = false,
 ): Budget | null {
-  if (effectiveConducted(subj, k, tcbr) <= 0) return null;
+  if (!scheduled && effectiveConducted(subj, k, tcbr) <= 0) return null;
   const sandbox = exact ? sandboxExact : sandboxPct;
   const current = (exact ? weightedExact : weightedPct)(subj, weights, tcbr);
   if (current == null) return null;
@@ -246,12 +256,28 @@ export function componentBudget(
     }
     return { spare, needed: 0 };
   }
-  for (let n = 1; n <= BUDGET_CAP; n++) {
+  const reaches = (n: number) => {
     plan[k].attend = n;
     const p = sandbox(subj, weights, plan, tcbr);
-    if (p != null && p >= target) return { spare: 0, needed: n };
+    return p != null && p >= target;
+  };
+  for (let n = 1; n <= BUDGET_CAP; n++) if (reaches(n)) return { spare: 0, needed: n };
+  // Past the cap the count is still finite whenever attending can get there at all: every
+  // class attended moves the figure toward 100, never away, so search on (doubling, then
+  // halving) up to a bound no term comes near, and only call it out of reach beyond that.
+  let lo = BUDGET_CAP;
+  let hi = BUDGET_CAP * 2;
+  while (hi <= NEEDED_LIMIT && !reaches(hi)) {
+    lo = hi;
+    hi *= 2;
   }
-  return { spare: 0, needed: Number.POSITIVE_INFINITY };
+  if (hi > NEEDED_LIMIT) return { spare: 0, needed: Number.POSITIVE_INFINITY };
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (reaches(mid)) hi = mid;
+    else lo = mid;
+  }
+  return { spare: 0, needed: hi };
 }
 
 /* ------------------------------------------------------------------ */
