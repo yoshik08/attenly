@@ -3,324 +3,60 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { signOut as nextAuthSignOut } from 'next-auth/react';
 import { api, HOME } from '@/lib/api';
-import {
-  DEFAULT_TCBR,
-  DEFAULT_TARGET,
-  DEFAULT_WEIGHTS,
-  cleanTarget,
-  type CourseTargets,
-  type PctDecimals,
-  type Target,
-  type TcbrSettings,
-  type Weights,
-} from '@/lib/math';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
 import type { AccountView } from '@/lib/db/users';
-import type { Dataset } from '@/lib/erp/full-sync';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { keepFailed } from '@/lib/local-snapshot';
-import { hintIsRunning } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
-import { LOCAL_KEY, localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
+import { localAccountView, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
-import { applyTimings, cleanTimings, timingsFor, type PeriodTime, type Timings } from '@/lib/timings';
-import type { TimetableDay } from '@/lib/erp/parsers';
+import { applyTimings, cleanTimings, timingsFor, type PeriodTime } from '@/lib/timings';
+import {
+  ACTIVE_KEY,
+  CACHE_KEY,
+  DEFAULT_SETTINGS,
+  DEVICE_KEYS,
+  SEEN_KEY,
+  SETTINGS_KEY,
+  cacheAccounts,
+  cacheSnapshot,
+  clearRecordCopies,
+  freshAt,
+  loadSettings,
+  ownerCookie,
+  patchSettings,
+  read,
+  readActive,
+  readCache,
+  takeEarlyData,
+  write,
+  type CacheShape,
+  type Loaded,
+} from './store-persistence';
+import { IDLE_SYNC, useSyncEngine } from './store-sync';
+import type { Linked, Prefs, Settings, StoreData, StoreState, StoreValue, SyncState, SyncStatus } from './store-types';
 
-/**
- * A freshly linked account, from the link form. `local` is set when the person signed
- * in without Google: their sealed login and ERP session, and the datasets that failed.
- */
-export interface Linked {
-  universityId: string;
-  snapshot: ClientSnapshot;
-  local?: { key: string; erp: string | null; failed: Dataset[] };
-}
+export type { Linked, Settings, SyncMode, SyncState, PersistState, Prefs, StoreData, StoreValue, SyncStatus } from './store-types';
+export { LOCAL_AUTO_MS, PATIENT_WAIT_MS } from './store-sync';
 
-export interface Settings {
-  /** The app-wide target attendance (a whole percent, TARGET_MIN–TARGET_MAX). */
-  target: Target;
-  /** Courses with a target of their own (course code → percent); everything else aims at `target`. */
-  courseTargets: CourseTargets;
-  weights: Weights;
-  tcbr: TcbrSettings;
-  /** Settings → Up next: the Up next bar on Attendance is removed. */
-  hideUpNext: boolean;
-  /**
-   * Settings → Exact percentages: figures to one or two decimals (cut, never rounded) instead of the
-   * ERP's rounded-up whole number, and bands, budgets and verdicts go by the exact figure. Off by default.
-   * Always `pctDecimals > 0`; kept as its own flag for the code that only asks "exact or not".
-   */
-  exactPct: boolean;
-  /** How many decimals Exact percentages prints: 0 (off), 1 or 2. */
-  pctDecimals: PctDecimals;
-}
-
-/** 'auto' is the app's own refresh, 'force' the Sync now button, 'patient' Force sync. */
-export type SyncMode = 'auto' | 'force' | 'patient';
-
-export interface SyncState {
-  running: boolean;
-  mode: SyncMode | null;
-  /** Result code of the last attempt ('synced', 'fresh', 'bad_captcha', …). */
-  code: string | null;
-  message: string | null;
-  at: number | null;
-}
-
-type Phase = 'boot' | 'signed-out' | 'ready' | 'error';
-
-/**
- * Force sync: one sync that waits for a slow ERP (30–45 seconds a page when it is busy)
- * for as long as the server may run, without asking it for anything twice.
- */
-export interface PersistState {
-  /** When the wait began (epoch ms), for the timer on screen. */
-  startedAt: number;
-  /** Stop was pressed: Attenly stopped waiting (the server still saves whatever comes back). */
-  stopping: boolean;
-  /** Set once it is over: how it ended and how long it took. */
-  done: { code: string | null; stopped: boolean; at: number; tookMs: number } | null;
-}
-
-interface StoreState {
-  phase: Phase;
-  /**
-   * Signed in without Google: the account and its data live in this browser only
-   * (components/local.ts), and it re-syncs quietly every three minutes while a tab is open.
-   */
-  local: boolean;
-  googleConfigured: boolean;
-  user: { name: string | null; email: string | null; image: string | null } | null;
-  accounts: AccountView[];
-  active: string | null;
-  snapshot: ClientSnapshot | null;
-  freshMs: number;
-  /** serverNow − Date.now(), so staleness doesn't depend on the phone's clock. */
-  skew: number;
-  loadError: string | null;
-  sync: SyncState;
-  /** The last day attendance is taken (YYYY-MM-DD), or null for month end. */
-  lastInstructionDay: string | null;
-  /** Days without classes (the Holidays tab). */
-  holidays: Holiday[];
-  /** Courses moved to another room for a while (Settings → Room changes). */
-  roomChanges: RoomChange[];
-  /** Force sync, while it runs and after it ends (until the next sync). */
-  persist: PersistState | null;
-}
-
-/** The preferences that travel with the Google user (lib/prefs.ts), or stay in this browser without Google. */
-export interface Prefs {
-  lastInstructionDay: string | null;
-  holidays: Holiday[];
-  roomChanges: RoomChange[];
-}
-
-interface StoreValue extends StoreState {
-  settings: Settings;
-  activeAccount: AccountView | null;
-  /** The shown account's class timings in force (lib/timings.ts): saved, its programme's, or none. */
-  timings: Timings;
-  /**
-   * The shown term's timetable with those timings applied: every screen that shows or goes
-   * by a class's time reads this one, never `snapshot.timetable`. A period no one gave a
-   * time keeps none.
-   */
-  timetable: TimetableDay[];
-  /** The cached counts the person last looked at, for change badges. */
-  seen: SeenCounts | null;
-  stale: boolean;
-  refresh: () => Promise<void>;
-  forceSync: () => Promise<void>;
-  /** Force sync: one sync of the shown account that waits for a slow ERP instead of giving up. */
-  persistSync: () => Promise<void>;
-  /** Stop waiting for Force sync. */
-  stopPersist: () => void;
-  /** Give an account a nickname, or clear it with null. */
-  renameAccount: (universityId: string, label: string | null) => Promise<{ ok: boolean; error?: string }>;
-  switchAccount: (universityId: string) => Promise<void>;
-  onLinked: (linked: Linked) => Promise<void>;
-  removeAccount: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
-  makePrimary: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
-  /** Sync a specific year and semester (ERP ids) for the shown account, or null for automatic. */
-  setTerm: (term: { academicyear: string; semesterid: string } | null) => Promise<{ ok: boolean; error?: string }>;
-  updateSettings: (patch: Partial<Settings>) => void;
-  /** Save the Forecast window's end date (null = forecast to month end). */
-  setLastInstructionDay: (day: string | null) => Promise<{ ok: boolean; error?: string }>;
-  /** Save the whole holidays list. */
-  setHolidays: (list: Holiday[]) => Promise<{ ok: boolean; error?: string }>;
-  /** Save the whole room changes list. */
-  setRoomChanges: (list: RoomChange[]) => Promise<{ ok: boolean; error?: string }>;
-  /** Save when each period starts and ends for the shown account, or null to go back to the ERP's or the programme's. */
-  setTimings: (list: PeriodTime[] | null) => Promise<{ ok: boolean; error?: string }>;
-  markSeen: (code?: string) => void;
-  clearDevice: () => void;
-  signOut: () => Promise<void>;
-}
-
-const SETTINGS_KEY = 'attenly:settings:v2';
-const LEGACY_KEY = 'skipwise:v1';
-const ACTIVE_KEY = 'attenly-active-account';
-const CACHE_KEY = 'attenly:cache:v2';
-const SEEN_KEY = 'attenly:seen:v1';
-/** Set by /api/data (lib/owner.ts): a hash naming the Google user this browser is signed in as. */
-const OWNER_COOKIE = 'attenly-owner';
-
-function ownerCookie(): string | null {
-  try {
-    const m = new RegExp(`(?:^|;\\s*)${OWNER_COOKIE}=([0-9a-f]+)`).exec(document.cookie);
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
-}
-const AUTO_RETRY_MS = 3 * 60 * 1000;
-/** Signed in without Google, an open tab (shown or hidden) re-syncs when its data is this old. */
-export const LOCAL_AUTO_MS = 3 * 60 * 1000;
-/** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
-const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
-
-const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false, exactPct: false, pctDecimals: 0 };
-
-/** Settings → Exact percentages as both fields: the decimals and whether any are shown. */
-function decimalsSetting(d: PctDecimals): Pick<Settings, 'exactPct' | 'pctDecimals'> {
-  return { exactPct: d > 0, pctDecimals: d };
-}
-
-function read<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-/** The active account id is a raw string (as the previous version stored it), not JSON. */
-function readActive(): string | null {
-  try {
-    const v = localStorage.getItem(ACTIVE_KEY);
-    return v && /^[A-Za-z0-9]+$/.test(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
-function write(key: string, value: unknown) {
-  try {
-    if (value === null || value === undefined) localStorage.removeItem(key);
-    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-  } catch {
-    /* storage full or blocked: the app still works, it just won't remember */
-  }
-}
-
-/**
- * The term the shown account syncs ('""' for automatic): the browser's own copy without
- * Google, the account's pick otherwise. Two syncs for the same term need not both run.
- */
-function termOf(s: Pick<StoreState, 'local' | 'accounts' | 'active'>): string {
-  // The account is part of it: two accounts both on automatic are still two different syncs.
-  if (s.local) return JSON.stringify([s.active, readLocalAccount()?.term ?? '']);
-  return JSON.stringify([s.active, s.accounts.find((a) => a.universityId === s.active)?.term ?? '']);
-}
-
-/** On-demand ERP sets this device keeps (components/records.tsx): dropped with the rest of the device's data. */
-
-function clearRecordCopies() {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      // Also Forecast's saved marks (app/forecast/page.tsx), one entry per account.
-      if (k?.startsWith('attenly:rec:') || k?.startsWith('attenly:forecast:')) localStorage.removeItem(k);
-    }
-  } catch {
-    /* storage blocked: nothing was kept */
-  }
-}
-
-function loadSettings(): Settings {
-  // v2 stored a safeAt / condonationFrom pair; carry it over as the one target.
-  const s =
-    read<Partial<Settings> & { thresholds?: { safeAt?: number } }>(SETTINGS_KEY) ??
-    read<{ settings?: Partial<Settings> & { thresholds?: { safeAt?: number } } }>(LEGACY_KEY)?.settings ??
-    null;
-  if (!s) return DEFAULT_SETTINGS;
-  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  const stored = s.target ?? (typeof s.thresholds?.safeAt === 'number' && s.thresholds.safeAt < 80 ? 75 : undefined);
-  const courseTargets: CourseTargets = {};
-  if (s.courseTargets && typeof s.courseTargets === 'object') {
-    for (const [code, v] of Object.entries(s.courseTargets)) {
-      const t = cleanTarget(v);
-      if (t != null) courseTargets[code] = t;
-    }
-  }
-  return {
-    target: cleanTarget(stored) ?? DEFAULT_TARGET,
-    courseTargets,
-    weights: {
-      L: num(s.weights?.L, DEFAULT_WEIGHTS.L),
-      T: num(s.weights?.T, DEFAULT_WEIGHTS.T),
-      P: num(s.weights?.P, DEFAULT_WEIGHTS.P),
-      S: num(s.weights?.S, DEFAULT_WEIGHTS.S),
-    },
-    tcbr: {
-      enabled: Boolean(s.tcbr?.enabled),
-      perCourse: s.tcbr?.perCourse && typeof s.tcbr.perCourse === 'object' ? s.tcbr.perCourse : {},
-    },
-    hideUpNext: s.hideUpNext === true,
-    // Before 1 and 2 decimals, Exact percentages was one switch that meant two.
-    ...decimalsSetting(s.pctDecimals === 1 || s.pctDecimals === 2 || s.pctDecimals === 0 ? s.pctDecimals : s.exactPct === true ? 2 : 0),
-  };
-}
-
-interface CacheShape {
-  /** The Google user the copy belongs to (lib/owner.ts); the cache paints only for that user. */
-  owner?: string;
-  user: StoreState['user'];
-  accounts: AccountView[];
-  snapshots: Record<string, ClientSnapshot>;
-  lastInstructionDay?: string | null;
-  holidays?: Holiday[];
-  roomChanges?: RoomChange[];
-}
-
-/** What /api/data answered: the body is the route's JSON, read field by field below. */
-type Loaded = { ok: boolean; d: Awaited<ReturnType<Response['json']>> };
-
-declare global {
-  interface Window {
-    /** Set by the inline script in app/layout.tsx: /api/data, requested before hydration. */
-    __attenlyEarly?: { account: string | null; at: number; res: Promise<Loaded> };
-  }
-}
-
-/**
- * The /api/data response the page started fetching while it parsed, if it is for this
- * account and recent. Taken once: every later load goes to the network.
- */
-function takeEarlyData(account: string | null): Promise<Loaded> | null {
-  if (typeof window === 'undefined') return null;
-  const early = window.__attenlyEarly;
-  window.__attenlyEarly = undefined;
-  if (!early || early.account !== account || Date.now() - early.at > 15_000) return null;
-  return early.res;
-}
-
-/** When a snapshot's data was last all read: its sync, or the older read of attendance a partial sync kept. */
-function freshAt(snap: ClientSnapshot): number {
-  const synced = new Date(snap.syncedAt).getTime();
-  if (snap.attendanceSyncedAt === undefined) return synced;
-  const att = snap.attendanceSyncedAt ? new Date(snap.attendanceSyncedAt).getTime() : 0;
-  return Math.min(synced, att);
-}
-
-const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
-
-/** How long Force sync waits for the ERP at most (the server's PATIENT_BUDGET_MS, for the words on screen). */
-export const PATIENT_WAIT_MS = 280_000;
-
+/** Everything, for the screens that show the sync status as well as the data. */
 const StoreContext = createContext<StoreValue | null>(null);
+/** The data and actions without the sync status: unchanged while a sync starts, waits or fails. */
+const DataContext = createContext<StoreData | null>(null);
+/** The sync status alone. */
+const SyncContext = createContext<SyncStatus | null>(null);
 
 const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** PATCH /api/erp/accounts: a change to one linked account (nickname, term, timings, primary). */
+async function patchAccount(body: Record<string, unknown>): Promise<{ ok: boolean; d: { error?: string; accounts?: AccountView[] } }> {
+  const res = await fetch(api('/api/erp/accounts'), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, d: await res.json().catch(() => ({})) };
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StoreState>({
@@ -353,13 +89,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   const stateRef = useRef(state);
-  const syncing = useRef(false);
-  /** The running sync, and whether the person can see it (false for a quiet background one). */
-  const inflight = useRef<{ done: Promise<string | null>; term: string } | null>(null);
-  /** The Force sync in progress: `abort` stops waiting for it. */
-  const persisting = useRef<{ stop: boolean; abort: AbortController; wake: () => void } | null>(null);
-  const shown = useRef(false);
-  const lastAuto = useRef<Record<string, number>>({});
   /** Each load's turn: an answer that arrives after a newer load started (another account picked) is dropped. */
   const loadSeq = useRef(0);
   useEffect(() => {
@@ -375,13 +104,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       write(SEEN_KEY, next);
       return next;
     });
-  }, []);
-
-  const persistSnapshot = useCallback((universityId: string, snapshot: ClientSnapshot | null) => {
-    const cache = read<CacheShape>(CACHE_KEY) ?? { user: null, accounts: [], snapshots: {} };
-    if (snapshot) cache.snapshots[universityId] = snapshot;
-    else delete cache.snapshots[universityId];
-    write(CACHE_KEY, cache);
   }, []);
 
   /** Shows the account this browser signed in without Google; never asks the server. */
@@ -439,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const active: string | null = d.active ?? null;
         if (active) write(ACTIVE_KEY, active);
-        const stored = read<CacheShape>(CACHE_KEY);
+        const stored = readCache();
         // Another Google user's copy is dropped, not merged into.
         const cache: CacheShape = stored && stored.owner === d.owner ? stored : { user: null, accounts: [], snapshots: {} };
         cache.owner = typeof d.owner === 'string' ? d.owner : undefined;
@@ -487,7 +209,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       enterLocal(loc);
       return;
     }
-    const stored = read<CacheShape>(CACHE_KEY);
+    const stored = readCache();
     // Only a copy that belongs to the Google user signed in now paints before the network answers.
     const owner = ownerCookie();
     const cache = stored?.owner && owner === stored.owner ? stored : null;
@@ -510,148 +232,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void load(active);
   }, [load, ensureSeen, enterLocal]);
 
-  /**
-   * A sync for the account signed in without Google: the server opens the sealed login,
-   * pulls from the ERP and keeps nothing; this browser keeps the result, carrying over
-   * whatever failed this time from its own last copy.
-   */
-  const runLocalSync = useCallback(async (mode: SyncMode, quiet: () => boolean, signal?: AbortSignal): Promise<string | null> => {
-    const loc = readLocalAccount();
-    if (!loc) {
-      // The browser didn't keep the login (storage blocked or cleared): only signing in again helps.
-      const message = 'This browser didn’t keep your login. Sign out and sign in again.';
-      setState((p) => ({ ...p, sync: { running: false, mode, code: 'needs_password', message, at: Date.now() } }));
-      return 'needs_password';
-    }
-    const prev = loc.snapshot;
-    try {
-      const res = await localPost('/api/local/sync', {
-        term: loc.term,
-        reuse:
-          prev && prev.attendance.length > 0
-            ? { academicyear: prev.term.academicyear, semesterid: prev.term.semesterid, ...(prev.term.yearLabel ? { yearLabel: prev.term.yearLabel } : {}) }
-            : null,
-        running: !!prev && prev.attendance.length > 0 && hintIsRunning(prev),
-        trimester: Boolean(prev?.program),
-        patient: mode === 'patient',
-        manual: mode === 'force',
-      }, signal);
-      const d = await res.json().catch(() => ({}));
-      const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
-      if (stateRef.current.active !== loc.universityId) return null; // signed out meanwhile
-      if (d.ok && d.snapshot) {
-        const snapshot = keepFailed(prev, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
-        const next = patchLocalAccount({ snapshot, needsPassword: false, lastError: null });
-        setState((p) => ({
-          ...p,
-          snapshot,
-          accounts: next ? [localAccountView(next)] : p.accounts,
-          sync: { running: false, mode, code, message: null, at: Date.now() },
-        }));
-        return code;
-      }
-      const message: string = d.error ?? 'The sync didn’t finish. Try again.';
-      const lastError = { code, message, at: new Date().toISOString() };
-      const rejected = code === 'needs_password' || code === 'bad_credentials';
-      // A quiet sync that hit a passing problem (captcha, slow ERP) stays quiet and
-      // tries again later; only a rejected password is worth interrupting for.
-      if (!rejected && quiet()) return code;
-      const next = patchLocalAccount(rejected ? { needsPassword: true, lastError } : { lastError });
-      setState((p) => ({
-        ...p,
-        accounts: next ? [localAccountView(next)] : p.accounts,
-        sync: { running: false, mode, code, message, at: Date.now() },
-      }));
-      return code;
-    } catch {
-      if (signal?.aborted) {
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
-        return 'stopped';
-      }
-      if (quiet()) return 'offline';
-      setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. Try again when you’re back online.', at: Date.now() } }));
-      return 'offline';
-    }
-  }, []);
-
-  /** One sync of the shown account. Answers how it ended ('synced', 'erp_slow', …), or null when none ran. */
-  const runSync = useCallback(
-    async (mode: SyncMode, signal?: AbortSignal): Promise<string | null> => {
-      let s = stateRef.current;
-      const id = s.active;
-      if (!id) return null;
-      if (syncing.current) {
-        // Sync now (or a new term) while a background sync runs: show that one, and pull
-        // again after it only if it was for a different term.
-        const run = inflight.current;
-        if (mode === 'auto' || !run) return null;
-        if (s.local && !shown.current) {
-          shown.current = true;
-          setState((p) => ({ ...p, sync: { ...p.sync, running: true, mode } }));
-        }
-        const code = await run.done;
-        if (termOf(stateRef.current) === run.term || syncing.current) return code;
-        s = stateRef.current;
-      }
-      syncing.current = true;
-      const quiet = s.local && mode === 'auto';
-      shown.current = !quiet;
-      if (!quiet) setState((p) => ({ ...p, sync: { ...p.sync, running: true, mode } }));
-      if (s.local) {
-        const done = runLocalSync(mode, () => !shown.current, signal);
-        inflight.current = { done, term: termOf(s) };
-        try {
-          return await done;
-        } finally {
-          syncing.current = false;
-          inflight.current = null;
-        }
-      }
-      let finish!: (code: string | null) => void;
-      let result: string | null = null;
-      inflight.current = { done: new Promise<string | null>((resolve) => (finish = resolve)), term: termOf(s) };
-      try {
-        const res = await fetch(api('/api/erp/hard-sync'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ universityId: id, mode }),
-          signal,
-        });
-        const d = await res.json().catch(() => ({}));
-        const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
-        result = code;
-        if (stateRef.current.active !== id) return code; // switched accounts meanwhile
-        if (d.snapshot) persistSnapshot(id, d.snapshot);
-        setState((p) => ({
-          ...p,
-          snapshot: d.snapshot ?? p.snapshot,
-          sync: { running: false, mode, code, message: d.ok ? null : (d.error ?? 'The sync didn’t finish. Try again.'), at: Date.now() },
-          accounts:
-            code === 'needs_password' || code === 'bad_credentials'
-              ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: true, lastError: { code, message: d.error ?? '', at: new Date().toISOString() } } : a))
-              : d.ok
-                ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: false, lastError: null, lastSyncAt: d.snapshot?.syncedAt ?? a.lastSyncAt } : a))
-                : p.accounts,
-        }));
-        return code;
-      } catch {
-        if (signal?.aborted) {
-          // Stopped waiting: the server still saves whatever the ERP sends, and the next load shows it.
-          result = 'stopped';
-          setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
-          return result;
-        }
-        result = 'offline';
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. The sync will retry.', at: Date.now() } }));
-        return result;
-      } finally {
-        syncing.current = false;
-        inflight.current = null;
-        finish(result);
-      }
-    },
-    [persistSnapshot, runLocalSync],
-  );
+  const { runSync, forceSync, persistSync, stopPersist, cancelPersist } = useSyncEngine({ state, stateRef, setState, load });
 
   const activeAccount = useMemo(
     () => state.accounts.find((a) => a.universityId === state.active) ?? null,
@@ -660,159 +241,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const timings = useMemo(() => timingsFor(activeAccount?.timings, state.snapshot?.program), [activeAccount, state.snapshot]);
   const timetable = useMemo(() => applyTimings(state.snapshot?.timetable ?? [], timings), [state.snapshot, timings]);
 
-  /** How old the data is: a sync that couldn't read attendance leaves it as old as the last one that did. */
-  const ageOf = useCallback(
-    (snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - freshAt(snap) : Infinity),
-    [],
-  );
-
-  // Auto-sync: whenever this tab is visible and the cloud data is older than
-  // three minutes, quietly ask the server to re-sync (it re-checks freshness).
-  // Signed in without Google there's an effect of its own below.
-  useEffect(() => {
-    if (state.phase !== 'ready' || !state.active || state.local) return;
-    const tick = () => {
-      const s = stateRef.current;
-      const acc = s.accounts.find((a) => a.universityId === s.active);
-      if (!acc || acc.needsPassword || syncing.current || persisting.current || document.visibilityState !== 'visible') return;
-      if (ageOf(s.snapshot) < s.freshMs) return;
-      const last = lastAuto.current[acc.universityId] ?? 0;
-      if (Date.now() - last < AUTO_RETRY_MS) return;
-      lastAuto.current[acc.universityId] = Date.now();
-      void runSync('auto');
-    };
-    tick();
-    const iv = window.setInterval(tick, 30_000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, [state.phase, state.active, state.local, state.accounts, ageOf, runSync]);
-
-  // Signed in without Google: while any tab is open, shown or hidden, re-sync quietly
-  // once the data in this browser is three minutes old. Hidden tabs have their timers
-  // slowed to about once a minute, which this cadence doesn't mind; a phone that froze
-  // the tab catches up the moment it's shown again. Tabs of one browser share the
-  // stored copy, so only one of them pulls.
-  useEffect(() => {
-    if (state.phase !== 'ready' || !state.active || !state.local) return;
-    const tick = () => {
-      const s = stateRef.current;
-      const loc = readLocalAccount();
-      if (!loc || loc.universityId !== s.active) {
-        // Signed out (or someone else signed in) in another tab: this one follows, and shows nothing of the old account meanwhile.
-        setState((p) => ({ ...p, phase: 'signed-out', local: false, user: null, accounts: [], active: null, snapshot: null, lastInstructionDay: null, holidays: [], roomChanges: [], sync: IDLE_SYNC }));
-        void load(null);
-        return;
-      }
-      if (syncing.current || persisting.current || !navigator.onLine || loc.needsPassword) return;
-      // Another tab may have synced meanwhile: show its copy instead of pulling again.
-      const stored = loc.snapshot ? new Date(loc.snapshot.syncedAt).getTime() : 0;
-      if (stored > (s.snapshot ? new Date(s.snapshot.syncedAt).getTime() : 0)) {
-        setState((p) => ({ ...p, snapshot: loc.snapshot, accounts: [localAccountView(loc)] }));
-      }
-      if (ageOf(loc.snapshot) < LOCAL_AUTO_MS) return;
-      let claimed = 0;
-      try {
-        claimed = Number(localStorage.getItem(LOCAL_AUTO_CLAIM)) || 0;
-      } catch {}
-      const last = Math.max(lastAuto.current[loc.universityId] ?? 0, claimed);
-      if (Date.now() - last < AUTO_RETRY_MS) return;
-      lastAuto.current[loc.universityId] = Date.now();
-      try {
-        localStorage.setItem(LOCAL_AUTO_CLAIM, String(Date.now()));
-      } catch {}
-      void runSync('auto');
-    };
-    tick();
-    const iv = window.setInterval(tick, 15_000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tick();
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === LOCAL_KEY || e.key === null) tick();
-    };
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('online', tick);
-    window.addEventListener('pageshow', tick);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('online', tick);
-      window.removeEventListener('pageshow', tick);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [state.phase, state.active, state.local, ageOf, runSync, load]);
-
-  const forceSync = useCallback(async () => {
-    await runSync('force');
-  }, [runSync]);
-
-  /**
-   * Force sync: one sync that waits for a slow ERP as long as the server may run, instead
-   * of giving up after a few seconds and asking again. A sync of this account already
-   * running is waited for first; only if it didn't get through does Force sync ask itself.
-   */
-  const persistSync = useCallback(async () => {
-    const id = stateRef.current.active;
-    if (!id || persisting.current) return;
-    let wake: () => void = () => undefined;
-    const stopped = new Promise<'stopped'>((resolve) => (wake = () => resolve('stopped')));
-    const run = { stop: false, abort: new AbortController(), wake: () => wake() };
-    persisting.current = run;
-    const startedAt = Date.now();
-    setState((p) => ({ ...p, persist: { startedAt, stopping: false, done: null } }));
-    let code: string | null = null;
-    try {
-      const running = inflight.current;
-      if (running) {
-        setState((p) => ({ ...p, sync: { ...p.sync, running: true, mode: 'patient' } }));
-        code = await Promise.race([running.done, stopped]);
-        if (code === 'stopped') {
-          setState((p) => ({ ...p, sync: { ...p.sync, running: false } }));
-        } else if (running.term !== termOf(stateRef.current)) {
-          // That one was for the semester shown before another was picked: it doesn't count.
-          code = null;
-        }
-      }
-      if (!run.stop && stateRef.current.active === id && code !== 'synced' && code !== 'fresh') {
-        code = await runSync('patient', run.abort.signal);
-      }
-    } finally {
-      persisting.current = null;
-      const done = { code, stopped: run.stop, at: Date.now(), tookMs: Date.now() - startedAt };
-      setState((p) => ({ ...p, persist: p.active === id ? { startedAt, stopping: false, done } : null }));
-    }
-  }, [runSync]);
-
-  const stopPersist = useCallback(() => {
-    const run = persisting.current;
-    if (!run) return;
-    run.stop = true;
-    run.wake();
-    run.abort.abort();
-    setState((p) => (p.persist ? { ...p, persist: { ...p.persist, stopping: true } } : p));
-  }, []);
-
   const switchAccount = useCallback(
     async (universityId: string) => {
       if (stateRef.current.local) return; // one account per device without Google
-      if (persisting.current) {
-        persisting.current.stop = true;
-        persisting.current.wake();
-        persisting.current.abort.abort();
-      }
+      cancelPersist();
       write(ACTIVE_KEY, universityId);
-      const cache = read<CacheShape>(CACHE_KEY);
+      const cache = readCache();
       setState((s) => ({ ...s, active: universityId, snapshot: cache?.snapshots[universityId] ?? null, sync: IDLE_SYNC, persist: null }));
       await load(universityId);
     },
-    [load],
+    [load, cancelPersist],
   );
 
   const onLinked = useCallback(
@@ -843,12 +281,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       write(ACTIVE_KEY, universityId);
-      persistSnapshot(universityId, snapshot);
+      cacheSnapshot(universityId, snapshot);
       ensureSeen(universityId, snapshot);
       setState((s) => ({ ...s, active: universityId, snapshot, sync: synced }));
       await load(universityId);
     },
-    [load, persistSnapshot, ensureSeen, enterLocal],
+    [load, ensureSeen, enterLocal],
   );
 
   /** Signing out without Google forgets everything this device kept for the account. */
@@ -870,7 +308,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const res = await fetch(api(`/api/erp/accounts?universityId=${encodeURIComponent(universityId)}`), { method: 'DELETE' });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, error: d.error ?? 'Could not remove that account.' };
-        persistSnapshot(universityId, null);
+        cacheSnapshot(universityId, null);
         const seen = read<Record<string, SeenCounts>>(SEEN_KEY) ?? {};
         delete seen[universityId];
         write(SEEN_KEY, seen);
@@ -882,20 +320,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'You look offline. Try again.' };
       }
     },
-    [load, persistSnapshot, signOutLocal],
+    [load, signOutLocal],
   );
 
   const makePrimary = useCallback(
     async (universityId: string) => {
       if (stateRef.current.local) return { ok: true }; // the only account is the primary one
       try {
-        const res = await fetch(api('/api/erp/accounts'), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ universityId, primary: true }),
-        });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: d.error ?? 'Could not change the primary account.' };
+        const { ok, d } = await patchAccount({ universityId, primary: true });
+        if (!ok) return { ok: false, error: d.error ?? 'Could not change the primary account.' };
         await load(stateRef.current.active);
         return { ok: true };
       } catch {
@@ -914,21 +347,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
     try {
-      const res = await fetch(api('/api/erp/accounts'), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ universityId, label: clean || null }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) return { ok: false, error: d.error ?? 'Could not save the nickname.' };
+      const { ok, d } = await patchAccount({ universityId, label: clean || null });
+      if (!ok) return { ok: false, error: d.error ?? 'Could not save the nickname.' };
       if (Array.isArray(d.accounts)) {
-        const accounts = d.accounts as AccountView[];
+        const accounts = d.accounts;
         setState((p) => ({ ...p, accounts }));
-        const cache = read<CacheShape>(CACHE_KEY);
-        if (cache) {
-          cache.accounts = accounts;
-          write(CACHE_KEY, cache);
-        }
+        cacheAccounts(accounts);
       }
       return { ok: true };
     } catch {
@@ -949,22 +373,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: true };
       }
       try {
-        const res = await fetch(api('/api/erp/accounts'), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ universityId: id, term }),
-        });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: d.error ?? 'Could not change the semester.' };
+        const { ok, d } = await patchAccount({ universityId: id, term });
+        if (!ok) return { ok: false, error: d.error ?? 'Could not change the semester.' };
         if (Array.isArray(d.accounts)) {
+          const accounts = d.accounts;
           // The sync below reads the term from the ref before React renders the new accounts.
-          stateRef.current = { ...stateRef.current, accounts: d.accounts };
-          setState((p) => ({ ...p, accounts: d.accounts }));
-          const cache = read<CacheShape>(CACHE_KEY);
-          if (cache) {
-            cache.accounts = d.accounts;
-            write(CACHE_KEY, cache);
-          }
+          stateRef.current = { ...stateRef.current, accounts };
+          setState((p) => ({ ...p, accounts }));
+          cacheAccounts(accounts);
         }
         // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
         await runSync('patient');
@@ -987,21 +403,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
     try {
-      const res = await fetch(api('/api/erp/accounts'), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ universityId: id, timings: clean.length > 0 ? clean : null }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) return { ok: false, error: d.error ?? 'Could not save the timings.' };
+      const { ok, d } = await patchAccount({ universityId: id, timings: clean.length > 0 ? clean : null });
+      if (!ok) return { ok: false, error: d.error ?? 'Could not save the timings.' };
       if (Array.isArray(d.accounts)) {
-        const accounts = d.accounts as AccountView[];
+        const accounts = d.accounts;
         setState((p) => ({ ...p, accounts }));
-        const cache = read<CacheShape>(CACHE_KEY);
-        if (cache) {
-          cache.accounts = accounts;
-          write(CACHE_KEY, cache);
-        }
+        cacheAccounts(accounts);
       }
       return { ok: true };
     } catch {
@@ -1011,10 +418,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((s) => {
-      const next = { ...s, ...patch };
-      // The decimals decide the switch: the two never disagree.
-      if (patch.pctDecimals !== undefined) Object.assign(next, decimalsSetting(patch.pctDecimals));
-      else if (patch.exactPct !== undefined) Object.assign(next, decimalsSetting(patch.exactPct ? (s.pctDecimals || 2) : 0));
+      const next = patchSettings(s, patch);
       write(SETTINGS_KEY, next);
       return next;
     });
@@ -1052,7 +456,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // The server cleans lists (dates, lengths); keep what it actually stored.
       const saved = (d[key] !== undefined ? d[key] : value) as Prefs[K];
       if (saved !== value) put(saved);
-      const cache = read<CacheShape>(CACHE_KEY);
+      const cache = readCache();
       if (cache) {
         cache[key] = saved as never;
         write(CACHE_KEY, cache);
@@ -1090,7 +494,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const clearDevice = useCallback(() => {
-    for (const k of [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted']) write(k, null);
+    for (const k of DEVICE_KEYS) write(k, null);
     clearRecordCopies();
     setSettings(DEFAULT_SETTINGS);
     setSeenAll({});
@@ -1108,10 +512,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stale = state.snapshot ? clockNow + state.skew - freshAt(state.snapshot) >= state.freshMs : true;
 
   // One object per real change. The 30-second clock only matters when it flips `stale`,
-  // so its ticks no longer re-render every screen that reads the store.
-  const value = useMemo<StoreValue>(
+  // so its ticks no longer re-render every screen that reads the store. The data leaves the
+  // sync status out (it has a context of its own), so a sync starting, waiting or failing
+  // without new data re-renders only what shows the status.
+  const { phase, local, googleConfigured, user, accounts, active, snapshot, freshMs, skew, loadError, lastInstructionDay, holidays, roomChanges } = state;
+  const data = useMemo<StoreData>(
     () => ({
-      ...state,
+      phase,
+      local,
+      googleConfigured,
+      user,
+      accounts,
+      active,
+      snapshot,
+      freshMs,
+      skew,
+      loadError,
+      lastInstructionDay,
+      holidays,
+      roomChanges,
       settings,
       activeAccount,
       timings,
@@ -1137,14 +556,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearDevice,
       signOut,
     }),
-    [state, settings, activeAccount, timings, timetable, seen, stale, refresh, forceSync, persistSync, stopPersist, renameAccount, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, setHolidays, setRoomChanges, setTimings, markSeen, clearDevice, signOut],
+    [phase, local, googleConfigured, user, accounts, active, snapshot, freshMs, skew, loadError, lastInstructionDay, holidays, roomChanges, settings, activeAccount, timings, timetable, seen, stale, refresh, forceSync, persistSync, stopPersist, renameAccount, switchAccount, onLinked, removeAccount, makePrimary, setTerm, updateSettings, setLastInstructionDay, setHolidays, setRoomChanges, setTimings, markSeen, clearDevice, signOut],
   );
+  const status = useMemo<SyncStatus>(() => ({ sync: state.sync, persist: state.persist }), [state.sync, state.persist]);
+  const value = useMemo<StoreValue>(() => ({ ...data, ...status }), [data, status]);
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return (
+    <StoreContext.Provider value={value}>
+      <DataContext.Provider value={data}>
+        <SyncContext.Provider value={status}>{children}</SyncContext.Provider>
+      </DataContext.Provider>
+    </StoreContext.Provider>
+  );
 }
 
+/** The whole store: re-renders on any change, the sync status included. */
 export function useStore(): StoreValue {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}
+
+/** The store without the sync status: for screens that don't show whether a sync is running. */
+export function useStoreData(): StoreData {
+  const ctx = useContext(DataContext);
+  if (!ctx) throw new Error('useStoreData must be used inside StoreProvider');
+  return ctx;
+}
+
+/** Whether a sync is running and how the last one ended, and Force sync's wait. */
+export function useSyncStatus(): SyncStatus {
+  const ctx = useContext(SyncContext);
+  if (!ctx) throw new Error('useSyncStatus must be used inside StoreProvider');
   return ctx;
 }
