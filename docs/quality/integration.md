@@ -31,7 +31,7 @@ with `git fetch` at the end: the four source SHAs are unchanged). The repository
 | 4 Authentication and data compatibility | done (below) |
 | 5 Visual regression | done (below) |
 | 6 Performance | done (below) |
-| 7 Complete matrix from a clean checkout | see "Final verification" |
+| 7 Complete matrix from a clean checkout | done on `2464506` (see "Final verification") |
 | 8 Independent review (six read-only reviewers) | done; findings below |
 
 ## History of the branch
@@ -518,7 +518,46 @@ browser isn't installed.
 
 ## Final verification
 
-Filled in from a clean checkout of the final commit; see the section added below.
+Run on `2464506a6c4841529065ac0a60ae7c0b2eca855c`, a fresh `git clone` of `integration/quality` from GitHub
+(18 Dec 2026, 13:04-13:35 UTC), against a fresh worktree of `main` at `69871fb` as the baseline, sequentially,
+nothing else running. The commit that adds this section changes only this file (no code, and the compiled
+stylesheet was checked unchanged).
+
+| Check | `main` `69871fb` | integration `2464506` |
+|---|---|---|
+| `npm ci` from the lockfile, `npm ls --all` | | exit 0, exit 0 |
+| `npm run typecheck` / `npm run lint` | | exit 0 / exit 0, no warnings |
+| `npm run quality:deadcode` (Knip) | | exit 0 (warnings only: 3 unused exports, 3 unused types, 1 duplicate export, all listed above or kept on purpose) |
+| `npm run quality:format origin/main` | | exit 1: the 30 pre-formatter files (Known limitations) |
+| `npm test` (under the isolation guard for the integration) | 255: 254 pass, 1 skipped | 339: 338 pass, 0 fail, 1 skipped (the same `.local` test) |
+| `npm run test:quality` | | 4/4 |
+| `npm run quality:upgrade origin/main` and `f31492c` (upgrade and rollback, each side its own code) | | compatible, compatible |
+| build root (`http://localhost:3200/api/auth`) | exit 0, 49 routes | exit 0, the same 49 routes |
+| build subpath (`http://localhost:3200/attenly/api/auth`) | exit 0, 49 routes | exit 0, the same 49 routes |
+| stylesheet vs `main` | | only P1's removals (22 declarations), root = subpath byte for byte |
+| `npm run quality:bundle` | | within the (tightened) budgets; `/` 240.9, `/forecast` 248.0, `/timetable` 240.7, `/cgpa` 243.6, `/settings` 241.8, `/privacy` 225.2 KiB (`main`: 253.7, 258.9, 253.4, 251.2, 252.3, 230.7) |
+| `E2E_PROD=1 npm run test:e2e` | 57/59 (the two heading-locator failures from `69871fb`) | 59/59 |
+| `npm run test:e2e` (dev server) | | 59/59 |
+| `npm run quality:runtime` | | exit 0 (`/payments` CLS 0.007 this run; intermittent, see above) |
+| visual, P5 full matrix (399) | | 399 of 399 identical to `main` |
+| visual, P5 smoke at the root (32) | | 32 of 32 identical to `main`'s root build, no page errors |
+| browser upgrade and rollback (`main` ↔ integration) | | every step passed; same ERP requests (9 Google, 10 local) |
+| `node scripts/gen-icons.mjs` | | output identical to the committed file |
+| `git diff --check origin/main...HEAD` | | clean |
+| `.github/workflows/*.yml` | | parse (PyYAML); not run on GitHub Actions |
+| working tree after the run | | only `next-env.d.ts`, which `next dev` rewrites (as on `main`); not committed |
+
+Tests by exact name: every source tip's own suite was run (`fix/audit-p0` 291: 290 + 1 skipped,
+`refactor/duet-p1-p2` 276: 275 + 1, `refactor/opus-p3-p4` 280: 279 + 1, `refactor/codex-p5` 255: 254 + 1 and its
+`test:quality`, `main` 255: 254 + 1). Their executed test names form a union of 341; the final run executes all
+341 plus the two added here (343), none missing, one skip. On its own unmodified tip, `refactor/codex-p5`'s
+`test:quality` now fails 2 of 4 (the fixture clock above), which confirms that defect came with P5.
+
+Earlier runs of this matrix, kept for the record: on `b5ec6ef`, prod e2e 57/59 and dev e2e 56/59 (the heading
+locators and the preference-save race); on `7e49c6f`, `test:quality` 2/4 (the fixture clock). Each was traced,
+fixed and the whole matrix run again; only the run above counts for the final commit.
+
+Ancestry: `f31492c`, `38f8528`, `4937643`, `9681d0d`, `e4810a7` and `69871fb` are ancestors of `2464506`.
 
 ## Resume instructions
 
