@@ -53,14 +53,18 @@
   --line: rgba(255, 255, 255, 0.075);
   --line-2: rgba(255, 255, 255, 0.13);
   --fg: #f5f5f7;
-  --fg-2: #a3a3a9;
-  --fg-3: #8b8b92;
+  --fg-2: #b9b9c1;
+  --fg-3: #9b9ba5;
   --fg-strong: #ffffff;
   --safe: #34d47a;
   --cond: #ffb23e;
   --med: #6aa8ff;
   --det: #ff5247;
   --accent: #5aa7ff;
+  --button-face: #1d1d21;
+  --button-hover: #29292f;
+  --button-edge: inset 0 0 0 1px rgb(255 255 255 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 4px rgb(0 0 0 / 0.2);
+  --button-danger: #ff8d85;
   /* The phone tab bar: frosted glass over the page, like the system's own. */
   --dock: rgba(32, 32, 36, 0.7);
   --dock-solid: #1d1d20;
@@ -115,14 +119,18 @@
   --line: rgba(60, 40, 15, 0.1);
   --line-2: rgba(60, 40, 15, 0.19);
   --fg: #1c1813;
-  --fg-2: #514840;
-  --fg-3: #625849;
+  --fg-2: #494139;
+  --fg-3: #5e5346;
   --fg-strong: #110e0a;
   --safe: #0c6a35;
   --cond: #8a4e00;
   --med: #1852b6;
   --det: #b0241c;
   --accent: #1550b6;
+  --button-face: #fffaf1;
+  --button-hover: #fffdf9;
+  --button-edge: inset 0 0 0 1px rgb(60 40 15 / 0.17), 0 1px 2px rgb(60 40 15 / 0.09);
+  --button-danger: #99251e;
   --dock: rgba(251, 247, 240, 0.76);
   --dock-solid: #f7f1e6;
   --dock-ring: rgba(60, 40, 15, 0.1);
@@ -157,6 +165,9 @@
   --fg: #ffffff;
   --fg-2: #d1d1d6;
   --fg-3: #ababb2;
+  --button-face: #000;
+  --button-hover: #121214;
+  --button-edge: inset 0 0 0 1px var(--line-2);
   --dock: rgba(0, 0, 0, 0.72);
   --dock-solid: #000000;
   --dock-ring: rgba(255, 255, 255, 0.18);
@@ -213,6 +224,8 @@ body {
   color: var(--color-fg);
   font-family: var(--font-sans);
   font-size: 15px;
+  font-weight: 430;
+  font-kerning: normal;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -254,17 +267,15 @@ button:disabled {
 
 .display {
   font-family: var(--font-display);
-  font-variation-settings: "wdth" 118;
-  font-weight: 780;
-  letter-spacing: -0.035em;
-  line-height: 1;
+  font-variation-settings: "wdth" 109;
+  font-weight: 760;
+  letter-spacing: -0.032em;
+  line-height: 1.06;
   font-size: 34px;
 }
-/* A phone title sharing its line with a shortcut pill (~104px with its gap): it keeps 34px wherever
-   both fit and only gives way on the narrowest phones (~28px at 320) instead of running under the pill.
-   "Attendance" sets about 6.55em wide. The desktop rule below still wins at 1024px and up. */
+/* Reserve room for the History shortcut and its gap even at 320px. */
 .display-fit {
-  font-size: min(34px, calc((100vw - 32px - 106px) / 6.55));
+  font-size: min(34px, calc((100vw - 32px - 106px) / 6.15));
 }
 @media (min-width: 1024px) {
   .display {
@@ -273,17 +284,17 @@ button:disabled {
 }
 .h2 {
   font-family: var(--font-display);
-  font-variation-settings: "wdth" 112;
-  font-weight: 720;
-  letter-spacing: -0.018em;
-  line-height: 1.15;
-  font-size: 19px;
+  font-variation-settings: "wdth" 104;
+  font-weight: 710;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  font-size: 20px;
 }
 .figure {
   font-family: var(--font-display);
-  font-variation-settings: "wdth" 125;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  font-variation-settings: "wdth" 118;
+  font-weight: 780;
+  font-variant-numeric: tabular-nums lining-nums;
   letter-spacing: -0.025em;
   line-height: 0.92;
 }
@@ -415,9 +426,10 @@ button:disabled {
   }
 }
 .side-link[aria-current="page"] {
-  background: var(--color-raised);
+  font-weight: 650;
+  background: var(--button-face);
   color: var(--color-fg);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  box-shadow: var(--button-edge);
 }
 
 /* The phone's tab bar: a floating capsule of frosted glass, sitting low over the home indicator
@@ -469,13 +481,23 @@ button:disabled {
   justify-content: center;
   gap: 2px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, var(--font-sans), sans-serif;
-  font-size: 10px;
+  font-size: clamp(10px, 2.8vw, 11px);
   font-weight: 600;
-  letter-spacing: 0.005em;
+  letter-spacing: -0.01em;
   color: var(--color-fg);
 }
 .dock-link[data-on="true"] {
   color: var(--dock-tint);
+}
+/* Fit the whole Attendance label in a narrow tab without reducing its height. */
+@media (max-width: 360px) {
+  .dock-link {
+    font-family: var(--font-sans);
+    font-variation-settings: "wdth" 88;
+  }
+  .dock-link > span {
+    padding-inline: 0;
+  }
 }
 /* Content scrolling under the bar fades out before it reaches the bottom edge. */
 .dock-fade {
@@ -503,8 +525,10 @@ button:disabled {
     opacity 150ms ease;
   -webkit-tap-highlight-color: transparent;
 }
-.press:active:not(:disabled) {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  .press:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
 }
 
 .btn {
@@ -515,57 +539,71 @@ button:disabled {
   min-height: 44px;
   padding: 0 20px;
   border-radius: 999px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   font-size: 15px;
-  line-height: 1;
+  line-height: 1.2;
   white-space: nowrap;
   user-select: none;
 }
-.btn:disabled {
-  opacity: 0.4;
+.btn:disabled,
+.icon-btn:disabled {
+  opacity: 0.5;
+  box-shadow: none;
 }
 .btn-primary {
   background: var(--color-fg);
   color: var(--bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.16), 0 2px 5px rgb(0 0 0 / 0.14);
 }
-.btn-secondary {
-  background: var(--color-raised);
+.btn-secondary,
+.icon-btn,
+.theme-btn,
+.press.rounded-full.bg-raised {
+  background-color: var(--button-face);
+  box-shadow: var(--button-edge);
+}
+.btn-secondary,
+.icon-btn,
+.theme-btn {
   color: var(--color-fg);
-  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .btn-ghost {
   background: transparent;
   color: var(--color-fg-2);
 }
 .btn-danger {
-  background: var(--color-raised);
-  color: var(--color-fg-2);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--button-danger);
+  background: color-mix(in oklab, var(--color-det) 6%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-det) 30%, transparent);
 }
 .btn-danger:focus-visible,
 .btn-danger[data-armed="true"] {
-  color: var(--color-det);
-  background: color-mix(in oklab, var(--color-det) 14%, transparent);
+  background: color-mix(in oklab, var(--color-det) 14%, var(--surface));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-det) 45%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled) {
     background: var(--fg-strong);
   }
-  .btn-secondary:hover:not(:disabled) {
-    background: var(--color-raised-2);
+  :is(.btn-secondary, .icon-btn, .theme-btn, .press.rounded-full.bg-raised):hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--button-hover);
+    color: var(--color-fg);
   }
-  .btn-ghost:hover:not(:disabled) {
+  .btn-ghost:hover:not(:disabled, [aria-disabled="true"]) {
     background: rgb(var(--ink) / 0.05);
     color: var(--color-fg);
   }
   .btn-danger:hover:not(:disabled) {
-    color: var(--color-det);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-det) 45%, transparent);
   }
 }
+:is(.btn, .icon-btn, .theme-btn, .press.rounded-full.bg-raised):active:not(:disabled, [aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 1px var(--line-2), inset 0 2px 5px rgb(0 0 0 / 0.18);
+  transition-duration: 75ms;
+}
 .btn-sm {
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 14px;
   font-size: 14px;
 }
@@ -574,35 +612,27 @@ button:disabled {
   padding: 0 26px;
   font-size: 16px;
 }
-.icon-btn {
+.icon-btn,
+.theme-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  color: var(--color-fg-2);
-  background: var(--color-raised);
-  box-shadow: inset 0 0 0 1px var(--color-line);
 }
-@media (hover: hover) and (pointer: fine) {
-  .icon-btn:hover:not(:disabled) {
-    color: var(--color-fg);
-    background: var(--color-raised-2);
-  }
-}
-.icon-btn:disabled {
-  opacity: 0.35;
+.theme-btn {
+  flex-shrink: 0;
 }
 .link {
-  color: var(--color-fg-2);
-  font-weight: 560;
+  color: var(--color-fg);
+  font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: rgb(var(--ink) / 0.22);
+  text-underline-offset: 3px;
+  text-decoration-color: rgb(var(--ink) / 0.32);
 }
 .link:hover {
-  color: var(--color-fg);
-  text-decoration-color: rgb(var(--ink) / 0.5);
+  text-decoration-color: currentColor;
 }
 
 .field {
@@ -638,7 +668,7 @@ select optgroup {
   margin-bottom: 7px;
   color: var(--color-fg-2);
   font-size: 13px;
-  font-weight: 540;
+  font-weight: 600;
 }
 
 .chip {
@@ -726,7 +756,8 @@ select optgroup {
   border-radius: 10px;
   color: var(--color-fg-2);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 630;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   transition: color 180ms var(--ease-smooth);
   -webkit-tap-highlight-color: transparent;
@@ -1415,34 +1446,6 @@ select optgroup {
   height: var(--d);
   flex: none;
   border-radius: 999px;
-}
-
-/* ------------------------------------------------------------------ */
-/* The top-right theme button (components/theme-toggle)                 */
-/* ------------------------------------------------------------------ */
-
-/* One round button, like the top bar's other controls. */
-.theme-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  color: var(--color-fg-2);
-  background: var(--color-raised);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-@media (hover: hover) and (pointer: fine) {
-  .theme-btn:hover {
-    color: var(--color-fg);
-    background: var(--color-raised-2);
-  }
-}
-.theme-btn:focus-visible {
-  outline: 2px solid var(--color-fg);
-  outline-offset: 2px;
 }
 
 /* CGPA: the SGPA bars grow up from the baseline one after another; a marks bar sweeps in from the left. */
