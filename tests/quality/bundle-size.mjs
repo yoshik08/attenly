@@ -4,7 +4,7 @@
  * tests/quality/bundle-budgets.json when `--check` is given; `--write` records the current
  * sizes as the new budgets (only after a reviewed, intended change).
  *
- *   node tests/quality/bundle-size.mjs [--check] [--write] [--json out.json]
+ *   node tests/quality/bundle-size.mjs [--check] [--write] [--json out.json] [--dir CHECKOUT]
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -12,9 +12,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const next = join(root, '.next');
-const budgetsFile = join(root, 'tests/quality/bundle-budgets.json');
 const args = process.argv.slice(2);
+/** The build measured: this checkout's, or another's (--dir), against this checkout's budgets. */
+const next = join(args.includes('--dir') ? args[args.indexOf('--dir') + 1] : root, '.next');
+const budgetsFile = join(root, 'tests/quality/bundle-budgets.json');
 if (!existsSync(join(next, 'server/app'))) {
   console.error('No build in .next: run `npm run build` first.');
   process.exit(2);
