@@ -7,7 +7,7 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -74,7 +74,7 @@ export async function serve({ cwd = ROOT, port = 3300, basePath = '/attenly' } =
   if (busy) throw new Error(`port ${port} is already in use: stop what is serving there first`);
   // Its own process group: `next start` runs the server in a child process, which a kill of
   // the parent alone leaves running (and listening on the port).
-  const app = spawn(process.execPath, [join(cwd, 'node_modules/next/dist/bin/next'), 'start', '-p', String(port)], {
+  const app = spawn(process.execPath, [resolve(cwd, 'node_modules/next/dist/bin/next'), 'start', '-p', String(port)], {
     cwd,
     env,
     stdio: ['ignore', 'pipe', 'inherit'],
