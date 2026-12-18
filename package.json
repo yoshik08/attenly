@@ -18,6 +18,7 @@
     "quality:bundle": "node tests/quality/bundle-size.mjs --check",
     "quality:runtime": "node tests/quality/runtime-metrics.mjs",
     "quality:upgrade": "scripts/quality/upgrade-check.sh",
+    "quality:upgrade:browser": "node tests/quality/upgrade/browser.mjs",
     "visual:shoot": "node tests/quality/visual/visual.mjs shoot",
     "visual:compare": "node tests/quality/visual/visual.mjs compare"
   },
