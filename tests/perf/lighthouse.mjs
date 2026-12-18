@@ -18,7 +18,7 @@ const [root, outFile, runsArg] = process.argv.slice(2);
 const RUNS = Number(runsArg ?? 3);
 const LH = process.env.LIGHTHOUSE ?? 'lighthouse';
 const CHROME = process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium';
-const PAGES = ['', 'timetable', 'forecast', 'cgpa', 'settings', 'privacy'];
+const PAGES = process.env.LH_PAGES ? process.env.LH_PAGES.split(',').map((p) => (p === 'home' ? '' : p)) : ['', 'timetable', 'forecast', 'cgpa', 'settings', 'privacy'];
 
 const stack = await startStack(root, { appPort: 3600, mockPort: 4600 });
 const { st } = stack;

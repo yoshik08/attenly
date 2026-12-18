@@ -67,7 +67,7 @@ const STATES = [
       for (let i = 0; i < 3; i++) await more.click();
       // The plan opens with a height transition: scroll once it has, to a fixed offset, instantly.
       await page.waitForTimeout(1000);
-      await os.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'instant' }));
+      await os.evaluate((el) => window.scrollTo({ top: Math.round(el.getBoundingClientRect().top + window.scrollY - 70), behavior: 'instant' }));
     },
   },
   {
@@ -289,6 +289,7 @@ async function shoot(root, harDir, outDir, only) {
     if (!only || only === 'states') {
       for (const theme of THEMES) {
         for (const s of STATES) {
+          if (process.env.ONLY_STATE && s.name !== process.env.ONLY_STATE) continue;
           for (const vp of s.at) {
             const viewport = vp === 'phone' ? PHONE : DESKTOP;
             const { ctx, page } = await replayContext(browser, { har: join(harDir, 'main.har'), time, theme, viewport, st });
