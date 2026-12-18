@@ -135,8 +135,8 @@ export function SemesterSection({
       {awaited.length > 0 && (
         <p className="mt-1.5 text-[13px] text-fg-2 pretty">
           The ERP lists {awaited.length === 1 ? 'a course' : `${awaited.length} courses`} for this semester with no grade yet.{' '}
-          {personalSgpa == null ? 'This' : 'The ERP-based'} SGPA counts the{' '}
-          {sem.counted} graded {sem.counted === 1 ? 'one' : 'ones'} and changes once {awaited.length === 1 ? 'it’s' : 'they’re'} in.
+          {personalSgpa == null ? 'This' : 'The ERP-based'} SGPA counts the {sem.counted} graded {sem.counted === 1 ? 'one' : 'ones'} and changes once{' '}
+          {awaited.length === 1 ? 'it’s' : 'they’re'} in.
         </p>
       )}
       <CourseTable rows={sem.courses} awaited={awaited} detailOf={detailOf} marksLoading={marksLoading} />
@@ -222,7 +222,7 @@ function CourseRow({ row: r, detail, marksLoading }: { row: GradeRow; detail?: G
   const total = detail?.total ?? (internal != null && external != null ? internal + external : null);
   const cell = (v: number | null, strong = false) => (
     <span className={cn('hidden text-right text-[14px] tnum sm:block', strong ? 'font-semibold text-fg' : 'text-fg-2', v == null && 'text-fg-3')}>
-      {v == null ? (marksLoading ? <span className="skel ml-auto block h-4 w-7 rounded" aria-hidden /> : '—') : marks(v)}
+      {v == null ? marksLoading ? <span className="skel ml-auto block h-4 w-7 rounded" aria-hidden /> : '—' : marks(v)}
     </span>
   );
   return (

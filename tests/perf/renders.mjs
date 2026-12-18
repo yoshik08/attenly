@@ -110,12 +110,21 @@ function syncScenario(label, path, heading, kind) {
       await fakeSync(page, kind);
       if (heading) await page.getByRole('heading', { name: heading }).waitFor();
       else await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
-      await page.locator('header').getByRole('button', { name: /^Sync status/ }).click();
+      await page
+        .locator('header')
+        .getByRole('button', { name: /^Sync status/ })
+        .click();
       await page.getByRole('dialog', { name: 'Sync status' }).waitFor();
     },
     async run(page) {
-      await page.getByRole('dialog', { name: 'Sync status' }).getByRole('button', { name: /^(Sync now|Try again)$/ }).click();
-      await page.getByRole('dialog', { name: 'Sync status' }).getByRole('button', { name: /^(Sync now|Try again)$/ }).waitFor();
+      await page
+        .getByRole('dialog', { name: 'Sync status' })
+        .getByRole('button', { name: /^(Sync now|Try again)$/ })
+        .click();
+      await page
+        .getByRole('dialog', { name: 'Sync status' })
+        .getByRole('button', { name: /^(Sync now|Try again)$/ })
+        .waitFor();
     },
   };
 }
@@ -230,7 +239,10 @@ const SCENARIOS = [
       await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
     },
     async run(page) {
-      await page.locator('header').getByRole('button', { name: /Account/ }).click();
+      await page
+        .locator('header')
+        .getByRole('button', { name: /Account/ })
+        .click();
       await page.getByRole('dialog', { name: 'Account' }).waitFor();
       await page.keyboard.press('Escape');
       await page.getByRole('dialog', { name: 'Account' }).waitFor({ state: 'detached' });
@@ -241,7 +253,10 @@ const SCENARIOS = [
     path: '',
     async before(page) {
       await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
-      await page.locator('header').getByRole('button', { name: /Account/ }).click();
+      await page
+        .locator('header')
+        .getByRole('button', { name: /Account/ })
+        .click();
       await page.getByRole('dialog', { name: 'Account' }).waitFor();
     },
     async run(page) {

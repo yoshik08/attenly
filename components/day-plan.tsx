@@ -127,7 +127,11 @@ export function DayPlan({
                   key={`${i}|${p.period}|${p.subjectCode}`}
                   className={cn(
                     'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-[16px] py-2 pl-2 pr-1.5 transition-[background-color,box-shadow,opacity] duration-200',
-                    mark === 'off' ? 'opacity-60 hair' : mark === 'absent' ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]' : 'bg-raised/50 hair',
+                    mark === 'off'
+                      ? 'opacity-60 hair'
+                      : mark === 'absent'
+                        ? 'bg-det/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-det)_30%,transparent)]'
+                        : 'bg-raised/50 hair',
                   )}
                 >
                   <div className="text-center">
@@ -184,8 +188,8 @@ export function DayPlan({
       )}
 
       <p className="mt-3.5 text-[12px] leading-relaxed text-fg-3 pretty">
-        {laterOnly ? 'Only today’s classes still to come; the rest are on the ERP or over. ' : ''}
-        ✓ present, ✕ absent, – not taken (counted for neither). Each course: now, then where it lands through {endLabel}.
+        {laterOnly ? 'Only today’s classes still to come; the rest are on the ERP or over. ' : ''}✓ present, ✕ absent, – not taken (counted for neither). Each
+        course: now, then where it lands through {endLabel}.
       </p>
     </div>
   );

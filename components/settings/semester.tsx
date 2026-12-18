@@ -40,66 +40,60 @@ export function SemesterSection() {
   const sameAsChosen = chosen && chosen.academicyear === year && chosen.semesterid === sem;
 
   return (
-    <Section
-      id="semester"
-      title="Semester"
-      note="Automatic follows your newest semester (or trimester). Choose one to look back at an older one."
-    >
+    <Section id="semester" title="Semester" note="Automatic follows your newest semester (or trimester). Choose one to look back at an older one.">
       <div className="card p-4 sm:p-5">
-      <Segmented
-        label="Semester choice"
-        value={mode}
-        onChange={(m) => {
-          setMode(m);
-          if (m === 'auto' && chosen) void apply(null);
-        }}
-        options={[
-          { value: 'auto', label: 'Automatic' },
-          { value: 'choose', label: 'Choose' },
-        ]}
-      />
-      {mode === 'auto' ? (
-        <>
-          <p className="mt-4 text-[14px] text-fg-2" aria-live="polite">
-            {pending ? 'Finding your newest semester…' : showing ? `Showing ${showing}.` : 'Sync once to find your semester.'}
-          </p>
-          {program && (
-            <p className="mt-2 text-[13.5px] text-fg-2 pretty" data-testid="programme">
-              <span className="font-semibold text-fg">
-                {programName(program)}
-                {program.branch ? ` · ${program.branch}` : ''}
-              </span>
-              {programTermLabel(program) ? ` · ${programTermLabel(program)}` : ''}.{' '}
-              {program.source
-                ? 'From KL’s programme structure. Moves to the next trimester on its own.'
-                : 'Moves to the next trimester on its own.'}
+        <Segmented
+          label="Semester choice"
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            if (m === 'auto' && chosen) void apply(null);
+          }}
+          options={[
+            { value: 'auto', label: 'Automatic' },
+            { value: 'choose', label: 'Choose' },
+          ]}
+        />
+        {mode === 'auto' ? (
+          <>
+            <p className="mt-4 text-[14px] text-fg-2" aria-live="polite">
+              {pending ? 'Finding your newest semester…' : showing ? `Showing ${showing}.` : 'Sync once to find your semester.'}
             </p>
-          )}
-        </>
-      ) : !options ? (
-        <p className="mt-4 text-[14px] text-fg-2">Sync once to load the ERP’s list of semesters.</p>
-      ) : (
-        <div className="mt-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select id="term-year" label="Academic year" value={year} onChange={setYear} options={years} disabled={pending} />
-            <Select id="term-sem" label="Semester" value={sem} onChange={setSem} options={semesters} disabled={pending} />
+            {program && (
+              <p className="mt-2 text-[13.5px] text-fg-2 pretty" data-testid="programme">
+                <span className="font-semibold text-fg">
+                  {programName(program)}
+                  {program.branch ? ` · ${program.branch}` : ''}
+                </span>
+                {programTermLabel(program) ? ` · ${programTermLabel(program)}` : ''}.{' '}
+                {program.source ? 'From KL’s programme structure. Moves to the next trimester on its own.' : 'Moves to the next trimester on its own.'}
+              </p>
+            )}
+          </>
+        ) : !options ? (
+          <p className="mt-4 text-[14px] text-fg-2">Sync once to load the ERP’s list of semesters.</p>
+        ) : (
+          <div className="mt-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select id="term-year" label="Academic year" value={year} onChange={setYear} options={years} disabled={pending} />
+              <Select id="term-sem" label="Semester" value={sem} onChange={setSem} options={semesters} disabled={pending} />
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary press mt-4"
+              disabled={pending || !year || !sem || Boolean(sameAsChosen && !error)}
+              onClick={() => void apply({ academicyear: year, semesterid: sem })}
+            >
+              <ArrowsClockwise size={18} className={pending ? 'spin' : ''} aria-hidden />
+              {pending ? 'Syncing…' : sameAsChosen ? `Showing ${showing}` : 'Sync this semester'}
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary press mt-4"
-            disabled={pending || !year || !sem || Boolean(sameAsChosen && !error)}
-            onClick={() => void apply({ academicyear: year, semesterid: sem })}
-          >
-            <ArrowsClockwise size={18} className={pending ? 'spin' : ''} aria-hidden />
-            {pending ? 'Syncing…' : sameAsChosen ? `Showing ${showing}` : 'Sync this semester'}
-          </button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="mt-3 text-[14px] text-det">
-          {error}
-        </p>
-      )}
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-[14px] text-det">
+            {error}
+          </p>
+        )}
       </div>
     </Section>
   );

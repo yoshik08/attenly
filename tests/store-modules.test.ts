@@ -69,7 +69,16 @@ test('the keys this browser already holds keep their names', () => {
   assert.equal(CACHE_KEY, 'attenly:cache:v2');
   assert.equal(SEEN_KEY, 'attenly:seen:v1');
   // P0-25 (integration): Clear this device also drops the Feedback answer picked here.
-  assert.deepEqual(DEVICE_KEYS, [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted', 'attenly:feedback-answer']);
+  assert.deepEqual(DEVICE_KEYS, [
+    CACHE_KEY,
+    SEEN_KEY,
+    SETTINGS_KEY,
+    LEGACY_KEY,
+    ACTIVE_KEY,
+    'attenly:calc-drafts',
+    'attenly:painted',
+    'attenly:feedback-answer',
+  ]);
 });
 
 test('settings: nothing saved is the defaults; saved values are read back and cleaned', () => {
@@ -178,7 +187,10 @@ test('the early /api/data response is used once, only for the same account and w
 });
 
 test('two syncs are the same only for the same account and term', () => {
-  const accounts = [{ universityId: 'A', term: null }, { universityId: 'B', term: { academicyear: '30', semesterid: '2' } }] as unknown as AccountView[];
+  const accounts = [
+    { universityId: 'A', term: null },
+    { universityId: 'B', term: { academicyear: '30', semesterid: '2' } },
+  ] as unknown as AccountView[];
   assert.equal(termOf({ local: false, accounts, active: 'A' }), JSON.stringify(['A', '']));
   assert.equal(termOf({ local: false, accounts, active: 'B' }), JSON.stringify(['B', { academicyear: '30', semesterid: '2' }]));
   assert.notEqual(termOf({ local: false, accounts, active: 'A' }), termOf({ local: false, accounts: [{ universityId: 'A' } as AccountView], active: 'B' }));

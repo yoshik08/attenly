@@ -82,7 +82,19 @@ export interface WindowDay {
  * classes on them) and the holidays saved on the Holidays tab are fixed holidays; any other
  * day is as marked, present when unmarked.
  */
-export function windowDays({ from, to, marks, holidays, sundayOff }: { from: Date; to: Date; marks: Record<string, DayMark>; holidays: Holiday[]; sundayOff: boolean }): WindowDay[] {
+export function windowDays({
+  from,
+  to,
+  marks,
+  holidays,
+  sundayOff,
+}: {
+  from: Date;
+  to: Date;
+  marks: Record<string, DayMark>;
+  holidays: Holiday[];
+  sundayOff: boolean;
+}): WindowDay[] {
   const out: WindowDay[] = [];
   if (Number.isNaN(to.getTime())) return out;
   for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
@@ -130,7 +142,10 @@ export function projectPlans(days: WindowDay[], periodsOn: (date: Date) => Timet
  * a holiday, all attended a plain day (`whole` null, nothing `own`); only a mix is kept class
  * by class in `own`.
  */
-export function dayPicks(list: TimetablePeriod[], pick: (p: TimetablePeriod) => ClassMark): { whole: DayMark | null; own: Record<string, Exclude<ClassMark, 'present'>> } {
+export function dayPicks(
+  list: TimetablePeriod[],
+  pick: (p: TimetablePeriod) => ClassMark,
+): { whole: DayMark | null; own: Record<string, Exclude<ClassMark, 'present'>> } {
   const picks = list.map((p) => [slotOf(p), pick(p)] as const);
   const every = (v: ClassMark) => picks.length > 0 && picks.every(([, m]) => m === v);
   const whole = every('absent') ? 'absent' : every('off') ? 'holiday' : null;

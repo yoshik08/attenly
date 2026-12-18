@@ -344,7 +344,9 @@ function pixelDiff(x, y) {
 function compare(bases, b, diffDir) {
   mkdirSync(diffDir, { recursive: true });
   const dirs = bases.split(',');
-  const files = readdirSync(dirs[0]).filter((f) => f.endsWith('.png')).sort();
+  const files = readdirSync(dirs[0])
+    .filter((f) => f.endsWith('.png'))
+    .sort();
   const results = [];
   for (const f of files) {
     if (!existsSync(join(b, f))) {
@@ -374,7 +376,9 @@ function compare(bases, b, diffDir) {
   writeFileSync(join(diffDir, 'report.json'), JSON.stringify(results, null, 2));
   const bad = results.filter((r) => r.status !== 'same');
   const viaOther = results.filter((r) => r.status === 'same' && r.baselineRun > 0).length;
-  console.log(`${results.length} screenshots compared, ${results.length - bad.length} identical to a baseline run (${viaOther} of them only to a later run), ${bad.length} different`);
+  console.log(
+    `${results.length} screenshots compared, ${results.length - bad.length} identical to a baseline run (${viaOther} of them only to a later run), ${bad.length} different`,
+  );
   for (const r of bad) console.log('  ', r.status, r.file, r.pixels ?? '');
   return bad.length;
 }

@@ -70,7 +70,6 @@ function isActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-
 const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /* ------------------------------------------------------------------ */
@@ -184,14 +183,7 @@ export function Dock() {
               );
             })}
             <li className="min-w-0" data-active={moreActive}>
-              <button
-                type="button"
-                onClick={() => setMore(true)}
-                aria-expanded={more}
-                aria-haspopup="dialog"
-                data-on={moreActive}
-                className="dock-link press"
-              >
+              <button type="button" onClick={() => setMore(true)} aria-expanded={more} aria-haspopup="dialog" data-on={moreActive} className="dock-link press">
                 <DotsThreeCircle size={25} weight="fill" aria-hidden />
                 More
               </button>
@@ -209,10 +201,7 @@ export function Dock() {
                   href={href}
                   onClick={() => setMore(false)}
                   aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'press flex h-full flex-col gap-3 rounded-[20px] p-4',
-                    active ? 'bg-raised-2 hair' : 'bg-raised hover:bg-raised-2',
-                  )}
+                  className={cn('press flex h-full flex-col gap-3 rounded-[20px] p-4', active ? 'bg-raised-2 hair' : 'bg-raised hover:bg-raised-2')}
                 >
                   <Icon size={24} weight={active ? 'fill' : 'regular'} aria-hidden className="text-fg" />
                   <span>

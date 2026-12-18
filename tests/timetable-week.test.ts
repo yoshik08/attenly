@@ -17,7 +17,14 @@ const p = (n: number, code: string, over: Partial<TimetablePeriod> = {}): Timeta
 });
 
 test('back-to-back periods of one class in one room are one block; anything else starts a new one', () => {
-  const blocks = blocksOf('Tue', [p(3, 'B'), p(1, 'A'), p(2, 'A'), p(4, 'B', { room: 'Lab-4' }), p(5, 'B', { room: 'Lab-4', type: 'P' }), p(7, 'B', { room: 'Lab-4', type: 'P' })]);
+  const blocks = blocksOf('Tue', [
+    p(3, 'B'),
+    p(1, 'A'),
+    p(2, 'A'),
+    p(4, 'B', { room: 'Lab-4' }),
+    p(5, 'B', { room: 'Lab-4', type: 'P' }),
+    p(7, 'B', { room: 'Lab-4', type: 'P' }),
+  ]);
   assert.deepEqual(
     blocks.map((b) => [b.code, b.from, b.to, b.room, b.type, b.periods.length]),
     [

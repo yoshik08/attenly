@@ -76,11 +76,7 @@ export function TimingsSection() {
           : 'Not set. Times are hidden, and Up next moves on to the next class as each one’s attendance is marked.';
 
   return (
-    <Section
-      id="timings"
-      title="Class timings"
-      note="Start and end of each period."
-    >
+    <Section id="timings" title="Class timings" note="Start and end of each period.">
       {count === 0 ? (
         <p className="text-[14px] text-fg-2">Timings can be set once your timetable has synced.</p>
       ) : (

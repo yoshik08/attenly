@@ -12,7 +12,8 @@ export function orderStatus(status: string): { label: string; tone: 'safe' | 'co
   if (!s) return { label: 'Unknown', tone: 'none' };
   // The ERP writes these in lower case ("fail", "aborted").
   if (s === 'fail' || s === 'failed' || s === 'failure') return { label: 'Failed', tone: 'detained' };
-  if (s === 'aborted' || s === 'abort' || s === 'cancelled' || s === 'canceled') return { label: s.startsWith('abort') ? 'Aborted' : 'Cancelled', tone: 'detained' };
+  if (s === 'aborted' || s === 'abort' || s === 'cancelled' || s === 'canceled')
+    return { label: s.startsWith('abort') ? 'Aborted' : 'Cancelled', tone: 'detained' };
   return { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'detained' };
 }
 

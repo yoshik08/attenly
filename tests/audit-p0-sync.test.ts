@@ -97,8 +97,30 @@ const pull = (over: Partial<FullSyncData>): FullSyncData => ({
   issues: {},
   ...over,
 });
-const grade = (code: string, gradePoint: number) => ({ courseCode: code, courseName: code, grade: 'A', gradePoint, credits: 4, status: '', academicYear: '2026-2027', semester: 'Odd Sem' });
-const fee = (no: string) => ({ orderNo: no, academicYear: '2026-2027', semester: '1', head: 'H', subHead: 'S', gateway: 'G', currency: 'INR', amount: 100, orderDate: '2026-08-01', status: 'success', gatewayRef: 'R', receiptHref: '' });
+const grade = (code: string, gradePoint: number) => ({
+  courseCode: code,
+  courseName: code,
+  grade: 'A',
+  gradePoint,
+  credits: 4,
+  status: '',
+  academicYear: '2026-2027',
+  semester: 'Odd Sem',
+});
+const fee = (no: string) => ({
+  orderNo: no,
+  academicYear: '2026-2027',
+  semester: '1',
+  head: 'H',
+  subHead: 'S',
+  gateway: 'G',
+  currency: 'INR',
+  amount: 100,
+  orderDate: '2026-08-01',
+  status: 'success',
+  gatewayRef: 'R',
+  receiptHref: '',
+});
 
 test('P0-20: switching back to a semester during a CGPA and fees failure keeps the newest account-wide copy', async () => {
   const g = 'google-audit-p0-switch';
@@ -123,9 +145,16 @@ test('P0-20: switching back to a semester during a CGPA and fees failure keeps t
     previous: latest2,
     data: pull({ term: EVEN, syncedAt: '2026-12-11T00:00:00.000Z', failed: ['cgpa', 'fees'] }),
   });
-  assert.deepEqual(back.cgpaRows.map((r) => r.courseCode), ['OLD', 'NEW'], 'the newest CGPA, not Even Sem’s own older copy');
+  assert.deepEqual(
+    back.cgpaRows.map((r) => r.courseCode),
+    ['OLD', 'NEW'],
+    'the newest CGPA, not Even Sem’s own older copy',
+  );
   assert.equal(back.cgpa, 8);
-  assert.deepEqual(back.feeOrders.map((o) => o.orderNo), ['F2', 'F1']);
+  assert.deepEqual(
+    back.feeOrders.map((o) => o.orderNo),
+    ['F2', 'F1'],
+  );
   // Term data still comes from the term's own copy only.
   assert.equal(back.term.semesterid, '2');
   assert.equal(await db.collection('snapshots').countDocuments({ googleId: g }), 2, 'one document per term, nothing deleted');

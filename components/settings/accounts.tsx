@@ -90,11 +90,7 @@ export function AccountsSection() {
       <Section
         id="accounts"
         title={local ? 'ERP account' : 'ERP accounts'}
-        note={
-          local
-            ? 'Signed in without Google, so everything stays in this browser.'
-            : 'The primary account opens first.'
-        }
+        note={local ? 'Signed in without Google, so everything stays in this browser.' : 'The primary account opens first.'}
       >
         {accounts.length === 0 ? (
           <p className="text-[14px] text-fg-2">No ERP account linked yet. Link one on the Attendance tab.</p>
@@ -113,8 +109,16 @@ export function AccountsSection() {
                       <>
                         <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">
                           <span className="min-w-0 break-words">{a.label ?? <span className="mono">{a.universityId}</span>}</span>
-                          {!local && a.primary && <span data-tone="none" className="chip !min-h-[22px] !text-[11px]">primary</span>}
-                          {!local && a.universityId === active && <span data-tone="safe" className="chip !min-h-[22px] !text-[11px]">showing</span>}
+                          {!local && a.primary && (
+                            <span data-tone="none" className="chip !min-h-[22px] !text-[11px]">
+                              primary
+                            </span>
+                          )}
+                          {!local && a.universityId === active && (
+                            <span data-tone="safe" className="chip !min-h-[22px] !text-[11px]">
+                              showing
+                            </span>
+                          )}
                           <button
                             type="button"
                             className="press -my-1 inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12.5px] font-medium text-fg-3 hover:bg-raised hover:text-fg"
@@ -168,10 +172,15 @@ export function AccountsSection() {
                         Make primary
                       </button>
                     )}
-                    <button type="button" className={cn('btn btn-sm press', a.needsPassword ? 'btn-primary' : 'btn-secondary')} onClick={() => setRepair(a.universityId)}>
+                    <button
+                      type="button"
+                      className={cn('btn btn-sm press', a.needsPassword ? 'btn-primary' : 'btn-secondary')}
+                      onClick={() => setRepair(a.universityId)}
+                    >
                       {a.needsPassword ? 'Enter password' : 'Change password'}
                     </button>
-                    {a.universityId === active && !a.needsPassword &&
+                    {a.universityId === active &&
+                      !a.needsPassword &&
                       (persisting ? (
                         <button type="button" className="btn btn-secondary btn-sm press" onClick={stopPersist} disabled={persist!.stopping}>
                           <Stop size={14} weight="fill" aria-hidden />
@@ -219,7 +228,11 @@ export function AccountsSection() {
           </button>
         )}
       </Section>
-      <Sheet open={repair !== null} onClose={() => setRepair(null)} title={accounts.find((a) => a.universityId === repair)?.needsPassword ? 'Enter your ERP password' : 'Change the saved password'}>
+      <Sheet
+        open={repair !== null}
+        onClose={() => setRepair(null)}
+        title={accounts.find((a) => a.universityId === repair)?.needsPassword ? 'Enter your ERP password' : 'Change the saved password'}
+      >
         {repair && (
           <LinkForm
             mode="repair"

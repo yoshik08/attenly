@@ -32,7 +32,15 @@ export function ownerCookie(): string | null {
   }
 }
 
-export const DEFAULT_SETTINGS: Settings = { target: DEFAULT_TARGET, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: DEFAULT_TCBR, hideUpNext: false, exactPct: false, pctDecimals: 0 };
+export const DEFAULT_SETTINGS: Settings = {
+  target: DEFAULT_TARGET,
+  courseTargets: {},
+  weights: DEFAULT_WEIGHTS,
+  tcbr: DEFAULT_TCBR,
+  hideUpNext: false,
+  exactPct: false,
+  pctDecimals: 0,
+};
 
 /** Settings → Exact percentages as both fields: the decimals and whether any are shown. */
 export function decimalsSetting(d: PctDecimals): Pick<Settings, 'exactPct' | 'pctDecimals'> {
@@ -121,7 +129,7 @@ export function loadSettings(): Settings {
 export function patchSettings(s: Settings, patch: Partial<Settings>): Settings {
   const next = { ...s, ...patch };
   if (patch.pctDecimals !== undefined) Object.assign(next, decimalsSetting(patch.pctDecimals));
-  else if (patch.exactPct !== undefined) Object.assign(next, decimalsSetting(patch.exactPct ? (s.pctDecimals || 2) : 0));
+  else if (patch.exactPct !== undefined) Object.assign(next, decimalsSetting(patch.exactPct ? s.pctDecimals || 2 : 0));
   return next;
 }
 

@@ -112,7 +112,8 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
           // Kept over the copy stored now (another tab may have synced meanwhile), not the one read
           // before asking; and never over a newer one.
           const stored = readLocalAccount()?.snapshot ?? prev;
-          const snapshot = olderSnapshot(d.snapshot, stored) && stored ? stored : keepFailed(stored, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
+          const snapshot =
+            olderSnapshot(d.snapshot, stored) && stored ? stored : keepFailed(stored, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
           const next = patchLocalAccountOf(loc.key, { snapshot, needsPassword: false, lastError: null });
           const end = ended(mode, code, null);
           setState((p) => ({
@@ -209,9 +210,13 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
           sync: end,
           accounts:
             code === 'needs_password' || code === 'bad_credentials'
-              ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: true, lastError: { code, message: d.error ?? '', at: new Date().toISOString() } } : a))
+              ? p.accounts.map((a) =>
+                  a.universityId === id ? { ...a, needsPassword: true, lastError: { code, message: d.error ?? '', at: new Date().toISOString() } } : a,
+                )
               : d.ok
-                ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: false, lastError: null, lastSyncAt: d.snapshot?.syncedAt ?? a.lastSyncAt } : a))
+                ? p.accounts.map((a) =>
+                    a.universityId === id ? { ...a, needsPassword: false, lastError: null, lastSyncAt: d.snapshot?.syncedAt ?? a.lastSyncAt } : a,
+                  )
                 : p.accounts,
         }));
         return code;
@@ -237,10 +242,7 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
   );
 
   /** How old the data is: a sync that couldn't read attendance leaves it as old as the last one that did. */
-  const ageOf = useCallback(
-    (snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - freshAt(snap) : Infinity),
-    [stateRef],
-  );
+  const ageOf = useCallback((snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - freshAt(snap) : Infinity), [stateRef]);
 
   // Auto-sync: whenever this tab is visible and the cloud data is older than
   // three minutes, quietly ask the server to re-sync (it re-checks freshness).
@@ -281,7 +283,19 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
       const loc = readLocalAccount();
       if (!loc || loc.universityId !== s.active) {
         // Signed out (or someone else signed in) in another tab: this one follows, and shows nothing of the old account meanwhile.
-        setState((p) => ({ ...p, phase: 'signed-out', local: false, user: null, accounts: [], active: null, snapshot: null, lastInstructionDay: null, holidays: [], roomChanges: [], sync: IDLE_SYNC }));
+        setState((p) => ({
+          ...p,
+          phase: 'signed-out',
+          local: false,
+          user: null,
+          accounts: [],
+          active: null,
+          snapshot: null,
+          lastInstructionDay: null,
+          holidays: [],
+          roomChanges: [],
+          sync: IDLE_SYNC,
+        }));
         void load(null);
         return;
       }

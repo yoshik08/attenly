@@ -77,7 +77,9 @@ test('P0-01: an applied bunk plan forecasts exactly the figures the planner prom
   const marks = { '2026-12-25': 'holiday' as const };
   const input: BunkDayInput[] = days.map((key) => ({
     key,
-    periods: slots.filter((s) => (byClass as Record<string, Record<string, string>>)[key]?.[s] !== 'off').map((s) => ({ code: s.split('|')[0], type: 'L' as const })),
+    periods: slots
+      .filter((s) => (byClass as Record<string, Record<string, string>>)[key]?.[s] !== 'off')
+      .map((s) => ({ code: s.split('|')[0], type: 'L' as const })),
   }));
   const plan = planBunkDays({ subjects, weights: DEFAULT_WEIGHTS, tcbrOf: () => undefined, target: 85, days: input });
   assert.ok(plan.skip.length > 0, 'the plan skips some days');
@@ -141,7 +143,11 @@ test('P0-02: 16 of 19 is 84.21 and not safe under Exact percentages, 85 and safe
 test('P0-02: a token signed before Exact percentages was carried still reads as the rounded figure', () => {
   process.env.NEXTAUTH_SECRET ??= 'widget-test-secret';
   // What main signed: cleanWidgetSettings dropped exactPct, so the token's settings never had it.
-  const legacy = signWidget({ g: 'g', u: 'u', s: { target: 85, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: { enabled: false, perCourse: {} } } as never });
+  const legacy = signWidget({
+    g: 'g',
+    u: 'u',
+    s: { target: 85, courseTargets: {}, weights: DEFAULT_WEIGHTS, tcbr: { enabled: false, perCourse: {} } } as never,
+  });
   const claims = verifyWidget(legacy);
   assert.ok(claims);
   assert.equal(claims.s.exactPct, false);
@@ -159,12 +165,21 @@ test('P0-02: a token signed before Exact percentages was carried still reads as 
 test('P0-03: a timed class the register already holds today is not up next', () => {
   const now = new Date(2026, 11, 21, 9, 55); // Monday 9:55
   const timetable: TimetableDay[] = [
-    { day: 'Mon', periods: [period({ period: 'P2', subjectCode: 'A', start: '10:00', end: '10:50' }), period({ period: 'P3', subjectCode: 'B', start: '11:00', end: '11:50' })] },
+    {
+      day: 'Mon',
+      periods: [
+        period({ period: 'P2', subjectCode: 'A', start: '10:00', end: '10:50' }),
+        period({ period: 'P3', subjectCode: 'B', start: '11:00', end: '11:50' }),
+      ],
+    },
   ];
   // Attendance for period 2 was taken before its printed start.
   const marked = markedOn([{ date: '2026-12-21', code: 'A', period: '2' }], now);
   const agenda = agendaOf(timetable, now, undefined, marked);
-  assert.deepEqual(agenda?.periods.map((p) => p.subjectCode), ['B']);
+  assert.deepEqual(
+    agenda?.periods.map((p) => p.subjectCode),
+    ['B'],
+  );
   assert.equal(nextClassOf('A', timetable, now, undefined, marked)?.inDays, 7, 'A is next seen next week');
 });
 
@@ -194,7 +209,13 @@ test('P0-04: a timetable with Sunday classes teaches on Sunday', () => {
   const end = trimesterEnd(program, ['2026-12-14'], '2026-12-15', { lastWeekday: 7, weekdays: [1, 7] });
   assert.equal(end?.day, '2026-12-27', 'the second teaching week’s Sunday');
   // Without Sunday classes nothing changes.
-  assert.equal(lastTeachingWeekday([{ day: 'Mon', periods: [1] }, { day: 'Sat', periods: [1] }]), 6);
+  assert.equal(
+    lastTeachingWeekday([
+      { day: 'Mon', periods: [1] },
+      { day: 'Sat', periods: [1] },
+    ]),
+    6,
+  );
 });
 
 /* ------------------------------------------------------------------ */
@@ -208,7 +229,13 @@ test('P0-05: consecutive period numbers across a lunch break are two classes', (
   assert.equal(runsOn(p4, p5), false);
   assert.equal(runsOn(p5, p6), true);
   const { classes } = calendarClasses([{ day: 'Mon', periods: [p4, p5, p6] }]);
-  assert.deepEqual(classes.map((c) => [c.from, c.to]), [[4, 4], [5, 6]]);
+  assert.deepEqual(
+    classes.map((c) => [c.from, c.to]),
+    [
+      [4, 4],
+      [5, 6],
+    ],
+  );
 });
 
 /* ------------------------------------------------------------------ */
@@ -292,13 +319,20 @@ test('P0-12: a retake without credits leaves the earlier failure counted', () =>
 /* ------------------------------------------------------------------ */
 
 test('P0-13: a withheld or incomplete grade is still awaited, not a result', () => {
-  const rows = [row({ courseCode: 'A', grade: 'O', gradePoint: 10, credits: 3 }), row({ courseCode: 'B', grade: 'I', credits: 3 }), row({ courseCode: 'C', grade: 'Withheld', credits: 3 })];
+  const rows = [
+    row({ courseCode: 'A', grade: 'O', gradePoint: 10, credits: 3 }),
+    row({ courseCode: 'B', grade: 'I', credits: 3 }),
+    row({ courseCode: 'C', grade: 'Withheld', credits: 3 }),
+  ];
   const { semesters } = groupBySemester(rows);
   const awaited = awaitingResults(semesters, [
     { academicYear: '2026-2027', semester: 'Odd Sem', code: 'B', title: 'B' },
     { academicYear: '2026-2027', semester: 'Odd Sem', code: 'C', title: 'C' },
   ]);
-  assert.deepEqual(awaited.get(semesters[0].key)?.map((c) => c.code), ['B', 'C']);
+  assert.deepEqual(
+    awaited.get(semesters[0].key)?.map((c) => c.code),
+    ['B', 'C'],
+  );
   assert.equal(semesters[0].gpa, 10, 'and it never counts in the SGPA');
 });
 
@@ -366,7 +400,10 @@ test('P0-17: handouts read for another term are not combined with this term’s 
   assert.deepEqual(handoutsForTerm(term, { term: { academicyear: '30', semesterid: '2' }, handouts }), []);
   assert.equal(handoutsForTerm(term, { term: { academicyear: '30', semesterid: '1' }, handouts }), handouts);
   assert.equal(handoutsForTerm(null, { term: { academicyear: '30', semesterid: '2' }, handouts }), handouts);
-  const built = buildEstimates([{ code: 'A', title: 'A', components: [{ name: 'Mid', marked: true, weight: 20, weighted: 15 }] }], handoutsForTerm(term, { term: { academicyear: '29', semesterid: '1' }, handouts }));
+  const built = buildEstimates(
+    [{ code: 'A', title: 'A', components: [{ name: 'Mid', marked: true, weight: 20, weighted: 15 }] }],
+    handoutsForTerm(term, { term: { academicyear: '29', semesterid: '1' }, handouts }),
+  );
   assert.equal(built[0].fromHandout, false);
   assert.equal(built[0].credits, null, 'another term’s credits are not taken');
 });
@@ -403,7 +440,10 @@ test('P0-18: two components whose names normalise alike both count', () => {
     ],
   );
   assert.equal(built[0].secured, 7);
-  assert.deepEqual(built[0].unknown.map((u) => [u.key, u.weight]), [['endexam', 90]]);
+  assert.deepEqual(
+    built[0].unknown.map((u) => [u.key, u.weight]),
+    [['endexam', 90]],
+  );
 });
 
 /* ------------------------------------------------------------------ */
@@ -575,12 +615,21 @@ test('P0-30: only successful orders count toward paid online, each once, across 
     ['O1', 'success', '95,000.00'],
   ]);
   const orders = parseFeeOrderPages([page1, page2]);
-  assert.deepEqual(orders.map((o) => o.orderNo), ['O1', 'O2', 'O3', 'O4', 'O5']);
+  assert.deepEqual(
+    orders.map((o) => o.orderNo),
+    ['O1', 'O2', 'O3', 'O4', 'O5'],
+  );
   const { paid, total } = paidOnline(orders);
-  assert.deepEqual(paid.map((o) => o.orderNo), ['O1', 'O5']);
+  assert.deepEqual(
+    paid.map((o) => o.orderNo),
+    ['O1', 'O5'],
+  );
   assert.equal(total, 96_200);
   assert.equal(orders.find((o) => o.orderNo === 'O2')?.receiptHref, '', 'a failed order has no receipt');
-  assert.deepEqual(['success', 'fail', 'aborted', 'pending', ''].map((s) => orderStatus(s).label), ['Paid', 'Failed', 'Aborted', 'Pending', 'Unknown']);
+  assert.deepEqual(
+    ['success', 'fail', 'aborted', 'pending', ''].map((s) => orderStatus(s).label),
+    ['Paid', 'Failed', 'Aborted', 'Pending', 'Unknown'],
+  );
   // Duplicates in a list the parser didn't dedupe still count once.
   assert.equal(paidOnline([orders[0], orders[0]]).total, 95_000);
 });
@@ -636,7 +685,10 @@ const register = (heads: string[], marks: string[]) =>
 
 test('P0-33: a register column dated a day the calendar lacks is no class', () => {
   const rows = parseRegister(register(['31/02/26 H 1', '28/02/26 H 2', '29/02/27 H 1', '29/02/28 H 3'], ['P', 'P', 'A', 'P']), 'X', 'L');
-  assert.deepEqual(rows.map((r) => r.date), ['2026-02-28', '2028-02-29']);
+  assert.deepEqual(
+    rows.map((r) => r.date),
+    ['2026-02-28', '2028-02-29'],
+  );
 });
 
 test('P0-34: a register entry dated in the future doesn’t keep a term running', () => {
@@ -661,7 +713,10 @@ test('P0-35: time-only timetable headers are periods by position, with those tim
   );
   // Numbered labels read as before.
   const numbered = parseTimetable(html.replace('9:00 - 9:50', 'P1 (09:00-09:50)').replace('9:50-10:40', '2').replace('10:40 - 11:30', 'Period 3'));
-  assert.deepEqual(numbered[0].periods.map((p) => p.period), ['P1', 'P2', 'P3']);
+  assert.deepEqual(
+    numbered[0].periods.map((p) => p.period),
+    ['P1', 'P2', 'P3'],
+  );
 });
 
 test('P0-36: mixed attendance header formats keep every component', () => {

@@ -64,10 +64,21 @@ const { time } = JSON.parse(readFileSync(join(harDir, 'meta.json'), 'utf8'));
 const stack = await startStack(root, { appPort: 3500, mockPort: 4500 });
 const stackB = pair ? await startStack(rootB, { appPort: 3550, mockPort: 4550 }) : null;
 const browser = await chromium.launch({ executablePath: CHROMIUM });
-const out = { profile: { viewport: '390x844', cpuSlowdown: CPU, runs: RUNS, build: 'next build (production)', browser: 'Chromium headless shell' }, cached: [], network: [] };
+const out = {
+  profile: { viewport: '390x844', cpuSlowdown: CPU, runs: RUNS, build: 'next build (production)', browser: 'Chromium headless shell' },
+  cached: [],
+  network: [],
+};
 
 async function run(kind, on = stack) {
-  const { ctx, page } = await replayContext(browser, { har: join(harDir, 'main.har'), time, viewport: { width: 390, height: 844 }, st: on.st, extraInit: observe, clock: 'shift' });
+  const { ctx, page } = await replayContext(browser, {
+    har: join(harDir, 'main.har'),
+    time,
+    viewport: { width: 390, height: 844 },
+    st: on.st,
+    extraInit: observe,
+    clock: 'shift',
+  });
   const cdp = await ctx.newCDPSession(page);
   try {
     if (kind === 'cached') {
@@ -124,16 +135,17 @@ try {
 }
 
 const KEYS = ['cardFrame', 'card', 'fcp', 'lcp', 'cls', 'tbt', 'longTasks', 'dcl', 'load', 'heap', 'domNodes'];
-const summarize = (set) => Object.fromEntries(['cached', 'network'].map((kind) => [kind, Object.fromEntries(KEYS.map((k) => [k, median(set[kind].map((r) => r[k]))]))]));
+const summarize = (set) =>
+  Object.fromEntries(['cached', 'network'].map((kind) => [kind, Object.fromEntries(KEYS.map((k) => [k, median(set[kind].map((r) => r[k]))]))]));
 const summary = summarize(out);
 out.median = summary;
 if (out.b) out.b.median = summarize(out.b);
 writeFileSync(outFile, JSON.stringify(out, null, 2));
 const fmt = (v, d = 0) => (v == null ? '–' : v.toFixed(d));
 for (const [label, sum] of [[pair ? 'A ' : '', summary], ...(out.b ? [['B ', out.b.median]] : [])])
-for (const kind of ['cached', 'network']) {
-  const s = sum[kind];
-  console.log(
-    `${label}${kind.padEnd(8)} first card ${fmt(s.cardFrame)} ms (in DOM ${fmt(s.card)} ms) · FCP ${fmt(s.fcp)} · LCP ${fmt(s.lcp)} · CLS ${fmt(s.cls, 3)} · TBT ${fmt(s.tbt)} ms (${fmt(s.longTasks)} long tasks) · DCL ${fmt(s.dcl)} · heap ${fmt(s.heap / 1048576, 1)} MiB · ${fmt(s.domNodes)} DOM nodes`,
-  );
-}
+  for (const kind of ['cached', 'network']) {
+    const s = sum[kind];
+    console.log(
+      `${label}${kind.padEnd(8)} first card ${fmt(s.cardFrame)} ms (in DOM ${fmt(s.card)} ms) · FCP ${fmt(s.fcp)} · LCP ${fmt(s.lcp)} · CLS ${fmt(s.cls, 3)} · TBT ${fmt(s.tbt)} ms (${fmt(s.longTasks)} long tasks) · DCL ${fmt(s.dcl)} · heap ${fmt(s.heap / 1048576, 1)} MiB · ${fmt(s.domNodes)} DOM nodes`,
+    );
+  }

@@ -56,11 +56,7 @@ export function RoomChangesSection() {
   };
 
   return (
-    <Section
-      id="room-changes"
-      title="Room changes"
-      note="Class moved? Type the new room next to the old one. Leave blank to keep it."
-    >
+    <Section id="room-changes" title="Room changes" note="Class moved? Type the new room next to the old one. Leave blank to keep it.">
       {rooms.length === 0 ? (
         <p className="text-[14px] text-fg-2">Rooms can be changed once your timetable has synced.</p>
       ) : (

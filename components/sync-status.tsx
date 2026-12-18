@@ -3,12 +3,7 @@
 /** The sync pill (top bar and sidebar) and its panel: Sync now, Force sync and how the last one went. */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import {
-  ArrowsClockwise,
-  Lightning,
-  Stop,
-  WarningCircle,
-} from '@/components/icons';
+import { ArrowsClockwise, Lightning, Stop, WarningCircle } from '@/components/icons';
 import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore } from './store';
 import { Popover } from './overlay';
 import { cn } from './cn';
@@ -70,9 +65,7 @@ export function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
         aria-label={`Sync status: ${v.text}`}
         className={cn(
           'press flex min-w-0 items-center gap-2 text-[13px] font-medium text-fg-2 hover:text-fg',
-          variant === 'bar'
-            ? 'h-9 max-w-[min(200px,100%)] rounded-full bg-raised px-3 hair'
-            : 'h-10 w-full rounded-[12px] px-3 hover:bg-white/[0.045]',
+          variant === 'bar' ? 'h-9 max-w-[min(200px,100%)] rounded-full bg-raised px-3 hair' : 'h-10 w-full rounded-[12px] px-3 hover:bg-white/[0.045]',
         )}
       >
         {label}
@@ -88,7 +81,24 @@ export function SyncButton({ variant }: { variant: 'bar' | 'side' }) {
 }
 
 function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: () => void }) {
-  const { snapshot, sync, failed, needsPassword, meaning, now, freshMs, activeAccount, forceSync, persistSync, stopPersist, persist, persisting, waited, outcome, local } = v;
+  const {
+    snapshot,
+    sync,
+    failed,
+    needsPassword,
+    meaning,
+    now,
+    freshMs,
+    activeAccount,
+    forceSync,
+    persistSync,
+    stopPersist,
+    persist,
+    persisting,
+    waited,
+    outcome,
+    local,
+  } = v;
   const busy = sync.running || persisting;
   const minutes = Math.round((freshMs / 60000) * 2) / 2;
   const patience = Math.round((PATIENT_WAIT_MS / 60000) * 2) / 2;
@@ -147,9 +157,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
               </span>
             </p>
             <p className="mt-1 pl-[24px] text-[13px] leading-relaxed text-fg-2 pretty">
-              {persist!.stopping
-                ? 'Stopping…'
-                : `Waiting for the ERP to answer, up to ${patience} min. Nothing is asked twice.`}
+              {persist!.stopping ? 'Stopping…' : `Waiting for the ERP to answer, up to ${patience} min. Nothing is asked twice.`}
             </p>
           </div>
           <button type="button" data-autofocus disabled={persist!.stopping} onClick={stopPersist} className="btn btn-secondary press mt-4 w-full">
@@ -165,13 +173,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
               <span>{outcome.text}</span>
             </p>
           )}
-          <button
-            type="button"
-            data-autofocus
-            disabled={busy || needsPassword}
-            onClick={() => void forceSync()}
-            className="btn btn-primary press mt-4 w-full"
-          >
+          <button type="button" data-autofocus disabled={busy || needsPassword} onClick={() => void forceSync()} className="btn btn-primary press mt-4 w-full">
             <ArrowsClockwise size={18} className={sync.running ? 'spin' : ''} aria-hidden />
             {sync.running ? 'Syncing…' : failed ? 'Try again' : 'Sync now'}
           </button>

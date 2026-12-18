@@ -58,7 +58,13 @@ test('saving marks writes the same JSON as before, and nothing marked removes th
 
 test('the window: Sundays and saved holidays are fixed holidays, the rest as marked', () => {
   const holidays: Holiday[] = [{ id: 'h', from: '2026-12-25', to: '2026-12-25', name: 'Christmas' }];
-  const days = windowDays({ from: new Date(2026, 11, 18), to: new Date(2026, 11, 27), marks: { '2026-12-21': 'absent', '2026-12-25': 'absent' }, holidays, sundayOff: true });
+  const days = windowDays({
+    from: new Date(2026, 11, 18),
+    to: new Date(2026, 11, 27),
+    marks: { '2026-12-21': 'absent', '2026-12-25': 'absent' },
+    holidays,
+    sundayOff: true,
+  });
   assert.equal(days.length, 10);
   assert.deepEqual(
     days.map((d) => [d.key, d.state, d.fixed]),
@@ -76,14 +82,24 @@ test('the window: Sundays and saved holidays are fixed holidays, the rest as mar
     ],
   );
   assert.equal(days[7].saved?.name, 'Christmas');
-  assert.equal(windowDays({ from: new Date(2026, 11, 18), to: new Date(2026, 11, 20), marks: {}, holidays: [], sundayOff: false })[2].state, 'present', 'a timetable with Sunday classes');
+  assert.equal(
+    windowDays({ from: new Date(2026, 11, 18), to: new Date(2026, 11, 20), marks: {}, holidays: [], sundayOff: false })[2].state,
+    'present',
+    'a timetable with Sunday classes',
+  );
   assert.deepEqual(windowDays({ from: new Date(2026, 11, 18), to: new Date('nope'), marks: {}, holidays: [], sundayOff: true }), []);
 });
 
 test('the projection: present days attend, absent days skip, holidays and classes not taken count for neither', () => {
   const mon = [period('A', 1), period('B', 2, 'P'), period('A', 3, 'T')];
   const periodsOn = (d: Date) => (d.getDay() === 0 ? [] : mon);
-  const days = windowDays({ from: new Date(2026, 11, 21), to: new Date(2026, 11, 24), marks: { '2026-12-22': 'absent', '2026-12-23': 'holiday' }, holidays: [], sundayOff: true });
+  const days = windowDays({
+    from: new Date(2026, 11, 21),
+    to: new Date(2026, 11, 24),
+    marks: { '2026-12-22': 'absent', '2026-12-23': 'holiday' },
+    holidays: [],
+    sundayOff: true,
+  });
   const byClass: ClassMarks = { '2026-12-24': { [slotOf(mon[0])]: 'off', [slotOf(mon[1])]: 'absent' }, '2026-12-22': { [slotOf(mon[0])]: 'off' } };
   const plans = projectPlans(days, periodsOn, byClass);
   // 21 present: A L+T, B P. 22 absent (class marks ignored): A L+T skip, B P skip. 23 holiday. 24: A L off, A T present, B P absent.
@@ -103,11 +119,23 @@ test('a class of a marked day', () => {
 
 test("a day's panel: all absent is an absent day, none taken a holiday, only a mix is kept by class", () => {
   const list = [period('A', 1), period('B', 2)];
-  assert.deepEqual(dayPicks(list, () => 'absent'), { whole: 'absent', own: { 'A|1': 'absent', 'B|2': 'absent' } });
+  assert.deepEqual(
+    dayPicks(list, () => 'absent'),
+    { whole: 'absent', own: { 'A|1': 'absent', 'B|2': 'absent' } },
+  );
   assert.equal(dayPicks(list, () => 'off').whole, 'holiday');
-  assert.deepEqual(dayPicks(list, () => 'present'), { whole: null, own: {} });
-  assert.deepEqual(dayPicks(list, (p) => (p.subjectCode === 'A' ? 'absent' : 'present')), { whole: null, own: { 'A|1': 'absent' } });
-  assert.deepEqual(dayPicks([], () => 'absent'), { whole: null, own: {} });
+  assert.deepEqual(
+    dayPicks(list, () => 'present'),
+    { whole: null, own: {} },
+  );
+  assert.deepEqual(
+    dayPicks(list, (p) => (p.subjectCode === 'A' ? 'absent' : 'present')),
+    { whole: null, own: { 'A|1': 'absent' } },
+  );
+  assert.deepEqual(
+    dayPicks([], () => 'absent'),
+    { whole: null, own: {} },
+  );
 });
 
 test('without keeps the object when there is nothing to take out', () => {

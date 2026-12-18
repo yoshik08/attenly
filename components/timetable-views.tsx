@@ -161,7 +161,10 @@ export function WeekGrid({
 
   return (
     <section aria-label="Weekly timetable" className="mt-1.5 flex flex-col pb-1.5">
-      <div className="relative grid flex-1 gap-x-2 gap-y-1.5" style={{ gridTemplateColumns: `48px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}>
+      <div
+        className="relative grid flex-1 gap-x-2 gap-y-1.5"
+        style={{ gridTemplateColumns: `48px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: template }}
+      >
         {todayCol >= 0 && (
           <div
             aria-hidden
@@ -183,7 +186,10 @@ export function WeekGrid({
                 <span className="hidden min-[1180px]:inline">{FULL_DAY[d]}</span>
               </span>
               {off && (
-                <span className="hatch mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px] font-semibold text-fg-2 hair" title={off.name || 'Holiday'}>
+                <span
+                  className="hatch mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px] font-semibold text-fg-2 hair"
+                  title={off.name || 'Holiday'}
+                >
                   <CalendarX size={11} aria-hidden className="shrink-0" />
                   <span className="truncate">{off.name || 'Holiday'}</span>
                 </span>
@@ -240,7 +246,9 @@ export function WeekGrid({
                 </span>
                 <span className="tt-title hue-ink text-[13px] font-semibold leading-[17px]">{c?.title ?? b.code}</span>
                 <span className="hue-meta mt-0.5 truncate text-[12px] leading-4">
-                  {live && <span className="mr-1.5 inline-block rounded-full bg-fg px-1.5 align-[1px] text-[10px] font-bold leading-[15px] text-black">Now</span>}
+                  {live && (
+                    <span className="mr-1.5 inline-block rounded-full bg-fg px-1.5 align-[1px] text-[10px] font-bold leading-[15px] text-black">Now</span>
+                  )}
                   {typeLabel(b.type)}
                   {where.room ? (
                     <>
@@ -251,9 +259,7 @@ export function WeekGrid({
                   ) : null}
                   {off && <span className="sr-only">, holiday</span>}
                 </span>
-                {b.to > b.from && (
-                  <span className="tt-foot hue-meta mt-auto pt-1 text-[11px] font-semibold opacity-75">{b.to - b.from + 1} periods</span>
-                )}
+                {b.to > b.from && <span className="tt-foot hue-meta mt-auto pt-1 text-[11px] font-semibold opacity-75">{b.to - b.from + 1} periods</span>}
               </Link>
             );
           });
@@ -417,7 +423,10 @@ export function DayAgenda({
                 <Link
                   href={`/#course-${b.code}`}
                   data-on={lit === b.code || undefined}
-                  className={cn('hue-block press flex min-w-0 flex-1 items-start justify-between gap-3 rounded-[18px] p-4', live && '!shadow-[inset_0_0_0_2px_rgb(var(--ink)/0.85)]')}
+                  className={cn(
+                    'hue-block press flex min-w-0 flex-1 items-start justify-between gap-3 rounded-[18px] p-4',
+                    live && '!shadow-[inset_0_0_0_2px_rgb(var(--ink)/0.85)]',
+                  )}
                   style={{ '--h': c?.hue ?? 260 } as CSSProperties}
                 >
                   <span className="min-w-0">

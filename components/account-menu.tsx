@@ -3,15 +3,7 @@
 /** Who is signed in, the linked ERP accounts to switch between, and signing out. */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import {
-  UserCircle,
-  CaretUpDown,
-  Check,
-  IdentificationCard,
-  GearSix,
-  Plus,
-  SignOut,
-} from '@/components/icons';
+import { UserCircle, CaretUpDown, Check, IdentificationCard, GearSix, Plus, SignOut } from '@/components/icons';
 import { useStoreData } from './store';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
@@ -46,9 +38,7 @@ export function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
         aria-label={variant === 'bar' ? `Account ${short}` : undefined}
         className={cn(
           'press flex items-center gap-2.5 text-left',
-          variant === 'bar'
-            ? 'h-9 min-w-9 justify-center rounded-full bg-raised px-2.5 hair'
-            : 'w-full rounded-[12px] px-2 py-2 hover:bg-white/[0.045]',
+          variant === 'bar' ? 'h-9 min-w-9 justify-center rounded-full bg-raised px-2.5 hair' : 'w-full rounded-[12px] px-2 py-2 hover:bg-white/[0.045]',
         )}
       >
         {variant === 'bar' ? (

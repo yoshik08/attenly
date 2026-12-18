@@ -24,7 +24,14 @@ export function blocksOf(day: string, periods: TimetablePeriod[]): Block[] {
   for (const p of sortPeriods(periods)) {
     const n = periodOrder(p);
     const last = out[out.length - 1];
-    if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1 && runsOn(last.periods[last.periods.length - 1], p)) {
+    if (
+      last &&
+      last.code === p.subjectCode &&
+      last.type === p.type &&
+      last.room === p.room &&
+      n === last.to + 1 &&
+      runsOn(last.periods[last.periods.length - 1], p)
+    ) {
       last.to = n;
       last.periods.push(p);
     } else {

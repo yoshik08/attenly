@@ -60,7 +60,10 @@ function harFor(har, st) {
  * A context that answers every /api request from a recorded HAR (never the server), with
  * Date fixed at the recording's time and the theme saved before any script runs.
  */
-export async function replayContext(browser, { har, time, theme = 'dark', viewport, st, user = 'main', reducedMotion = 'no-preference', extraInit, clock = 'fixed' } = {}) {
+export async function replayContext(
+  browser,
+  { har, time, theme = 'dark', viewport, st, user = 'main', reducedMotion = 'no-preference', extraInit, clock = 'fixed' } = {},
+) {
   const ctx = await browser.newContext({ viewport, timezoneId: TIMEZONE, locale: 'en-IN', reducedMotion, deviceScaleFactor: 1 });
   if (user) await addSession(ctx, st, user);
   await ctx.routeFromHAR(harFor(har, st), { url: /\/api\//, notFound: 'abort' });
@@ -104,7 +107,26 @@ export async function settle(page, ms = 1200) {
   await page.waitForTimeout(ms);
 }
 
-export const PAGES = ['', 'timetable', 'plan', 'forecast', 'holidays', 'history', 'marks', 'booklets', 'courses', 'cgpa', 'payments', 'circulars', 'feedback', 'calculator', 'profile', 'settings', 'privacy', 'sync'];
+export const PAGES = [
+  '',
+  'timetable',
+  'plan',
+  'forecast',
+  'holidays',
+  'history',
+  'marks',
+  'booklets',
+  'courses',
+  'cgpa',
+  'payments',
+  'circulars',
+  'feedback',
+  'calculator',
+  'profile',
+  'settings',
+  'privacy',
+  'sync',
+];
 
 export const VIEWPORTS = [
   [375, 812],

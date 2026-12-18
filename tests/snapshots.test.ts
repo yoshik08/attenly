@@ -79,7 +79,6 @@ process.env.MONGODB_URI = 'mongodb://in-memory.invalid';
 (globalThis as { __attenlyMongo?: unknown }).__attenlyMongo = Promise.resolve({ db: () => ({ collection: () => collection }) });
 delete process.env.ATTENLY_SGPA_OVERRIDE_ACCOUNT;
 
-
 beforeEach(() => {
   docs = [];
   nextId = 1;
@@ -93,16 +92,44 @@ const G = 'google-1';
 const U = '2500000001';
 const EVEN = { academicyear: '30', semesterid: '2', semester: 'Even Sem', yearLabel: '2026-2027' };
 const ODD = { academicyear: '30', semesterid: '1', semester: 'Odd Sem', yearLabel: '2026-2027' };
-const OPTIONS = { years: [{ id: '30', label: '2026-2027' }], semesters: [{ id: '1', label: 'Odd Sem' }, { id: '2', label: 'Even Sem' }] };
+const OPTIONS = {
+  years: [{ id: '30', label: '2026-2027' }],
+  semesters: [
+    { id: '1', label: 'Odd Sem' },
+    { id: '2', label: 'Even Sem' },
+  ],
+};
 
 const course = (code: string, attended: number): SubjectAttendance => ({
   code,
   title: code,
   components: { L: { conducted: 10, attended }, T: { conducted: 0, attended: 0 }, P: { conducted: 0, attended: 0 }, S: { conducted: 0, attended: 0 } },
 });
-const day = (code: string): TimetableDay => ({ day: 'Mon', periods: [{ period: '1', start: '09:00', end: '09:50', subjectCode: code, subjectTitle: code, room: 'R1', faculty: 'F', type: 'L' }] });
-const grade = (code: string): CgpaRow => ({ courseCode: code, courseName: code, grade: 'A', gradePoint: 9, credits: 4, status: 'Pass', academicYear: '2025-2026', semester: 'Odd Sem' });
-const fee = (orderNo: string) => ({ orderNo, academicYear: '2026-2027', semester: 'Odd Sem', head: 'Tuition', subHead: '', gateway: 'X', currency: 'INR', amount: 100 }) as unknown as FeeOrder;
+const day = (code: string): TimetableDay => ({
+  day: 'Mon',
+  periods: [{ period: '1', start: '09:00', end: '09:50', subjectCode: code, subjectTitle: code, room: 'R1', faculty: 'F', type: 'L' }],
+});
+const grade = (code: string): CgpaRow => ({
+  courseCode: code,
+  courseName: code,
+  grade: 'A',
+  gradePoint: 9,
+  credits: 4,
+  status: 'Pass',
+  academicYear: '2025-2026',
+  semester: 'Odd Sem',
+});
+const fee = (orderNo: string) =>
+  ({
+    orderNo,
+    academicYear: '2026-2027',
+    semester: 'Odd Sem',
+    head: 'Tuition',
+    subHead: '',
+    gateway: 'X',
+    currency: 'INR',
+    amount: 100,
+  }) as unknown as FeeOrder;
 const rec = (date: string): ClassRecord => ({ date, code: 'A', period: '1', component: 'L', present: true });
 const PROGRAM: ProgramInfo = { batch: '25', mode: 'pbl', branch: 'CSE', term: 'T05', trimester: 5, weeks: 12, source: null } as ProgramInfo;
 
@@ -184,7 +211,17 @@ test('cloud: an empty old copy never wins over what a failed read did return', a
 test('cloud: a term change starts term data clean, but CGPA and fee orders carry over a failed read', async () => {
   await save(pull({ syncedAt: T1 }));
   const doc = await save(
-    pull({ syncedAt: T2, term: ODD, attendance: [], timetable: [], cgpaRows: [], cgpa: null, sgpaTerms: [], feeOrders: [], failed: ['attendance', 'timetable', 'cgpa', 'fees'] }),
+    pull({
+      syncedAt: T2,
+      term: ODD,
+      attendance: [],
+      timetable: [],
+      cgpaRows: [],
+      cgpa: null,
+      sgpaTerms: [],
+      feeOrders: [],
+      failed: ['attendance', 'timetable', 'cgpa', 'fees'],
+    }),
   );
   assert.equal(docs.length, 2, 'one document per term');
   assert.deepEqual(doc.attendance, []);
@@ -265,7 +302,8 @@ test('a stored document as the browser gets it, an old one with fields missing i
   assert.deepEqual(view.term, { academicyear: '30', semesterid: '2', semester: 'Even Sem', yearLabel: '2026-2027' }, 'labels from the ERP’s lists');
   assert.equal(view.syncedAt, T1);
   assert.equal(view.attendanceSyncedAt, T1, 'no attendanceSyncedAt: as new as the sync');
-  for (const k of ['attendance', 'timetable', 'internals', 'results', 'cgpaRows', 'sgpaTerms', 'feeOrders', 'classes'] as const) assert.deepEqual(view[k], [], k);
+  for (const k of ['attendance', 'timetable', 'internals', 'results', 'cgpaRows', 'sgpaTerms', 'feeOrders', 'classes'] as const)
+    assert.deepEqual(view[k], [], k);
   assert.equal(view.cgpa, null);
   assert.deepEqual(view.issues, {});
   assert.equal(view.program, null);
@@ -281,7 +319,11 @@ test('a stored document as the browser gets it, an old one with fields missing i
   assert.equal(labelled.term.semester, 'Even Semester', 'a term with its year label is left as stored');
 
   const blankSem = snapshots.toClientSnapshot({ ...old, term: { academicyear: '30', semesterid: '9', semester: 'Summer' } });
-  assert.deepEqual(blankSem.term, { academicyear: '30', semesterid: '9', semester: 'Summer', yearLabel: '2026-2027' }, 'its own label when the lists don’t have the semester');
+  assert.deepEqual(
+    blankSem.term,
+    { academicyear: '30', semesterid: '9', semester: 'Summer', yearLabel: '2026-2027' },
+    'its own label when the lists don’t have the semester',
+  );
 });
 
 /* ------------------------------------------------------------------ */
@@ -332,7 +374,12 @@ test('local: History keeps an older copy only when it had classes or the pull ha
 
 test('local: a semester switch keeps only CGPA and fee orders, and only when their read failed', () => {
   const first = local.snapshotFromPull(U, pull({ syncedAt: T1 }), OPTIONS, PROGRAM);
-  const other = local.snapshotFromPull(U, pull({ syncedAt: T2, term: ODD, attendance: [], cgpaRows: [], cgpa: null, sgpaTerms: [], feeOrders: [] }), null, null);
+  const other = local.snapshotFromPull(
+    U,
+    pull({ syncedAt: T2, term: ODD, attendance: [], cgpaRows: [], cgpa: null, sgpaTerms: [], feeOrders: [] }),
+    null,
+    null,
+  );
   const kept = local.keepFailed(first, other, ['attendance', 'cgpa', 'fees']);
   assert.deepEqual(kept.attendance, []);
   assert.equal(kept.cgpaRows, first.cgpaRows);
@@ -360,7 +407,16 @@ test('term ids from the browser are checked before use', () => {
   // The cloud's semester pick (/api/erp/accounts) is checked by the same rule.
   assert.equal(local.termIdsOf, termIdsOf);
   assert.deepEqual(termIdsOf({ academicyear: '2026-27', semesterid: 'Odd Sem' }), { academicyear: '2026-27', semesterid: 'Odd Sem' });
-  for (const bad of [undefined, '', 'x', 0, [], { academicyear: '', semesterid: '1' }, { academicyear: '30', semesterid: 2 }, { academicyear: 'x'.repeat(33), semesterid: '1' }]) {
+  for (const bad of [
+    undefined,
+    '',
+    'x',
+    0,
+    [],
+    { academicyear: '', semesterid: '1' },
+    { academicyear: '30', semesterid: 2 },
+    { academicyear: 'x'.repeat(33), semesterid: '1' },
+  ]) {
     assert.equal(termIdsOf(bad), null, JSON.stringify(bad));
   }
   assert.deepEqual(termFromIds({ academicyear: '31', semesterid: '2' }, OPTIONS), { academicyear: '31', semesterid: '2', semester: 'Even Sem' });
