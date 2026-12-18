@@ -17,7 +17,7 @@ import type { ClassRecord, CgpaRow, FeeOrder, TimetableDay } from '../lib/erp/pa
 import type { ProgramInfo } from '../lib/program';
 import * as snapshots from '../lib/db/snapshots';
 import * as local from '../lib/local-snapshot';
-import { labelledTerm, sameTermIds, termFromIds } from '../lib/terms';
+import { labelledTerm, sameTermIds, termFromIds, termIdsOf } from '../lib/terms';
 import { FRESH_MS, freshAt } from '../lib/freshness';
 import { MANUAL_SLOW_MESSAGE, nothingUsable } from '../lib/sync-codes';
 
@@ -354,6 +354,12 @@ test('term ids from the browser are checked before use', () => {
   assert.equal(local.termIdsOf({ academicyear: '30' }), null);
   assert.equal(local.termIdsOf({ academicyear: '30:1', semesterid: '2' }), null);
   assert.equal(local.termIdsOf(null), null);
+  // The cloud's semester pick (/api/erp/accounts) is checked by the same rule.
+  assert.equal(local.termIdsOf, termIdsOf);
+  assert.deepEqual(termIdsOf({ academicyear: '2026-27', semesterid: 'Odd Sem' }), { academicyear: '2026-27', semesterid: 'Odd Sem' });
+  for (const bad of [undefined, '', 'x', 0, [], { academicyear: '', semesterid: '1' }, { academicyear: '30', semesterid: 2 }, { academicyear: 'x'.repeat(33), semesterid: '1' }]) {
+    assert.equal(termIdsOf(bad), null, JSON.stringify(bad));
+  }
   assert.deepEqual(termFromIds({ academicyear: '31', semesterid: '2' }, OPTIONS), { academicyear: '31', semesterid: '2', semester: 'Even Sem' });
 });
 

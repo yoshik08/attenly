@@ -5,6 +5,7 @@ import { LABEL_MAX } from '@/lib/label';
 import { deleteSnapshots } from '@/lib/db/snapshots';
 import { clearErpSessions } from '@/lib/db/erp-session';
 import { deleteRecords } from '@/lib/db/records';
+import { termIdsOf } from '@/lib/terms';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +20,6 @@ export async function GET() {
   if (!me) return unauthorized();
   return Response.json({ accounts: await list(me.googleId) });
 }
-
-const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
 
 /**
  * PATCH /api/erp/accounts
@@ -59,11 +58,11 @@ export async function PATCH(req: Request) {
     }
     found = await setAccountTimings(me.googleId, body.universityId, clean.length > 0 ? clean : null);
   } else if ('term' in body) {
-    const t = body.term as { academicyear?: unknown; semesterid?: unknown } | null;
-    if (t !== null && !(typeof t?.academicyear === 'string' && TERM_ID.test(t.academicyear) && typeof t?.semesterid === 'string' && TERM_ID.test(t.semesterid))) {
+    const t = body.term === null ? null : termIdsOf(body.term);
+    if (body.term !== null && !t) {
       return Response.json({ ok: false, error: 'Pick an academic year and a semester.' }, { status: 400 });
     }
-    found = await setAccountTerm(me.googleId, body.universityId, t ? { academicyear: t.academicyear as string, semesterid: t.semesterid as string } : null);
+    found = await setAccountTerm(me.googleId, body.universityId, t);
   } else {
     return Response.json({ ok: false, error: 'Nothing to change.' }, { status: 400 });
   }

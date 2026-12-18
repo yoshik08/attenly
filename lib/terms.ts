@@ -26,6 +26,25 @@ export interface TermOptions {
   semesters: TermOption[];
 }
 
+/** A year and semester as the ERP's forms take them. */
+export interface TermIds {
+  academicyear: string;
+  semesterid: string;
+}
+
+const TERM_ID = /^[A-Za-z0-9 _-]{1,32}$/;
+
+/**
+ * `value` when it is a well-formed year and semester (ERP ids), else null. Checks a term a
+ * browser sends: the semester picked in Settings, cloud or local.
+ */
+export function termIdsOf(value: unknown): TermIds | null {
+  const t = value as { academicyear?: unknown; semesterid?: unknown } | null;
+  if (!t || typeof t.academicyear !== 'string' || typeof t.semesterid !== 'string') return null;
+  if (!TERM_ID.test(t.academicyear) || !TERM_ID.test(t.semesterid)) return null;
+  return { academicyear: t.academicyear, semesterid: t.semesterid };
+}
+
 /** A term as the ERP's forms take it: ids for the year and semester, plus readable labels. */
 export interface Term {
   academicyear: string;
