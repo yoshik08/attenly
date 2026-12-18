@@ -973,8 +973,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** A saved semester pick, and whether its sync brought that semester in (the sync's words when it didn't). */
   const pickSynced = useCallback((code: string | null): { ok: true; synced: boolean; error?: string } => {
     if (code === 'synced' || code === 'fresh') return { ok: true, synced: true };
-    // Stopped on purpose: nothing went wrong to report.
-    const message = code === 'stopped' ? null : lastSyncMessage.current;
+    // Stopped on purpose, or no sync ran at all (null): nothing of this pick's to report.
+    const message = code == null || code === 'stopped' ? null : lastSyncMessage.current;
     return { ok: true, synced: false, ...(message ? { error: message } : {}) };
   }, []);
 
