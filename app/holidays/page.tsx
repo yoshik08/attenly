@@ -59,7 +59,7 @@ function Holidays() {
     let n = 0;
     const end = dateOfKey(h.to);
     for (let d = dateOfKey(h.from); d <= end; d.setDate(d.getDate() + 1)) {
-      if (d.getDay() !== 0) n += perDay.get(WEEK[d.getDay()]) ?? 0;
+      n += perDay.get(WEEK[d.getDay()]) ?? 0;
     }
     return n;
   };

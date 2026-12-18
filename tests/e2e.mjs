@@ -1490,6 +1490,33 @@ test('a password changed on the ERP pauses syncing until it is re-entered', asyn
   await ctx.close();
 });
 
+test('P0-04: a Sunday holiday counts only periods scheduled on Sunday', async () => {
+  const sunday = new Date();
+  sunday.setUTCDate(sunday.getUTCDate() + 7 - sunday.getUTCDay());
+  const date = sunday.toISOString().slice(0, 10);
+  for (const day of ['Sun', 'Mon']) {
+    const { ctx, page } = await ctxFor('main');
+    try {
+      await page.route('**/api/data*', async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.snapshot.syncedAt = new Date().toISOString();
+        data.holidays = [{ name: 'Sunday break', from: date, to: date }];
+        const period = data.snapshot.timetable.flatMap((d) => d.periods)[0];
+        data.snapshot.timetable = [{ day, periods: [period] }];
+        await route.fulfill({ response, json: data });
+      });
+      await page.goto(`${st.app}/holidays`);
+      const row = page.getByRole('listitem').filter({ hasText: 'Sunday break' });
+      const text = await row.innerText();
+      if (day === 'Sun') assert.match(text, /1 class off/);
+      else assert.doesNotMatch(text, /class(?:es)? off/);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
 test('holidays and room changes are saved to the Google account and come back on reload', async () => {
   const { ctx, page } = await ctxFor('main');
   const users = mongo.db('skipwise').collection('users');
