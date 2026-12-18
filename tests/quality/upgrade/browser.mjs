@@ -508,6 +508,82 @@ async function failures(label) {
   step(`${label}: all datasets failing (${d1.code}) and CGPA+fees failing (${d2.code}) keep the stored data`);
 }
 
+/**
+ * Moments the stored state must survive: an account switch while a slow sync is out, going
+ * offline and back, quick reloads, and a session cookie that no longer verifies. Returns what
+ * each showed, so the two builds can be compared.
+ */
+async function scenarios(label) {
+  await freshen();
+  const seen = {};
+  const docsBefore = await dump();
+  // Switch accounts while a slow sync of the first is out: the answer must not land on the second.
+  {
+    const { ctx, page } = await open(states.g1, 'g1');
+    await page.goto(APP);
+    await course(page, 'Computer Organization');
+    await shiftSnapshots({ googleId: users.g1.sub }, 10 * 60_000);
+    await control({ registerDelayMs: 4000 });
+    await page.getByRole('button', { name: /Synced|Not synced/ }).click();
+    const answered = page.waitForResponse((r) => r.url().endsWith('/api/erp/hard-sync'), { timeout: 120_000 });
+    await page.getByRole('dialog', { name: 'Sync status' }).getByRole('button', { name: 'Sync now' }).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Account/ }).click();
+    await page.getByRole('button', { name: /Sibling/ }).click();
+    await course(page, 'Electrical Machines');
+    const code = (await (await answered).json()).code;
+    await page.waitForTimeout(1000);
+    assert.equal(
+      await page.getByRole('article', { name: 'Computer Organization' }).count(),
+      0,
+      `${label}: the first account's late answer is not shown for the second`,
+    );
+    await course(page, 'Electrical Machines');
+    await page.getByRole('button', { name: /^Account/ }).click();
+    await page.getByRole('button', { name: /^9900000001/ }).click();
+    await course(page, 'Computer Organization');
+    await control({ registerDelayMs: 0 });
+    seen.switchDuringSync = `answer ${code}; second account kept its own data`;
+    // Offline: Sync now says so and keeps the numbers; back online it syncs.
+    await ctx.setOffline(true);
+    await page.getByRole('button', { name: /Synced|Not synced|Try again/ }).click();
+    const status = page.getByRole('dialog', { name: 'Sync status' });
+    await status.getByRole('button', { name: /Sync now|Try again/ }).click();
+    await status.getByText(/You look offline/).waitFor();
+    await course(page, 'Computer Organization');
+    await ctx.setOffline(false);
+    await shiftSnapshots({ googleId: users.g1.sub }, 10 * 60_000);
+    const back = page.waitForResponse((r) => r.url().endsWith('/api/erp/hard-sync'), { timeout: 120_000 });
+    await status.getByRole('button', { name: /Sync now|Try again/ }).click();
+    seen.offline = `offline message shown, data kept; back online: ${(await (await back).json()).code}`;
+    await page.keyboard.press('Escape');
+    // Quick reloads.
+    for (let i = 0; i < 3; i++) await page.reload({ waitUntil: 'domcontentloaded' });
+    await course(page, 'Computer Organization');
+    seen.reloads = 'three quick reloads: data shown';
+    states.g1 = await ctx.storageState();
+    await ctx.close();
+  }
+  // A session cookie that no longer verifies (expired or from another secret): signed out, nothing of g1 shown.
+  {
+    const bad = JSON.parse(JSON.stringify(states.g1));
+    for (const c of bad.cookies) if (c.name === 'next-auth.session-token') c.value = `${c.value.slice(0, -8)}AAAAAAAA`;
+    const { ctx, page } = await open(bad, 'g1');
+    await page.goto(APP);
+    await page.getByRole('heading', { name: 'Your KL attendance, without the ERP.' }).waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1000);
+    const leaked = await page.getByRole('article').count();
+    assert.equal(leaked, 0, `${label}: a session that doesn't verify shows no course data`);
+    seen.badSession = `gate shown, ${leaked} course cards`;
+    await ctx.close();
+  }
+  const docsAfter = await dump();
+  for (const k of Object.keys(docsBefore).filter((k) => ofUser(k, docsBefore, users.g2.sub)))
+    assert.equal(docsAfter[k], docsBefore[k], `${label}: g2's ${k} byte-identical`);
+  results.scenarios = { ...(results.scenarios ?? {}), [label]: seen };
+  step(`${label}: switch during a slow sync, offline and back, quick reloads, a session that no longer verifies`);
+}
+
 try {
   await stopApp(stop);
   // 2. Upgrade.
@@ -516,16 +592,19 @@ try {
   Object.assign(states, up);
   await syncs('head');
   await failures('head');
+  await scenarios('head');
   await stopApp(stop);
   // 3. Rollback.
   stop = await startApp(BASE);
   const down = await checkAll('rollback (base reads head)');
   Object.assign(states, down);
   await syncs('base');
+  await scenarios('base');
   await stopApp(stop);
   stop = null;
   // Same scripted sync, same ERP requests.
   const seq = (k) => Object.entries(results.erp).find(([n]) => n.startsWith(k))?.[1];
+  assert.deepEqual(results.scenarios.head, results.scenarios.base, 'both builds behave the same in every scenario');
   results.erpSame = {
     google: JSON.stringify(seq('head: g1')) === JSON.stringify(seq('base: g1')),
     local: JSON.stringify(seq('head: local')) === JSON.stringify(seq('base: local')),
