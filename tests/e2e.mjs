@@ -157,7 +157,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   // The Attendance tab borrows the ERP's Courses tab for faculty names, read once through the sealed login.
   const facultyRead = page.waitForResponse((r) => r.url().endsWith('/api/local/records'));
   await sheet.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('heading', { name: 'Attendance' }).waitFor();
+  await page.getByRole('heading', { name: 'Attendance', exact: true }).waitFor();
   await page.getByRole('article', { name: 'Database Management Systems' }).waitFor();
   assert.equal((await facultyRead).status(), 200);
   await page.getByRole('article', { name: 'Design and Analysis of Algorithms' }).getByText('Sita Lakshmi').waitFor();
@@ -268,7 +268,7 @@ test('first link: a wrong password is explained, the right one syncs and shows a
   assert.equal(await page.getByLabel('ERP password').getAttribute('aria-invalid'), 'true');
   await linkVia(page, null, 'other-pass-2');
   await page.getByRole('button', { name: 'Link and sync' }).click();
-  await page.getByRole('heading', { name: 'Attendance' }).waitFor();
+  await page.getByRole('heading', { name: 'Attendance', exact: true }).waitFor();
   await page.getByRole('article', { name: 'Electrical Machines' }).waitFor();
   await page.getByRole('article', { name: 'Signals and Systems' }).waitFor();
   await ctx.close();
@@ -949,7 +949,7 @@ test('history shortcut: phones get a pill beside the Attendance title, desktop k
   for (const width of [320, 390]) {
     const { ctx, page } = await ctxFor('main', { viewport: { width, height: 760 } });
     await page.goto(st.app);
-    const title = page.getByRole('heading', { name: 'Attendance', level: 1 });
+    const title = page.getByRole('heading', { name: 'Attendance', exact: true, level: 1 });
     await title.waitFor();
     const pill = page.getByRole('main').getByRole('link', { name: 'History', exact: true });
     await pill.waitFor();
@@ -988,7 +988,7 @@ test('history shortcut: phones get a pill beside the Attendance title, desktop k
   }
   const { ctx, page } = await ctxFor('main', { viewport: { width: 1440, height: 900 } });
   await page.goto(st.app);
-  await page.getByRole('heading', { name: 'Attendance', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: 'Attendance', exact: true, level: 1 }).waitFor();
   assert.equal(await page.getByRole('main').getByRole('link', { name: 'History', exact: true }).isVisible(), false, 'no shortcut on desktop');
   await page.getByRole('complementary').getByRole('link', { name: 'History' }).waitFor();
   await ctx.close();
@@ -1526,12 +1526,19 @@ test('holidays and room changes are saved to the Google account and come back on
   await other.page.locator('#room-changes input[value="C-999"]').waitFor();
   await other.ctx.close();
 
+  // The screen changes as soon as a preference is edited; the database once its save answers
+  // (lib/serial-saves.ts sends it right after showing it). Wait for the answer before reading it.
+  const prefSaved = () => page.waitForResponse((r) => r.url().endsWith('/api/prefs') && r.request().method() === 'PATCH');
   await page.goto(`${st.app}/holidays`);
+  const holidayRemoved = prefSaved();
   await page.getByRole('button', { name: /Remove Exam break/ }).click();
   await page.getByText('No holidays coming up').waitFor();
+  assert.equal((await holidayRemoved).status(), 200);
   await page.goto(`${st.app}/settings`);
+  const roomsReset = prefSaved();
   await page.locator('#room-changes').getByRole('button', { name: 'Reset rooms' }).click();
   await page.locator('#room-changes input[value="C-999"]').waitFor({ state: 'detached' });
+  assert.equal((await roomsReset).status(), 200);
   doc = await users.findOne({ googleId: st.users.main.sub });
   assert.deepEqual(doc.holidays, []);
   assert.deepEqual(doc.roomChanges, []);
