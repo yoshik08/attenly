@@ -24,7 +24,7 @@ The repository has no `AGENTS.md` or `CLAUDE.md` (both are listed in `.gitignore
 | 1 Baseline on `f31492c` | in progress (see Baseline) |
 | 2 Merge 1: `refactor/duet-p1-p2` | done, `f4e8ec7` |
 | 2 Merge 2: `refactor/opus-p3-p4` | done, `3a2b682`, plus fix `fbd86f3` |
-| 2 Merge 3: `fix/audit-p0` | pending |
+| 2 Merge 3: `fix/audit-p0` | done, `97d63d7` (P0 ported into the P3/P4 modules) |
 | 2 Merge 4: `refactor/codex-p5` | pending |
 | 3-8 | pending |
 
@@ -43,6 +43,7 @@ Environment: Linux x86-64, 4 CPUs, 15 GB, Node 22.23.5, npm 10.9.9, `npm ci` fro
 | stylesheet, root vs subpath | byte-identical |
 | initial JS, gzip (P5 `bundle-size.mjs`) | `/` 253.7, `/forecast` 258.9, `/timetable` 253.4, `/settings` 252.3, `/cgpa` 251.2 KiB; others 230.7-246.2; `/sync` 166.0 |
 | `E2E_PROD=1 npm run test:e2e` (subpath build) | 59 tests: 59 pass |
+| `npm run test:e2e` (dev server, subpath) | 59 tests: 59 pass |
 
 ## Conflict resolutions
 
@@ -64,6 +65,43 @@ declaring it; no CSS configuration changed. The compiled stylesheet then differs
 rules P1 removes (`.hair-b`, the `.btn-mark`/`.btn-line` aliases, `.print-sheet .no-print`, three hover
 utilities from `dayToneClass`).
 
+### Merge 3 (`fix/audit-p0` onto P1/P2 + P3/P4)
+
+P0 was written against the pre-split files; each hunk went to where P3/P4 moved its code.
+
+| P0 change | Was in | Now in |
+|---|---|---|
+| load ignores an older answer for the same term (P0-22) | `store.tsx` | `store.tsx` (load) |
+| `ended()` / `lastSyncMessage` on every sync end (P0-23) | `store.tsx` | `store-sync.ts`, returned by `useSyncEngine` |
+| local sync acts only for the sign-in that asked (P0-21), keeps over the stored copy (P0-22) | `store.tsx` | `store-sync.ts` (`runLocalSync`) |
+| cloud sync never lands an older copy (P0-22) | `store.tsx` | `store-sync.ts` (`runSync`) |
+| `pickSynced` / `setTerm` answer (P0-23) | `store.tsx` | `store.tsx`; type in `store-types.ts` |
+| `serialSaves` for preferences (P0-26) | `store.tsx` | `store.tsx` |
+| three more per-account prefixes cleared (P0-25) | `store.tsx` | `store-persistence.ts` (`ACCOUNT_COPIES`) |
+| Feedback answer cleared by Clear this device (P0-25) | `store.tsx` | `store-persistence.ts` (`DEVICE_KEYS`) |
+| `applyBunkPlan` (P0-01) | forecast page | forecast page (merged cleanly; `slotOf` from `lib/forecast.ts`) |
+| blocks split at a break (P0-05) | timetable page | `lib/timetable-week.ts` |
+| setTerm error line (P0-23) | settings page | `components/settings/semester.tsx` |
+| widget decimals (P0-02) | settings page | `components/settings/widget.tsx` |
+| `gradeDetailLookup` (P0-16) | cgpa page | cgpa page (unused `detailKey`, `part`, `GradeDetail` imports dropped) |
+
+Other resolutions: feedback, marks and payments combine P0's React imports and `active` with
+P3/P4's generated icons and `useStoreData` (every field they read is in `StoreData`); `lib/gpa.ts`
+keeps P1/P2's `computeGpa` and P0's `gradeDetailLookup`; `package.json` runs P0's three test files.
+
+Semantic conflicts that compiled or merged silently:
+
+- `lib/local-snapshot.ts`: P0's new `olderSnapshot` called `sameTerm`, which P1/P2 removed in favour of
+  `sameTermIds` (identical body). Typecheck caught it; now calls `sameTermIds`.
+- `tests/snapshots.test.ts` (P1/P2) pinned `main`'s pre-fix result that a local pull whose attendance
+  read failed drops the programme. P0-24 intentionally keeps the programme found with the kept attendance.
+  The assertion now expects the corrected value, and a new assertion keeps the original intent for the
+  case P0-24 does not change (attendance read, no programme: none).
+
+Tests added for the ported code: `tests/timetable-week.test.ts` (blocks split at a break),
+`tests/store-modules.test.ts` (`DEVICE_KEYS` includes the Feedback answer; `clearRecordCopies` drops the
+three new prefixes and keeps settings, theme, the local sign-in and the Feedback answer).
+
 ## Verification log
 
 | Commit | typecheck | lint | `npm test` | other |
@@ -71,6 +109,7 @@ utilities from `dayToneClass`).
 | `f4e8ec7` merge 1 | 0 | 0 | (run with merge 2) | |
 | `3a2b682` merge 2 | 0 | 0 | 301: 300 pass, 1 skipped | subpath build 0, same 49 routes |
 | `fbd86f3` | | | | stylesheet = `main` minus P1 removals |
+| `97d63d7` merge 3 | 0 | 0 | 339: 338 pass, 1 skipped | subpath build 0, same 49 routes; stylesheet = `main` minus P1 removals; `gen-icons` output unchanged; `E2E_PROD=1` e2e 59/59 |
 
 ## Resume instructions
 
