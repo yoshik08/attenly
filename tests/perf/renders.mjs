@@ -282,6 +282,13 @@ try {
   const { st } = stack;
   for (const s of SCENARIOS) {
     const { ctx, page } = await replayContext(browser, { har: join(harDir, 'main.har'), time, viewport: { width: 390, height: 844 }, st, extraInit: hook });
+    // Every API request the scenario makes, in order, so two builds can be compared.
+    const requests = [];
+    let counting = Boolean(s.measureBoot);
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (counting && u.pathname.includes('/api/')) requests.push(`${r.method()} ${u.pathname.replace(/^.*?\/api\//, '/api/')}${u.search}`);
+    });
     if (s.clock === 'install') {
       // Timers under test control: Date moves with them, so clocks and staleness tick for real.
       await page.clock.install({ time });
@@ -294,6 +301,7 @@ try {
       } else {
         await s.before?.(page);
         await settle(page, 1200);
+        counting = true;
         if (s.resetOnLoad) {
           await s.run(page);
           await settle(page, 1500);
@@ -307,8 +315,8 @@ try {
       const top = Object.entries(r.byName)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 25);
-      results.push({ name: s.name, commits: r.commits, renders: r.renders, ms: Math.round(r.ms * 10) / 10, top: Object.fromEntries(top) });
-      console.log(`${s.name}: ${r.commits} commits, ${r.renders} component renders`);
+      results.push({ name: s.name, commits: r.commits, renders: r.renders, ms: Math.round(r.ms * 10) / 10, requests, top: Object.fromEntries(top) });
+      console.log(`${s.name}: ${r.commits} commits, ${r.renders} component renders, ${requests.length} API requests`);
     } catch (e) {
       results.push({ name: s.name, error: e.message.split('\n')[0] });
       console.log(`${s.name}: ERROR ${e.message.split('\n')[0]}`);
