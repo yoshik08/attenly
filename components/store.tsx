@@ -18,10 +18,11 @@ import type { ClientSnapshot } from '@/lib/db/snapshots';
 import type { AccountView } from '@/lib/db/users';
 import type { Dataset } from '@/lib/erp/full-sync';
 import { countsOf, type SeenCounts } from '@/lib/insights';
-import { keepFailed } from '@/lib/local-snapshot';
+import { keepFailed, olderSnapshot } from '@/lib/local-snapshot';
+import { serialSaves, type SaveAnswer } from '@/lib/serial-saves';
 import { hintIsRunning } from '@/lib/program';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
-import { LOCAL_KEY, localAccountView, localPost, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
+import { isLocalSignIn, LOCAL_KEY, localAccountView, localPost, patchLocalAccount, patchLocalAccountOf, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
 import { applyTimings, cleanTimings, timingsFor, type PeriodTime, type Timings } from '@/lib/timings';
 import type { TimetableDay } from '@/lib/erp/parsers';
@@ -143,7 +144,12 @@ interface StoreValue extends StoreState {
   removeAccount: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
   makePrimary: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
   /** Sync a specific year and semester (ERP ids) for the shown account, or null for automatic. */
-  setTerm: (term: { academicyear: string; semesterid: string } | null) => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Save the semester pick and sync it. `ok`: the pick was saved. `synced`: that semester's
+   * data came in too; when it didn't, `error` says why (the sync's own message), and the pick
+   * stays saved for the next sync.
+   */
+  setTerm: (term: { academicyear: string; semesterid: string } | null) => Promise<{ ok: boolean; synced?: boolean; error?: string }>;
   updateSettings: (patch: Partial<Settings>) => void;
   /** Save the Forecast window's end date (null = forecast to month end). */
   setLastInstructionDay: (day: string | null) => Promise<{ ok: boolean; error?: string }>;
@@ -224,13 +230,16 @@ function termOf(s: Pick<StoreState, 'local' | 'accounts' | 'active'>): string {
 }
 
 /** On-demand ERP sets this device keeps (components/records.tsx): dropped with the rest of the device's data. */
+const ACCOUNT_COPIES = ['attenly:rec:', 'attenly:forecast:', 'attenly:feedback:v1:', 'attenly:estimate:v1:', 'attenly:estimate-term:v1:'];
 
 function clearRecordCopies() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      // Also Forecast's saved marks (app/forecast/page.tsx), one entry per account.
-      if (k?.startsWith('attenly:rec:') || k?.startsWith('attenly:forecast:')) localStorage.removeItem(k);
+      // Also what this device kept per account: Forecast's saved marks (app/forecast/page.tsx),
+      // the last Feedback run (app/feedback/page.tsx) and Estimate CGPA's bars, credits and
+      // picked term (components/estimate-cgpa.tsx).
+      if (k && ACCOUNT_COPIES.some((prefix) => k.startsWith(prefix))) localStorage.removeItem(k);
     }
   } catch {
     /* storage blocked: nothing was kept */
@@ -353,6 +362,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   const stateRef = useRef(state);
+  /** What the last sync said when it ended, readable as soon as it ends (state renders later). */
+  const lastSyncMessage = useRef<string | null>(null);
+  /** A sync's end, as the state shows it; its message is kept for setTerm's answer too. */
+  const ended = useCallback((mode: SyncMode, code: string, message: string | null): SyncState => {
+    lastSyncMessage.current = message;
+    return { running: false, mode, code, message, at: Date.now() };
+  }, []);
   const syncing = useRef(false);
   /** The running sync, and whether the person can see it (false for a quiet background one). */
   const inflight = useRef<{ done: Promise<string | null>; term: string } | null>(null);
@@ -448,9 +464,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         cache.lastInstructionDay = d.lastInstructionDay ?? null;
         cache.holidays = cleanHolidays(d.holidays);
         cache.roomChanges = cleanRoomChanges(d.roomChanges);
-        if (active && d.snapshot) cache.snapshots[active] = d.snapshot;
+        // An answer that left before a sync landed a newer copy of the same term doesn't replace it.
+        const shownNow = stateRef.current.active === active ? stateRef.current.snapshot : null;
+        const incoming: ClientSnapshot | null = d.snapshot && olderSnapshot(d.snapshot, shownNow) ? shownNow : (d.snapshot ?? null);
+        if (active && incoming) cache.snapshots[active] = incoming;
         write(CACHE_KEY, cache);
-        ensureSeen(active, d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null));
+        ensureSeen(active, incoming ?? (active ? (cache.snapshots[active] ?? null) : null));
         setState((s) => ({
           ...s,
           phase: 'ready',
@@ -458,7 +477,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           user: d.user,
           accounts: d.accounts ?? [],
           active,
-          snapshot: d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null),
+          snapshot: incoming ?? (active ? (cache.snapshots[active] ?? null) : null),
           lastInstructionDay: d.lastInstructionDay ?? null,
           holidays: cache.holidays ?? [],
           roomChanges: cache.roomChanges ?? [],
@@ -520,7 +539,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!loc) {
       // The browser didn't keep the login (storage blocked or cleared): only signing in again helps.
       const message = 'This browser didn’t keep your login. Sign out and sign in again.';
-      setState((p) => ({ ...p, sync: { running: false, mode, code: 'needs_password', message, at: Date.now() } }));
+      const end = ended(mode, 'needs_password', message);
+      setState((p) => ({ ...p, sync: end }));
       return 'needs_password';
     }
     const prev = loc.snapshot;
@@ -538,15 +558,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }, signal);
       const d = await res.json().catch(() => ({}));
       const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
-      if (stateRef.current.active !== loc.universityId) return null; // signed out meanwhile
+      // Signed out meanwhile, or signed in again (another account, or this one with a newer
+      // login): this answer belongs to a sign-in that is gone and changes nothing.
+      if (stateRef.current.active !== loc.universityId || !isLocalSignIn(loc.key)) return null;
       if (d.ok && d.snapshot) {
-        const snapshot = keepFailed(prev, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
-        const next = patchLocalAccount({ snapshot, needsPassword: false, lastError: null });
+        // Kept over the copy stored now (another tab may have synced meanwhile), not the one read
+        // before asking; and never over a newer one.
+        const stored = readLocalAccount()?.snapshot ?? prev;
+        const snapshot = olderSnapshot(d.snapshot, stored) && stored ? stored : keepFailed(stored, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
+        const next = patchLocalAccountOf(loc.key, { snapshot, needsPassword: false, lastError: null });
+        const end = ended(mode, code, null);
         setState((p) => ({
           ...p,
           snapshot,
           accounts: next ? [localAccountView(next)] : p.accounts,
-          sync: { running: false, mode, code, message: null, at: Date.now() },
+          sync: end,
         }));
         return code;
       }
@@ -556,23 +582,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // A quiet sync that hit a passing problem (captcha, slow ERP) stays quiet and
       // tries again later; only a rejected password is worth interrupting for.
       if (!rejected && quiet()) return code;
-      const next = patchLocalAccount(rejected ? { needsPassword: true, lastError } : { lastError });
+      const next = patchLocalAccountOf(loc.key, rejected ? { needsPassword: true, lastError } : { lastError });
+      const end = ended(mode, code, message);
       setState((p) => ({
         ...p,
         accounts: next ? [localAccountView(next)] : p.accounts,
-        sync: { running: false, mode, code, message, at: Date.now() },
+        sync: end,
       }));
       return code;
     } catch {
       if (signal?.aborted) {
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+        const end = ended(mode, 'stopped', null);
+        setState((p) => ({ ...p, sync: end }));
         return 'stopped';
       }
       if (quiet()) return 'offline';
-      setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. Try again when you’re back online.', at: Date.now() } }));
+      const end = ended(mode, 'offline', 'You look offline. Try again when you’re back online.');
+      setState((p) => ({ ...p, sync: end }));
       return 'offline';
     }
-  }, []);
+  }, [ended]);
 
   /** One sync of the shown account. Answers how it ended ('synced', 'erp_slow', …), or null when none ran. */
   const runSync = useCallback(
@@ -621,11 +650,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
         result = code;
         if (stateRef.current.active !== id) return code; // switched accounts meanwhile
-        if (d.snapshot) persistSnapshot(id, d.snapshot);
+        // Never back to an older copy of the same term than the one shown (a load answered meanwhile).
+        const landed: ClientSnapshot | null = d.snapshot && !olderSnapshot(d.snapshot, stateRef.current.snapshot) ? d.snapshot : null;
+        if (landed) persistSnapshot(id, landed);
+        const end = ended(mode, code, d.ok ? null : (d.error ?? 'The sync didn’t finish. Try again.'));
         setState((p) => ({
           ...p,
-          snapshot: d.snapshot ?? p.snapshot,
-          sync: { running: false, mode, code, message: d.ok ? null : (d.error ?? 'The sync didn’t finish. Try again.'), at: Date.now() },
+          snapshot: landed ?? p.snapshot,
+          sync: end,
           accounts:
             code === 'needs_password' || code === 'bad_credentials'
               ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: true, lastError: { code, message: d.error ?? '', at: new Date().toISOString() } } : a))
@@ -638,11 +670,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (signal?.aborted) {
           // Stopped waiting: the server still saves whatever the ERP sends, and the next load shows it.
           result = 'stopped';
-          setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+          const end = ended(mode, 'stopped', null);
+          setState((p) => ({ ...p, sync: end }));
           return result;
         }
         result = 'offline';
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. The sync will retry.', at: Date.now() } }));
+        const end = ended(mode, 'offline', 'You look offline. The sync will retry.');
+        setState((p) => ({ ...p, sync: end }));
         return result;
       } finally {
         syncing.current = false;
@@ -650,7 +684,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         finish(result);
       }
     },
-    [persistSnapshot, runLocalSync],
+    [persistSnapshot, runLocalSync, ended],
   );
 
   const activeAccount = useMemo(
@@ -936,6 +970,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** A saved semester pick, and whether its sync brought that semester in (the sync's words when it didn't). */
+  const pickSynced = useCallback((code: string | null): { ok: true; synced: boolean; error?: string } => {
+    if (code === 'synced' || code === 'fresh') return { ok: true, synced: true };
+    // Stopped on purpose: nothing went wrong to report.
+    const message = code === 'stopped' ? null : lastSyncMessage.current;
+    return { ok: true, synced: false, ...(message ? { error: message } : {}) };
+  }, []);
+
   const setTerm = useCallback(
     async (term: { academicyear: string; semesterid: string } | null) => {
       const id = stateRef.current.active;
@@ -945,8 +987,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!next) return { ok: false, error: 'This device couldn’t save that.' };
         setState((p) => ({ ...p, accounts: [localAccountView(next)] }));
         // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
-        await runSync('patient');
-        return { ok: true };
+        return pickSynced(await runSync('patient'));
       }
       try {
         const res = await fetch(api('/api/erp/accounts'), {
@@ -967,13 +1008,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
         // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
-        await runSync('patient');
-        return { ok: true };
+        return pickSynced(await runSync('patient'));
       } catch {
         return { ok: false, error: 'You look offline. Try again.' };
       }
     },
-    [runSync],
+    [runSync, pickSynced],
   );
 
   const setTimings = useCallback(async (list: PeriodTime[] | null) => {
@@ -1026,42 +1066,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * other devices; put back if the save fails. The local copy is only the cached value
    * for the first paint. Without Google it lives on this device only.
    */
+  /** One queue per preference: saves go out in order, and only the newest decides what shows (lib/serial-saves.ts). */
+  const prefSaves = useRef(serialSaves<Prefs[keyof Prefs]>());
   const savePref = useCallback(async <K extends keyof Prefs>(key: K, value: Prefs[K]) => {
-    const prev = stateRef.current[key];
     const put = (v: Prefs[K]) => {
       stateRef.current = { ...stateRef.current, [key]: v };
       setState((s) => ({ ...s, [key]: v }));
     };
-    put(value);
     if (stateRef.current.local) {
+      const prev = stateRef.current[key];
+      put(value);
       if (patchLocalAccount({ [key]: value } as Partial<LocalAccount>)) return { ok: true };
       put(prev);
       return { ok: false, error: 'This device couldn’t save that.' };
     }
-    try {
-      const res = await fetch(api('/api/prefs'), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [key]: value }),
-      });
-      const d = (await res.json().catch(() => ({}))) as { error?: string } & Partial<Prefs>;
-      if (!res.ok) {
-        put(prev);
-        return { ok: false, error: d.error ?? 'Could not save that.' };
-      }
-      // The server cleans lists (dates, lengths); keep what it actually stored.
-      const saved = (d[key] !== undefined ? d[key] : value) as Prefs[K];
-      if (saved !== value) put(saved);
-      const cache = read<CacheShape>(CACHE_KEY);
-      if (cache) {
-        cache[key] = saved as never;
-        write(CACHE_KEY, cache);
-      }
-      return { ok: true };
-    } catch {
-      put(prev);
-      return { ok: false, error: 'You look offline. Try again.' };
-    }
+    const answer = await prefSaves.current(key, value, {
+      current: () => stateRef.current[key],
+      show: (v) => put(v as Prefs[K]),
+      send: async (v): Promise<SaveAnswer<Prefs[keyof Prefs]>> => {
+        try {
+          const res = await fetch(api('/api/prefs'), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [key]: v }),
+          });
+          const d = (await res.json().catch(() => ({}))) as { error?: string } & Partial<Prefs>;
+          if (!res.ok) return { ok: false, error: d.error ?? 'Could not save that.' };
+          // The server cleans lists (dates, lengths); keep what it actually stored.
+          const saved = (d[key] !== undefined ? d[key] : v) as Prefs[K];
+          const cache = read<CacheShape>(CACHE_KEY);
+          if (cache) {
+            cache[key] = saved as never;
+            write(CACHE_KEY, cache);
+          }
+          return { ok: true, saved };
+        } catch {
+          return { ok: false, error: 'You look offline. Try again.' };
+        }
+      },
+    });
+    return answer.ok ? { ok: true } : { ok: false, error: answer.error };
   }, []);
 
   const setLastInstructionDay = useCallback(async (day: string | null) => {
@@ -1090,7 +1134,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const clearDevice = useCallback(() => {
-    for (const k of [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted']) write(k, null);
+    // Settings go with it, the Feedback answer picked here among them; the theme and any sign-in stay.
+    for (const k of [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted', 'attenly:feedback-answer']) write(k, null);
     clearRecordCopies();
     setSettings(DEFAULT_SETTINGS);
     setSeenAll({});

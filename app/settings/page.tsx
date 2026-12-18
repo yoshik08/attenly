@@ -127,7 +127,8 @@ function SemesterSection() {
     setBusy(true);
     setError(null);
     const r = await setTerm(term);
-    if (!r.ok) setError(r.error ?? 'Could not change the semester.');
+    // Saved but not brought in: say why, and leave the button there to try again.
+    if (!r.ok || r.synced === false) setError(r.error ?? (r.ok ? null : 'Could not change the semester.'));
     setBusy(false);
   };
   const pending = busy || sync.running;
