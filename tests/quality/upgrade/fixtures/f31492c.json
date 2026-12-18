@@ -1,0 +1,710 @@
+{
+ "producedBy": "f31492cc087c2b1ea2f24968f727be146b093879",
+ "tokens": {
+  "seal": "p2.6251ec4cdf.T0dKVlUnyLuk6894EGR9UdXVYWrR8Cfy1Q_UgSnRzAyQlehpb9PRsQ",
+  "sealOldKey": "p2.63da320866.6M9e4EqmLqpBMa5XTZAAp0uedo9DsPJeNZWscMB9cICCztG3p40nQw",
+  "localLogin": "Ebyq4soPh1mtXSY5lVRU3n7dG3phJZc0T-FxWvdUKn3iHutvG5-aclZwDhqqRXeCma7Qh9KJscUSC9C3foghOW75GsSp3zGOm9ecRzI",
+  "localErp": "CxKmvhlFrt6SvkIIAgFsV2vzjBPWMb20_32wwLByrH9_LKvSxMNRkfeVcZtICFs9ta49SpONHLO_IEw3uygL9JpQPS8cau1_Du7FCOw41X9JGa1WG91G45sNa0SBXmM2si3nD7V9YX7o0qb8yxtXr9nx0qfWj75aaVOrDmpURObegj1_",
+  "widget": "eyJnIjoiZ29vZ2xlLXVwZ3JhZGUtMSIsInUiOiI5OTAwMDAwMDAxIiwicyI6eyJ0YXJnZXQiOjgwLCJjb3Vyc2VUYXJnZXRzIjp7fSwid2VpZ2h0cyI6eyJMIjoxMDAsIlQiOjEwMCwiUCI6NTAsIlMiOjI1fSwidGNiciI6eyJlbmFibGVkIjpmYWxzZSwicGVyQ291cnNlIjp7fX19fQ.2CcbpA_iLt7eapG-qGE8LIwFxXDbAUb9-hmMGhiojaI",
+  "calendar": "eyJnIjoiZ29vZ2xlLXVwZ3JhZGUtMSIsInUiOiI5OTAwMDAwMDAxIn0.fal__CsXonkQvKDMM8Kf1B2B9pQuwll30GFVwtvOgCI",
+  "nextAuthJwt": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..Y56vj7Bc-j6raN7F.dJ1n66n62zB5uKD8ExFIaEvBw3GKVunbsz168NEbog0Gvi4rJ0RSA4scJRxN26ABFxaJAFvxlKmnmDuZqmutDhJi6FFB4ESd7i4inBKg3iY5tYfP4dZB-BYpLVpyuxRQbc9qFfhAgusxPSjU1BWY7PhHbHRUWAoFhdCNCCMoJTFwhyCC3VIR5g1MNM6i4bYYAB-XCbpAGR8.YyhNx_30Rc8NOnp5wHKxQA"
+ },
+ "collections": {
+  "users": [
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf163"
+    },
+    "googleId": "google-upgrade-1",
+    "accounts": [
+     {
+      "universityId": "9900000001",
+      "creds": "p2.6251ec4cdf.q603nQeFUYwRKzeZmO-ck_2i-xXsjfOrT29Qo5qe0BOmAJhHvpF3Kg",
+      "label": "Main",
+      "addedAt": {
+       "$date": {
+        "$numberLong": "1797573674807"
+       }
+      },
+      "needsPassword": false,
+      "lastError": null,
+      "lastSyncAt": {
+       "$date": {
+        "$numberLong": "1797573674807"
+       }
+      }
+     },
+     {
+      "universityId": "9900000002",
+      "creds": "p2.6251ec4cdf.ozbS-kBuXrAQ25QfmW-5FWu6h5eNsP2oLDNXe6kS0Klwkh2soA4PmQ",
+      "label": null,
+      "addedAt": {
+       "$date": {
+        "$numberLong": "1797573674831"
+       }
+      },
+      "needsPassword": false,
+      "lastError": null,
+      "lastSyncAt": {
+       "$date": {
+        "$numberLong": "1797573674831"
+       }
+      },
+      "term": {
+       "academicyear": "30",
+       "semesterid": "1"
+      },
+      "termChangedAt": {
+       "$date": {
+        "$numberLong": "1797573674839"
+       }
+      }
+     }
+    ],
+    "createdAt": {
+     "$date": {
+      "$numberLong": "1797573674819"
+     }
+    },
+    "creds": "p2.6251ec4cdf.q603nQeFUYwRKzeZmO-ck_2i-xXsjfOrT29Qo5qe0BOmAJhHvpF3Kg",
+    "email": "one@example.com",
+    "erpUid": "9900000001",
+    "name": "One",
+    "universityId": "9900000001",
+    "updatedAt": {
+     "$date": {
+      "$numberLong": "1797573674840"
+     }
+    },
+    "holidays": [
+     {
+      "id": "h1",
+      "from": "2027-01-14",
+      "to": "2027-01-15",
+      "name": "Sankranti"
+     }
+    ],
+    "lastInstructionDay": "2027-04-30",
+    "roomChanges": []
+   },
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf168"
+    },
+    "googleId": "google-upgrade-2",
+    "accounts": [
+     {
+      "universityId": "9900000001",
+      "creds": "p2.6251ec4cdf.e4-h4wdCQj5R5ikZMh38jatphan4-eXSww4zU4-BZ4Kpizt7DV-ybg",
+      "label": null,
+      "addedAt": {
+       "$date": {
+        "$numberLong": "1797573674835"
+       }
+      },
+      "needsPassword": false,
+      "lastError": null,
+      "lastSyncAt": {
+       "$date": {
+        "$numberLong": "1797573674835"
+       }
+      }
+     }
+    ],
+    "createdAt": {
+     "$date": {
+      "$numberLong": "1797573674836"
+     }
+    },
+    "creds": "p2.6251ec4cdf.e4-h4wdCQj5R5ikZMh38jatphan4-eXSww4zU4-BZ4Kpizt7DV-ybg",
+    "email": "two@example.com",
+    "erpUid": "9900000001",
+    "name": "Two",
+    "universityId": "9900000001",
+    "updatedAt": {
+     "$date": {
+      "$numberLong": "1797573674836"
+     }
+    }
+   }
+  ],
+  "snapshots": [
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf170"
+    },
+    "universityId": "9900000001",
+    "termKey": "30::1::Odd Sem",
+    "googleId": "google-upgrade-1",
+    "attendance": [
+     {
+      "code": "24CS2203",
+      "title": "24CS2203",
+      "components": {
+       "L": {
+        "conducted": {
+         "$numberInt": "10"
+        },
+        "attended": {
+         "$numberInt": "8"
+        }
+       },
+       "T": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "P": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "S": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       }
+      }
+     }
+    ],
+    "attendanceSyncedAt": {
+     "$date": {
+      "$numberLong": "1796099400000"
+     }
+    },
+    "cgpa": {
+     "$numberInt": "8"
+    },
+    "cgpaRows": [
+     {
+      "courseCode": "X",
+      "courseName": "X",
+      "grade": "A",
+      "gradePoint": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      },
+      "status": "",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem"
+     }
+    ],
+    "classes": [
+     {
+      "date": "2026-12-14",
+      "code": "24CS2203",
+      "period": "1",
+      "component": "L",
+      "present": true
+     }
+    ],
+    "feeOrders": [
+     {
+      "orderNo": "F1",
+      "academicYear": "2026-2027",
+      "semester": "1",
+      "head": "H",
+      "subHead": "S",
+      "gateway": "G",
+      "currency": "INR",
+      "amount": {
+       "$numberInt": "100"
+      },
+      "orderDate": "2026-08-01",
+      "status": "success",
+      "gatewayRef": "R",
+      "receiptHref": ""
+     }
+    ],
+    "internals": [],
+    "issues": {},
+    "program": null,
+    "results": [],
+    "sgpaTerms": [
+     {
+      "key": "2025-2026::Odd Sem",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem",
+      "sgpa": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      }
+     }
+    ],
+    "syncedAt": {
+     "$date": {
+      "$numberLong": "1796099400000"
+     }
+    },
+    "term": {
+     "academicyear": "30",
+     "semesterid": "1",
+     "semester": "Odd Sem",
+     "yearLabel": "2026-2027"
+    },
+    "timetable": [
+     {
+      "day": "Mon",
+      "periods": [
+       {
+        "period": "P1",
+        "start": "9:00",
+        "end": "9:50",
+        "subjectCode": "24CS2203",
+        "subjectTitle": "OS",
+        "room": "R1",
+        "faculty": "",
+        "type": "L"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf174"
+    },
+    "universityId": "9900000001",
+    "termKey": "30::2::Even Sem",
+    "googleId": "google-upgrade-1",
+    "attendance": [
+     {
+      "code": "24CS2203",
+      "title": "24CS2203",
+      "components": {
+       "L": {
+        "conducted": {
+         "$numberInt": "10"
+        },
+        "attended": {
+         "$numberInt": "8"
+        }
+       },
+       "T": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "P": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "S": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       }
+      }
+     }
+    ],
+    "attendanceSyncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "cgpa": {
+     "$numberInt": "8"
+    },
+    "cgpaRows": [
+     {
+      "courseCode": "X",
+      "courseName": "X",
+      "grade": "A",
+      "gradePoint": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      },
+      "status": "",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem"
+     }
+    ],
+    "classes": [
+     {
+      "date": "2026-12-14",
+      "code": "24CS2203",
+      "period": "1",
+      "component": "L",
+      "present": true
+     }
+    ],
+    "feeOrders": [
+     {
+      "orderNo": "F1",
+      "academicYear": "2026-2027",
+      "semester": "1",
+      "head": "H",
+      "subHead": "S",
+      "gateway": "G",
+      "currency": "INR",
+      "amount": {
+       "$numberInt": "100"
+      },
+      "orderDate": "2026-08-01",
+      "status": "success",
+      "gatewayRef": "R",
+      "receiptHref": ""
+     }
+    ],
+    "internals": [],
+    "issues": {},
+    "program": null,
+    "results": [],
+    "sgpaTerms": [
+     {
+      "key": "2025-2026::Odd Sem",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem",
+      "sgpa": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      }
+     }
+    ],
+    "syncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "term": {
+     "academicyear": "30",
+     "semesterid": "2",
+     "semester": "Even Sem",
+     "yearLabel": "2026-2027"
+    },
+    "timetable": [
+     {
+      "day": "Mon",
+      "periods": [
+       {
+        "period": "P1",
+        "start": "9:00",
+        "end": "9:50",
+        "subjectCode": "24CS2203",
+        "subjectTitle": "OS",
+        "room": "R1",
+        "faculty": "",
+        "type": "L"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf177"
+    },
+    "universityId": "9900000002",
+    "termKey": "30::1::Odd Sem",
+    "googleId": "google-upgrade-1",
+    "attendance": [
+     {
+      "code": "24MT1105",
+      "title": "24MT1105",
+      "components": {
+       "L": {
+        "conducted": {
+         "$numberInt": "10"
+        },
+        "attended": {
+         "$numberInt": "9"
+        }
+       },
+       "T": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "P": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "S": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       }
+      }
+     }
+    ],
+    "attendanceSyncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "cgpa": {
+     "$numberInt": "8"
+    },
+    "cgpaRows": [
+     {
+      "courseCode": "X",
+      "courseName": "X",
+      "grade": "A",
+      "gradePoint": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      },
+      "status": "",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem"
+     }
+    ],
+    "classes": [
+     {
+      "date": "2026-12-14",
+      "code": "24CS2203",
+      "period": "1",
+      "component": "L",
+      "present": true
+     }
+    ],
+    "feeOrders": [
+     {
+      "orderNo": "F1",
+      "academicYear": "2026-2027",
+      "semester": "1",
+      "head": "H",
+      "subHead": "S",
+      "gateway": "G",
+      "currency": "INR",
+      "amount": {
+       "$numberInt": "100"
+      },
+      "orderDate": "2026-08-01",
+      "status": "success",
+      "gatewayRef": "R",
+      "receiptHref": ""
+     }
+    ],
+    "internals": [],
+    "issues": {},
+    "program": null,
+    "results": [],
+    "sgpaTerms": [
+     {
+      "key": "2025-2026::Odd Sem",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem",
+      "sgpa": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      }
+     }
+    ],
+    "syncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "term": {
+     "academicyear": "30",
+     "semesterid": "1",
+     "semester": "Odd Sem",
+     "yearLabel": "2026-2027"
+    },
+    "timetable": [
+     {
+      "day": "Mon",
+      "periods": [
+       {
+        "period": "P1",
+        "start": "9:00",
+        "end": "9:50",
+        "subjectCode": "24CS2203",
+        "subjectTitle": "OS",
+        "room": "R1",
+        "faculty": "",
+        "type": "L"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "_id": {
+     "$oid": "6b24cc2a9228bf4c5eedf17a"
+    },
+    "universityId": "9900000001",
+    "googleId": "google-upgrade-2",
+    "termKey": "30::2::Even Sem",
+    "attendance": [
+     {
+      "code": "24CS2203",
+      "title": "24CS2203",
+      "components": {
+       "L": {
+        "conducted": {
+         "$numberInt": "10"
+        },
+        "attended": {
+         "$numberInt": "5"
+        }
+       },
+       "T": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "P": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       },
+       "S": {
+        "conducted": {
+         "$numberInt": "0"
+        },
+        "attended": {
+         "$numberInt": "0"
+        }
+       }
+      }
+     }
+    ],
+    "attendanceSyncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "cgpa": {
+     "$numberInt": "8"
+    },
+    "cgpaRows": [
+     {
+      "courseCode": "X",
+      "courseName": "X",
+      "grade": "A",
+      "gradePoint": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      },
+      "status": "",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem"
+     }
+    ],
+    "classes": [
+     {
+      "date": "2026-12-14",
+      "code": "24CS2203",
+      "period": "1",
+      "component": "L",
+      "present": true
+     }
+    ],
+    "feeOrders": [
+     {
+      "orderNo": "F1",
+      "academicYear": "2026-2027",
+      "semester": "1",
+      "head": "H",
+      "subHead": "S",
+      "gateway": "G",
+      "currency": "INR",
+      "amount": {
+       "$numberInt": "100"
+      },
+      "orderDate": "2026-08-01",
+      "status": "success",
+      "gatewayRef": "R",
+      "receiptHref": ""
+     }
+    ],
+    "internals": [],
+    "issues": {},
+    "program": null,
+    "results": [],
+    "sgpaTerms": [
+     {
+      "key": "2025-2026::Odd Sem",
+      "academicYear": "2025-2026",
+      "semester": "Odd Sem",
+      "sgpa": {
+       "$numberInt": "8"
+      },
+      "credits": {
+       "$numberInt": "4"
+      }
+     }
+    ],
+    "syncedAt": {
+     "$date": {
+      "$numberLong": "1797309000000"
+     }
+    },
+    "term": {
+     "academicyear": "30",
+     "semesterid": "2",
+     "semester": "Even Sem",
+     "yearLabel": "2026-2027"
+    },
+    "timetable": [
+     {
+      "day": "Mon",
+      "periods": [
+       {
+        "period": "P1",
+        "start": "9:00",
+        "end": "9:50",
+        "subjectCode": "24CS2203",
+        "subjectTitle": "OS",
+        "room": "R1",
+        "faculty": "",
+        "type": "L"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
