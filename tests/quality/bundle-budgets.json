@@ -1,0 +1,26 @@
+{
+  "note": "gzip KiB of initial JS per page. Measured on the build named in measuredAt; the budget is that size plus tolerance. Raise only for a reviewed, intended change.",
+  "measuredAt": "f31492c (main), next build with NEXTAUTH_URL=http://localhost:3200/attenly/api/auth",
+  "toleranceKiB": 4,
+  "tolerancePct": 3,
+  "pages": {
+    "/": 253.7,
+    "/booklets": 243.9,
+    "/calculator": 239.9,
+    "/cgpa": 251.2,
+    "/circulars": 242.9,
+    "/courses": 244.3,
+    "/feedback": 243.4,
+    "/forecast": 258.9,
+    "/history": 243.2,
+    "/holidays": 243.5,
+    "/marks": 246.2,
+    "/payments": 245.3,
+    "/plan": 244.8,
+    "/privacy": 230.7,
+    "/profile": 244.6,
+    "/settings": 252.3,
+    "/sync": 166,
+    "/timetable": 253.4
+  }
+}
