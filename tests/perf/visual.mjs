@@ -65,7 +65,9 @@ const STATES = [
       await os.getByRole('button', { name: /^(Plan|Hide plan)$/ }).click();
       const more = os.getByRole('button', { name: 'Attend upcoming lectures: one more' });
       for (let i = 0; i < 3; i++) await more.click();
-      await os.scrollIntoViewIfNeeded();
+      // The plan opens with a height transition: scroll once it has, to a fixed offset, instantly.
+      await page.waitForTimeout(1000);
+      await os.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'instant' }));
     },
   },
   {
@@ -252,7 +254,7 @@ async function record(root, harDir) {
 async function shoot(root, harDir, outDir, only) {
   mkdirSync(outDir, { recursive: true });
   const { time } = JSON.parse(readFileSync(join(harDir, 'meta.json'), 'utf8'));
-  const stack = await startStack(root);
+  const stack = await startStack(root, { appPort: Number(process.env.VISUAL_PORT ?? 3300), mockPort: Number(process.env.VISUAL_PORT ?? 3300) + 1000 });
   const browser = await chromium.launch({ executablePath: CHROMIUM });
   const errors = [];
   let n = 0;
@@ -295,7 +297,7 @@ async function shoot(root, harDir, outDir, only) {
               await page.goto(`${st.app}/${s.path}`);
               await settle(page, 500);
               await s.run(page, vp);
-              await settle(page, 1200);
+              await settle(page, 2000);
               // States are taken as the person sees them: the viewport, not the whole page.
               await page.screenshot({ path: join(outDir, `state-${s.name}-${theme}-${vp}.png`), animations: 'disabled', caret: 'hide' });
               n++;
@@ -316,40 +318,63 @@ async function shoot(root, harDir, outDir, only) {
   for (const e of errors) console.log('  ', e);
 }
 
-function compare(a, b, diffDir) {
+/** Every pixel of `x` and `y`, or null when their sizes differ. */
+function pixelDiff(x, y) {
+  if (x.width !== y.width || x.height !== y.height) return null;
+  let diff = 0;
+  const out = new PNG({ width: x.width, height: x.height });
+  for (let i = 0; i < x.data.length; i += 4) {
+    const same = x.data[i] === y.data[i] && x.data[i + 1] === y.data[i + 1] && x.data[i + 2] === y.data[i + 2] && x.data[i + 3] === y.data[i + 3];
+    if (!same) diff++;
+    out.data[i] = same ? x.data[i] >> 2 : 255;
+    out.data[i + 1] = same ? x.data[i + 1] >> 2 : 0;
+    out.data[i + 2] = same ? x.data[i + 2] >> 2 : 0;
+    out.data[i + 3] = 255;
+  }
+  return { diff, out };
+}
+
+/**
+ * `bases` is one directory or several, comma-separated: runs of the same baseline build. A
+ * screenshot of `b` counts as the same when it is pixel-identical to that screenshot in any
+ * of them (two runs of one build can differ where an animation's timing shows); otherwise
+ * the diff against the first is written for a person to look at.
+ */
+function compare(bases, b, diffDir) {
   mkdirSync(diffDir, { recursive: true });
-  const files = readdirSync(a).filter((f) => f.endsWith('.png')).sort();
+  const dirs = bases.split(',');
+  const files = readdirSync(dirs[0]).filter((f) => f.endsWith('.png')).sort();
   const results = [];
   for (const f of files) {
     if (!existsSync(join(b, f))) {
       results.push({ file: f, status: 'missing' });
       continue;
     }
-    const x = PNG.sync.read(readFileSync(join(a, f)));
     const y = PNG.sync.read(readFileSync(join(b, f)));
-    if (x.width !== y.width || x.height !== y.height) {
-      results.push({ file: f, status: 'size', a: [x.width, x.height], b: [y.width, y.height] });
-      continue;
+    let first = null;
+    let matched = -1;
+    for (let i = 0; i < dirs.length && matched < 0; i++) {
+      if (!existsSync(join(dirs[i], f))) continue;
+      const d = pixelDiff(PNG.sync.read(readFileSync(join(dirs[i], f))), y);
+      if (i === 0) first = d;
+      if (d && d.diff === 0) matched = i;
     }
-    let diff = 0;
-    const out = new PNG({ width: x.width, height: x.height });
-    for (let i = 0; i < x.data.length; i += 4) {
-      const same = x.data[i] === y.data[i] && x.data[i + 1] === y.data[i + 1] && x.data[i + 2] === y.data[i + 2] && x.data[i + 3] === y.data[i + 3];
-      if (!same) diff++;
-      out.data[i] = same ? x.data[i] >> 2 : 255;
-      out.data[i + 1] = same ? x.data[i + 1] >> 2 : 0;
-      out.data[i + 2] = same ? x.data[i + 2] >> 2 : 0;
-      out.data[i + 3] = 255;
+    if (matched >= 0) {
+      results.push({ file: f, status: 'same', baselineRun: matched });
+    } else if (!first) {
+      results.push({ file: f, status: 'size' });
+    } else {
+      writeFileSync(join(diffDir, f), PNG.sync.write(first.out));
+      results.push({ file: f, status: 'diff', pixels: first.diff });
     }
-    if (diff > 0) writeFileSync(join(diffDir, f), PNG.sync.write(out));
-    results.push({ file: f, status: diff ? 'diff' : 'same', pixels: diff });
   }
   const extra = readdirSync(b).filter((f) => f.endsWith('.png') && !files.includes(f));
   for (const f of extra) results.push({ file: f, status: 'extra' });
   writeFileSync(join(diffDir, 'report.json'), JSON.stringify(results, null, 2));
   const bad = results.filter((r) => r.status !== 'same');
-  console.log(`${results.length} screenshots compared, ${results.length - bad.length} identical, ${bad.length} different`);
-  for (const r of bad) console.log('  ', r.status, r.file, r.pixels ?? '', r.a ?? '', r.b ?? '');
+  const viaOther = results.filter((r) => r.status === 'same' && r.baselineRun > 0).length;
+  console.log(`${results.length} screenshots compared, ${results.length - bad.length} identical to a baseline run (${viaOther} of them only to a later run), ${bad.length} different`);
+  for (const r of bad) console.log('  ', r.status, r.file, r.pixels ?? '');
   return bad.length;
 }
 
