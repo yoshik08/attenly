@@ -5,7 +5,7 @@ import { waitForLock, withLock } from './db/locks';
 import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-session';
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
 import { withErpDeadline } from './erp/client';
-import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
+import { classifySyncError, MANUAL_SLOW_MESSAGE, nothingUsable, SYNC_MESSAGES, type SyncCode } from './sync-codes';
 import { sameTermIds, termFromIds, type Term } from './terms';
 import { creditsReader, programOf, programRanker } from './klef';
 import { hintIsRunning } from './program';
@@ -104,7 +104,7 @@ function slowMessage(opts: { manual?: boolean; patient?: boolean }): string {
   if (opts.patient) {
     return `The ERP didn’t finish within ${Math.round(PATIENT_BUDGET_MS / 60_000 * 2) / 2} minutes. Attenly kept the numbers it has, and the background sync keeps trying.`;
   }
-  if (opts.manual) return 'The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.';
+  if (opts.manual) return MANUAL_SLOW_MESSAGE;
   return MESSAGES.erp_slow;
 }
 
@@ -227,7 +227,7 @@ export async function syncAccount(opts: {
       data = await withDeadline(pulled(session), deadline);
     }
 
-    if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
+    if (nothingUsable(data.failed)) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
     // Which trimester programme the term's courses are in (null: not a trimester student).
     const sameTerm = sameTermIds(previous?.term, data.term);
     const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);

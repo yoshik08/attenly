@@ -5,7 +5,7 @@ import { localBody, localJson, sealErp, sealLogin } from '@/lib/local';
 import { recordLocalLogin } from '@/lib/db/local-logins';
 import { snapshotFromPull, termIdsOf } from '@/lib/local-snapshot';
 import { withPersonalGpaDisplay } from '@/lib/gpa-display';
-import { CORE_DATASETS } from '@/lib/sync-codes';
+import { nothingUsable } from '@/lib/sync-codes';
 import { termFromIds } from '@/lib/terms';
 
 export const dynamic = 'force-dynamic';
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
         registersGraceMs: 45_000,
       }),
     );
-    if (CORE_DATASETS.every((d) => data.failed.includes(d))) {
+    if (nothingUsable(data.failed)) {
       return fail(502, 'erp_unreachable', 'The ERP accepted the login but returned no data. Try again in a moment.');
     }
     const program = await programOf(data.attendance.map((c) => c.code), programWait);

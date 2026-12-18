@@ -5,7 +5,8 @@
  *    stand-in for the `snapshots` collection,
  *  - signing in without Google (lib/local-snapshot.ts keepFailed and snapshotFromPull),
  *  - what the browser is handed from a stored document (toClientSnapshot), old ones included,
- *  - when a snapshot counts as fresh, and when two terms are the same term.
+ *  - when a snapshot counts as fresh, when two terms are the same term, and when a pull
+ *    got nothing usable at all.
  *   npm test
  */
 import { test, beforeEach } from 'node:test';
@@ -18,6 +19,7 @@ import * as snapshots from '../lib/db/snapshots';
 import * as local from '../lib/local-snapshot';
 import { labelledTerm, sameTermIds, termFromIds } from '../lib/terms';
 import { FRESH_MS, freshAt } from '../lib/freshness';
+import { MANUAL_SLOW_MESSAGE, nothingUsable } from '../lib/sync-codes';
 
 /* ------------------------------------------------------------------ */
 /* An in-memory `snapshots` collection: only what lib/db/snapshots.ts calls */
@@ -383,4 +385,12 @@ test('fresh: a snapshot counts from its sync, or from the older read of attendan
   assert.equal(freshAt(snapshots.toClientSnapshot(stored)), freshAt(stored));
   const old = { ...stored, attendanceSyncedAt: undefined };
   assert.equal(freshAt(snapshots.toClientSnapshot(old)), freshAt(old));
+});
+
+test('a pull got nothing usable only when attendance, timetable and CGPA all failed', () => {
+  assert.equal(nothingUsable(['attendance', 'timetable', 'cgpa']), true);
+  assert.equal(nothingUsable(['attendance', 'timetable', 'cgpa', 'fees', 'registers']), true);
+  assert.equal(nothingUsable(['attendance', 'timetable', 'fees', 'registers', 'internals', 'results']), false, 'CGPA read: something to show');
+  assert.equal(nothingUsable([]), false);
+  assert.equal(MANUAL_SLOW_MESSAGE, 'The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.');
 });

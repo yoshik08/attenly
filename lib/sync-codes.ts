@@ -66,3 +66,11 @@ export function classifySyncError(e: unknown): Exclude<SyncCode, 'synced' | 'fre
 
 /** The datasets whose failure means the ERP answered nothing usable at all. */
 export const CORE_DATASETS = ['attendance', 'timetable', 'cgpa'] as const;
+
+/** Whether a pull that failed these datasets got nothing usable from the ERP (every core dataset failed). */
+export function nothingUsable(failed: readonly string[]): boolean {
+  return CORE_DATASETS.every((d) => failed.includes(d));
+}
+
+/** What Sync now says when it reaches its five-second promise before the ERP answers. */
+export const MANUAL_SLOW_MESSAGE = 'The ERP is slow right now. Attenly kept the numbers it has. Force sync waits for it as long as it takes.';
