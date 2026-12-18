@@ -26,6 +26,7 @@ with `git fetch` at the end: the four source SHAs are unchanged). The repository
 |---|---|
 | 1 Baseline on `f31492c` (and again on `69871fb`) | done |
 | 2 Merges: P1/P2 `f4e8ec7`, P3/P4 `3a2b682` (+ `fbd86f3`), P0 `97d63d7`, P5 `191202e`, `main` `5b0d889` | done |
+| e2e fixes after the first final matrix | `736f9cc` |
 | 3 P0 reconciliation, P0-04, P0-28 | done (below) |
 | 4 Authentication and data compatibility | done (below) |
 | 5 Visual regression | done (below) |
@@ -36,6 +37,7 @@ with `git fetch` at the end: the four source SHAs are unchanged). The repository
 ## History of the branch
 
 ```
+736f9cc E2E: exact Attendance heading; read preferences once their save answered
 5b0d889 Merge origin/main (69871fb): home page metadata and server-rendered heading
 ca7f632 Quality: bundle budgets from the integrated build
 46c221e Store: a sync answered for a replaced sign-in ends this tab's "Syncing…"
@@ -142,6 +144,10 @@ integration's changes to the old `app/page.tsx` (generated icons, `useStoreData`
 `FirstSync`) to `components/attendance-page.tsx`; the result is byte-identical to the integration's previous
 `app/page.tsx`.
 
+That commit also broke two e2e tests on `main` itself (57/59 with `E2E_PROD=1` at `69871fb`, measured): its
+hidden `<h1>KL University Attendance Calculator</h1>` makes locators that match the heading "Attendance" as a
+substring resolve to two elements. Fixed in `736f9cc` (below).
+
 ## Fixes made during the integration
 
 | Commit | What | Why |
@@ -152,6 +158,21 @@ integration's changes to the old `app/page.tsx` (generated icons, `useStoreData`
 | `86eafcf` | visual/runtime harness stops the whole server; refuses a busy port | `next start`'s child process survived `kill()`, kept the port, and the next run silently measured the previous build |
 | `46c221e` | a sync answered for a replaced local sign-in ends this tab's "Syncing…" | P0-21 dropped such an answer without ending the sync state (another tab kept spinning for minutes; on `main` it always ended); found by the auth reviewer |
 | `ca7f632` | bundle budgets from the integrated build | `main`'s budgets would let P3/P4's 5.5-12.8 KiB gain erode unnoticed; tolerance unchanged |
+| `736f9cc` | e2e: exact "Attendance" heading locators (4) | `main`'s hidden heading made them ambiguous; 2 tests failed on `main` and here |
+| `736f9cc` | e2e: "holidays and room changes" waits for the PATCH answer before reading MongoDB | race exposed by P0-26 (see below) |
+
+### The "holidays and room changes" e2e race
+
+The first dev-server e2e run of the integrated tree failed this test (the database still held the reset room
+change). Reproduced in dev mode with only this test and the one that links the account: integration 2 of 6
+runs failed, `fix/audit-p0` alone 5 of 8, `main` 0 of 6, `refactor/opus-p3-p4` 0 of 8. Logged timings (P0 tip):
+the PATCH left at 3877 ms, the test saw the field emptied at 3889 ms and read MongoDB before the answer at
+3897 ms. Cause: on `main` `savePref` started `fetch` inside the click handler before React rendered; P0-26's
+`serialSaves` shows the value first and sends it in the next microtask, so the screen now changes a few ms
+before the request leaves. The save itself is unaffected (sent, in order, answered 200); the test asserted
+server state after only the optimistic screen change. The test now waits for the PATCH answer, as it already
+did when adding a holiday; assertions unchanged. 8 of 8 dev-server runs of the affected tests pass after it.
+P0's report ran only production-mode e2e, which is why it did not see this.
 
 ## P0 reconciliation (P0-01 … P0-36)
 
