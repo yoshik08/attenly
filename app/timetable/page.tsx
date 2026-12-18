@@ -12,7 +12,7 @@ import { CalendarButton } from '@/components/calendar-export';
 import { FillWindow } from '@/components/fill-window';
 import { cn } from '@/components/cn';
 import { COMPONENT_LABELS, pctText as shownPct, type ComponentKey, type Status } from '@/lib/math';
-import { clockOf, courseTitle, endOf, minutesOf, periodOrder, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
+import { clockOf, courseTitle, endOf, minutesOf, periodOrder, runsOn, sortPeriods, startOf, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { courseHues } from '@/lib/hues';
 import type { TimetableDay, TimetablePeriod } from '@/lib/erp/parsers';
 import { useNow } from '@/lib/time';
@@ -30,7 +30,7 @@ export default function TimetablePage() {
 /* Shaping the week                                                    */
 /* ------------------------------------------------------------------ */
 
-/** Back-to-back periods of the same class, drawn as one block. */
+/** Back-to-back periods of the same class, drawn as one block (a break between them makes two). */
 interface Block {
   day: string;
   code: string;
@@ -48,7 +48,7 @@ function blocksOf(day: string, periods: TimetablePeriod[]): Block[] {
   for (const p of sortPeriods(periods)) {
     const n = periodOrder(p);
     const last = out[out.length - 1];
-    if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1) {
+    if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1 && runsOn(last.periods[last.periods.length - 1], p)) {
       last.to = n;
       last.periods.push(p);
     } else {

@@ -9,7 +9,7 @@
  * Pure: the subscription feed (/api/calendar, Google sign-in) and the file download
  * (signed in without Google, posted to the same route) both build the file here.
  */
-import { endOf, minutesOf, periodOrder, sortPeriods, startOf, WEEK } from './insights';
+import { endOf, minutesOf, periodOrder, runsOn, sortPeriods, startOf, WEEK } from './insights';
 import { COMPONENT_LABELS, type ComponentKey } from './math';
 import type { FacultyMap } from './faculty';
 import type { TimetableDay, TimetablePeriod } from './erp/parsers';
@@ -63,20 +63,6 @@ export function calendarClasses(timetable: readonly TimetableDay[]): { classes: 
     }
   }
   return { classes, untimed };
-}
-
-/**
- * Whether period `b` carries straight on from `a`: both timed with no gap between them (a
- * break in between makes two events, not one that blocks the break), or both untimed. A
- * timed period never merges with an untimed one, which would leave the block without a start or an end.
- */
-function runsOn(a: TimetablePeriod, b: TimetablePeriod): boolean {
-  const aEnd = minutesOf(endOf(a));
-  const bStart = minutesOf(startOf(b));
-  const aTimed = minutesOf(startOf(a)) != null && aEnd != null;
-  const bTimed = bStart != null && minutesOf(endOf(b)) != null;
-  if (aTimed !== bTimed) return false;
-  return !aTimed || aEnd === bStart;
 }
 
 /* ------------------------------------------------------------------ */
@@ -326,21 +312,28 @@ const KEYS = new Set(['L', 'T', 'P', 'S']);
  * timetable's for that course and period on that weekday; a period no time is known for is left out.
  */
 function pastEvents(input: IcsInput, before: string) {
+  // A period's time on its own weekday first (days can keep different hours, a short
+  // Saturday say); any day's time for that period number only when its weekday has none.
   const times = new Map<number, { start: number; end: number }>();
+  const dayTimes = new Map<string, { start: number; end: number }>();
   const rooms = new Map<string, string>();
   for (const d of input.timetable) {
     for (const p of d.periods) {
       const n = periodOrder(p);
       const start = minutesOf(startOf(p));
       const end = minutesOf(endOf(p));
-      if (start != null && end != null && end > start && !times.has(n)) times.set(n, { start, end });
+      if (start != null && end != null && end > start) {
+        if (!times.has(n)) times.set(n, { start, end });
+        if (!dayTimes.has(`${d.day}|${n}`)) dayTimes.set(`${d.day}|${n}`, { start, end });
+      }
       if (p.room) rooms.set(`${d.day}|${n}|${p.subjectCode}`, p.room);
     }
   }
   const byDay = new Map<string, { code: string; type: ComponentKey | null; n: number }[]>();
   const seen = new Set<string>();
   for (const r of input.past ?? []) {
-    if (!isDay(r.date) || r.date < input.from || r.date >= before || !r.code) continue;
+    // Inside the calendar's span: never before its start, nor past its end (a last instruction day already behind).
+    if (!isDay(r.date) || r.date < input.from || r.date >= before || r.date > input.until || !r.code) continue;
     const n = parseInt(String(r.period).replace(/\D/g, ''), 10);
     if (!Number.isFinite(n) || !times.has(n)) continue;
     const type = KEYS.has(r.component?.toUpperCase()) ? (r.component.toUpperCase() as ComponentKey) : null;
@@ -356,7 +349,7 @@ function pastEvents(input: IcsInput, before: string) {
     const weekday = WEEK[utcOf(date).getUTCDay()];
     list.sort((a, b) => a.n - b.n);
     for (const c of list) {
-      const t = times.get(c.n)!;
+      const t = dayTimes.get(`${weekday}|${c.n}`) ?? times.get(c.n)!;
       const room = rooms.get(`${weekday}|${c.n}|${c.code}`) ?? '';
       const last = out[out.length - 1];
       if (last && last.date === date && last.code === c.code && last.type === c.type && last.room === room && last.to + 1 === c.n && last.end === t.start) {
