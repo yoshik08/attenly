@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ArrowsClockwise, CaretDown, IdentificationCard, Lightning, Minus, PencilSimple, Plus, SignOut, Stop, Trash, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, CaretDown, IdentificationCard, Lightning, Minus, PencilSimple, Plus, SignOut, Stop, Trash, X } from '@/components/icons';
 import { useStore } from '@/components/store';
 import type { AccountView } from '@/lib/db/users';
 import { Sheet } from '@/components/overlay';

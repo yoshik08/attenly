@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CaretDown, Exam, MapPin, Notebook } from '@phosphor-icons/react';
+import { ArrowRight, CaretDown, Exam, MapPin, Notebook } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';

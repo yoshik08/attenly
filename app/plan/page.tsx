@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@/components/icons';
 import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';

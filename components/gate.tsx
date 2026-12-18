@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { GoogleLogo, IdentificationCard } from '@phosphor-icons/react';
+import { GoogleLogo, IdentificationCard } from '@/components/icons';
 import { CANONICAL_ORIGIN, HOME } from '@/lib/api';
 import { LinkForm } from './link-form';
 import { Sheet } from './overlay';

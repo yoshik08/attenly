@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, X } from '@/components/icons';
 import { useStore } from './store';
 import { useRecord } from './records';
 import { RecordLine, RecordProblem, RecordSkeleton, marks, nameCase } from './record-ui';

@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ClockCounterClockwise } from '@phosphor-icons/react';
+import { ClockCounterClockwise } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';

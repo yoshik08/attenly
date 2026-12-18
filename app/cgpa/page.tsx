@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowsClockwise, Calculator, CaretDown, GraduationCap } from '@phosphor-icons/react';
+import { ArrowsClockwise, Calculator, CaretDown, GraduationCap } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Figure } from '@/components/motion';

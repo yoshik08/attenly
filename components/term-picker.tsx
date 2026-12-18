@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { ArrowCounterClockwise, ArrowsClockwise, CaretDown, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsClockwise, CaretDown, X } from '@/components/icons';
 import { useStore } from './store';
 import { cn } from './cn';
 import { termText, yearsNewestFirst } from '@/lib/terms';

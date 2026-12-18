@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarX, Plus, X } from '@phosphor-icons/react';
+import { CalendarX, Plus, X } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { BootScreen, LoadError } from '@/components/states';
 import { FirstLink, SignIn } from '@/components/gate';

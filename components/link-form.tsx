@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowClockwise, CircleNotch } from '@phosphor-icons/react';
+import { ArrowClockwise, CircleNotch } from '@/components/icons';
 import { api } from '@/lib/api';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
 import { LOCAL_ERP_HEADER } from '@/lib/local-snapshot';

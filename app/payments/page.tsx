@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { CircleNotch, Printer, Receipt } from '@phosphor-icons/react';
+import { CircleNotch, Printer, Receipt } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Sheet } from '@/components/overlay';

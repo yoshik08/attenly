@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowsClockwise, Books, ClockCounterClockwise } from '@phosphor-icons/react';
+import { ArrowsClockwise, Books, ClockCounterClockwise } from '@/components/icons';
 import { useStore, type Linked } from '@/components/store';
 import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';

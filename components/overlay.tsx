@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { X } from '@phosphor-icons/react';
+import { X } from '@/components/icons';
 import { cn } from './cn';
 
 /**

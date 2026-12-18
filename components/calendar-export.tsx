@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@phosphor-icons/react';
+import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@/components/icons';
 import { Sheet } from './overlay';
 import { useStore } from './store';
 import { instructionEnd, lastTeachingWeekday, teachingWeekdays } from '@/lib/program';

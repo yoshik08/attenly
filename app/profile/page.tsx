@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Bus, ChatsCircle, IdentificationCard } from '@phosphor-icons/react';
+import { Bus, ChatsCircle, IdentificationCard } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';

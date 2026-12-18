@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CalendarBlank, CalendarX } from '@phosphor-icons/react';
+import { CalendarBlank, CalendarX } from '@/components/icons';
 import { dayOf, holidayOn, roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';

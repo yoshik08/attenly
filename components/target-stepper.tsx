@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Minus, Plus } from '@phosphor-icons/react';
+import { Minus, Plus } from '@/components/icons';
 import { TARGET_MAX, TARGET_MIN, cleanTarget } from '@/lib/math';
 
 /** A whole-percent target (TARGET_MIN–TARGET_MAX): − and + a point at a time, or typed. */

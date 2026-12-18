@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@phosphor-icons/react';
+import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader } from '@/components/page';

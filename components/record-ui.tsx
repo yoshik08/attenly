@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowsClockwise } from '@phosphor-icons/react';
+import { ArrowsClockwise } from '@/components/icons';
 import { Notice } from './page';
 import { cn } from './cn';
 import { ago, useNow } from '@/lib/time';

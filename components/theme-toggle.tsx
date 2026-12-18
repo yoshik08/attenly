@@ -1,6 +1,6 @@
 'use client';
 
-import { Moon, Sun } from '@phosphor-icons/react';
+import { Moon, Sun } from '@/components/icons';
 import { useTheme, type Theme } from './theme';
 import { cn } from './cn';
 

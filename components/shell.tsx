@@ -31,7 +31,7 @@ import {
   ChartDonut,
   WarningCircle,
   type Icon as PhosphorIcon,
-} from '@phosphor-icons/react';
+} from '@/components/icons';
 import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore, type PersistState } from './store';
 import { useThemeSync } from './theme';
 import { ThemeToggle } from './theme-toggle';

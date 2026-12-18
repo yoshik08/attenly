@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowsClockwise, CloudSlash } from '@phosphor-icons/react';
+import { ArrowsClockwise, CloudSlash } from '@/components/icons';
 import { useStore } from './store';
 import { FirstLink, SignIn } from './gate';
 import { Empty, PageHeader } from './page';

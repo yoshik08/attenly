@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Trash } from '@phosphor-icons/react';
+import { Trash } from '@/components/icons';
 import { useStore } from '@/components/store';
 import { Segmented } from '@/components/segmented';
 import { BubbleSheet } from '@/components/bubbles';
