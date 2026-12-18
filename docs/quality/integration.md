@@ -26,7 +26,7 @@ with `git fetch` at the end: the four source SHAs are unchanged). The repository
 |---|---|
 | 1 Baseline on `f31492c` (and again on `69871fb`) | done |
 | 2 Merges: P1/P2 `f4e8ec7`, P3/P4 `3a2b682` (+ `fbd86f3`), P0 `97d63d7`, P5 `191202e`, `main` `5b0d889` | done |
-| e2e fixes after the first final matrix | `736f9cc` |
+| fixes after the first and second final runs | `736f9cc` (e2e), `9fe1483` (upgrade fixture clock) |
 | 3 P0 reconciliation, P0-04, P0-28 | done (below) |
 | 4 Authentication and data compatibility | done (below) |
 | 5 Visual regression | done (below) |
@@ -37,6 +37,7 @@ with `git fetch` at the end: the four source SHAs are unchanged). The repository
 ## History of the branch
 
 ```
+9fe1483 Quality: the upgrade fixture's tokens are read as of when they were made
 736f9cc E2E: exact Attendance heading; read preferences once their save answered
 5b0d889 Merge origin/main (69871fb): home page metadata and server-rendered heading
 ca7f632 Quality: bundle budgets from the integrated build
@@ -160,6 +161,18 @@ substring resolve to two elements. Fixed in `736f9cc` (below).
 | `ca7f632` | bundle budgets from the integrated build | `main`'s budgets would let P3/P4's 5.5-12.8 KiB gain erode unnoticed; tolerance unchanged |
 | `736f9cc` | e2e: exact "Attendance" heading locators (4) | `main`'s hidden heading made them ambiguous; 2 tests failed on `main` and here |
 | `736f9cc` | e2e: "holidays and room changes" waits for the PATCH answer before reading MongoDB | race exposed by P0-26 (see below) |
+| `9fe1483` | upgrade fixture's tokens read as of when they were made | P5's committed fixture holds a sealed ERP session that the app expires 6 h after sealing and a 30-day NextAuth JWT; `test:quality` passed only within 6 h of the fixture being made and failed from then on (seen in the second final run) |
+
+### The upgrade fixture's clock
+
+`consume()` (P5, `tests/quality/upgrade/state.mts`) opened the fixture's sealed ERP session and NextAuth JWT at
+today's date. The session's seal expires 6 hours after it is made (`lib/local.ts`, the same on `main`), so the
+check failed once the fixture was older than that, and the JWT (30-day `maxAge`) would have failed from
+mid-January 2027. It now finds the seal's own expiry from the token (open up to that moment, never after: a
+binary search over a pinned clock), checks it opens for its account just before and for none just after, and
+reads the JWT at that moment. No fixture regenerated, no assertion dropped. Checked with the process clock
+shifted 200 days ahead: 2/2. The same probe over the whole unit suite found no other date-dependent test (its
+only two failures were assertions comparing `Date` objects with the probe's own `Date` subclass).
 
 ### The "holidays and room changes" e2e race
 
