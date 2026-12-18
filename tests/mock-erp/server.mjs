@@ -37,6 +37,9 @@ const knobs = {
   maintenanceAttendance: false,
   // Terms ("30:2") whose course list answers 503.
   failTerms: [],
+  // Datasets ('timetable', 'cgpa', 'fees', 'registers') whose page answers a plain 200
+  // maintenance page instead of its grid, like maintenanceAttendance does for the course list.
+  maintenanceDatasets: [],
   // Student C's T04 grades are out, one of them an F the grade list prints with 0 credits
   // (as the real ERP does); 'totals' adds the line the real page prints above its grid.
   failedCourse: false,
@@ -525,6 +528,8 @@ const server = http.createServer(async (req, res) => {
   if (!s.user) return send(res, 302, '', { Location: '/index.php?r=site%2Flogin' });
   const st = students.get(s.user);
   const failing = (name) => knobs.failDatasets.includes(name);
+  const MAINTENANCE = '<html><body><h1>The site is under maintenance. Please check back soon.</h1></body></html>';
+  const maintaining = (name) => (knobs.maintenanceDatasets ?? []).includes(name);
 
   if (r === 'site/index') {
     counters.dashboards = (counters.dashboards ?? 0) + 1;
@@ -562,6 +567,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (r === 'timetables/universitymasteracademictimetableview/individualstudenttimetableget') {
     if (failing('timetable')) return send(res, 500, 'Internal Server Error');
+    if (maintaining('timetable')) return send(res, 200, MAINTENANCE);
     const key = `${url.searchParams.get('UniversityMasterAcademicTimetableView[academicyear]')}:${url.searchParams.get('UniversityMasterAcademicTimetableView[semesterid]')}`;
     return send(res, 200, page(timetableTable(st.terms[key])));
   }
@@ -589,6 +595,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (r === 'studentinfo/studentendexamresult/searchgetmycgpa') {
     if (failing('cgpa')) return send(res, 500, 'Internal Server Error');
+    if (maintaining('cgpa')) return send(res, 200, MAINTENANCE);
     return send(res, 200, page(cgpaTable(st)));
   }
   if (r === 'studentinfo/studentendexamresult/view') {
@@ -598,10 +605,12 @@ const server = http.createServer(async (req, res) => {
   if (r === 'studentattendance/studentdailyattendance/getindicregister') {
     if (failing('registers')) return send(res, 500, 'Internal Server Error');
     if (knobs.registerDelayMs) await new Promise((ok) => setTimeout(ok, knobs.registerDelayMs));
+    if (maintaining('registers')) return send(res, 200, MAINTENANCE);
     return send(res, 200, registerTable(url.searchParams.get('id')));
   }
   if (r === 'feepayments/studentfeeorderdetailsinfo/my_fee_orders') {
     if (failing('fees')) return send(res, 500, 'Internal Server Error');
+    if (maintaining('fees')) return send(res, 200, MAINTENANCE);
     return send(res, 200, feeOrdersTable(url.searchParams.get('page')));
   }
   if (r === 'feepayments/studentfeeorderdetailsinfo/fee_receipt') {

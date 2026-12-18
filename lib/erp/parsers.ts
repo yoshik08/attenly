@@ -35,7 +35,9 @@ const COMP_ALIASES: Record<ComponentKey, string[]> = {
 };
 
 function headerMentions(h: string, words: string[]): boolean {
-  return words.some((w) => h.includes(w));
+  // Padded, so a one-letter alias (" l ", " t ") also matches at either end: "T Conducted".
+  const padded = ` ${h} `;
+  return words.some((w) => padded.includes(w));
 }
 
 interface ColumnMap {
@@ -139,6 +141,13 @@ export function isAttendanceAnswer(html: string): boolean {
     return false;
   }
 }
+
+/**
+ * The same check for any of the ERP's grid pages a sync reads (timetable, My CGPA, fee
+ * orders, a course register): a maintenance or error page served as a plain 200 has neither
+ * a table nor Yii's empty grid, and is a failed read, not a dataset that is empty now.
+ */
+export const isGridAnswer = isAttendanceAnswer;
 
 /** Parse the ERP attendance table into per-subject LTPS counts. */
 export function parseAttendance(html: string): SubjectAttendance[] {
@@ -289,8 +298,15 @@ function parseKlCell(cell: string): { code: string; type: ComponentKey | null; r
   return { code: m[1].toUpperCase(), type: m[2].toUpperCase() as ComponentKey, room, section };
 }
 
-function parsePeriodLabel(label: string): { period: string; start: string; end: string } {
+/**
+ * A period column's (or row's) label: "P3", "3 (10:40-11:30)", or only its time "10:40 - 11:30".
+ * A label that is only a time is no period number (its hour isn't one): the period is the
+ * column's place, `n`, counted from 1.
+ */
+function parsePeriodLabel(label: string, n?: number): { period: string; start: string; end: string } {
   const t = label.replace(/\s+/g, ' ').trim();
+  const only = /^\(?\s*(\d{1,2}[:.]\d{2})\s*(?:[-–—]|to)\s*(\d{1,2}[:.]\d{2})\s*\)?$/i.exec(t);
+  if (only && n != null) return { period: `P${n}`, start: only[1].replace('.', ':'), end: only[2].replace('.', ':') };
   const m = t.match(/P?\s*0?(\d{1,2})\s*(?:\(?\s*(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})\s*\)?)?/i);
   if (m) {
     return { period: `P${m[1]}`, start: m[2] ?? '', end: m[3] ?? '' };
@@ -373,7 +389,7 @@ export function parseTimetable(html: string): TimetableDay[] {
           for (let c = 1; c < grid[r].length; c++) {
             const cell = grid[r][c];
             if (!cell || cell === '-' || /break|lunch/i.test(cell)) continue;
-            const { period, start, end } = parsePeriodLabel(labels[c - 1] ?? `P${c}`);
+            const { period, start, end } = parsePeriodLabel(labels[c - 1] ?? `P${c}`, c);
             const kl = parseKlCell(cell);
             const parts = cell.split("|").map((p) => p.trim()).filter(Boolean);
             const code = kl ? kl.code : (parts[0] ?? '').split(' ')[0];
@@ -398,7 +414,7 @@ export function parseTimetable(html: string): TimetableDay[] {
           for (let r = 1; r < grid.length; r++) {
             const cell = grid[r][di + 1];
             if (!cell || cell === '-' || /break|lunch/i.test(cell)) continue;
-            const { period, start, end } = parsePeriodLabel(labels[r - 1] ?? `P${r}`);
+            const { period, start, end } = parsePeriodLabel(labels[r - 1] ?? `P${r}`, r);
             const kl = parseKlCell(cell);
             const parts = cell.split("|").map((p) => p.trim()).filter(Boolean);
             const code = kl ? kl.code : (parts[0] ?? '').split(' ')[0];
@@ -905,6 +921,9 @@ function classColumn(header: string): { date: string; period: string } | null {
   const month = Number(m[2]);
   if (day < 1 || day > 31 || month < 1 || month > 12) return null;
   const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  // A day the calendar doesn't have (31/02, 29/02 outside a leap year) is no class.
+  const real = new Date(Date.UTC(year, month - 1, day));
+  if (real.getUTCFullYear() !== year || real.getUTCMonth() !== month - 1 || real.getUTCDate() !== day) return null;
   const nums = m[4].match(/\d+/g);
   return {
     date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
