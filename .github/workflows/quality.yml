@@ -24,7 +24,7 @@ env:
   E2E_AUTH_URL: http://localhost:3200/attenly/api/auth
 
 jobs:
-  static:
+  checks:
     name: Types, lint, dead code, formatting, dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 15
