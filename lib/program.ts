@@ -302,17 +302,17 @@ export function teachingDone(program: ProgramInfo | null | undefined, dates: rea
   return teachingWeeks(dates, today).size >= program.weeks;
 }
 
-/** The last weekday a timetable has classes on, Monday = 1 … Saturday = 6 (6 when it can't tell). */
+/** The last weekday a timetable has classes on, Monday = 1 … Saturday = 6, Sunday = 7 (6 when it can't tell). */
 export function lastTeachingWeekday(days: readonly { day: string; periods: readonly unknown[] }[] | null | undefined): number {
-  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   let last = 0;
   for (const d of days ?? []) if (d.periods.length > 0) last = Math.max(last, order.indexOf(d.day) + 1);
   return last || 6;
 }
 
-/** The weekdays a timetable has classes on, Monday = 1 … Saturday = 6 (empty when it has none). */
+/** The weekdays a timetable has classes on, Monday = 1 … Saturday = 6, Sunday = 7 (empty when it has none). */
 export function teachingWeekdays(days: readonly { day: string; periods: readonly unknown[] }[] | null | undefined): number[] {
-  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const out = new Set<number>();
   for (const d of days ?? []) if (d.periods.length > 0 && order.includes(d.day)) out.add(order.indexOf(d.day) + 1);
   return [...out].sort((a, b) => a - b);
@@ -347,7 +347,8 @@ export function trimesterEnd(
   if (!program || program.trimester == null || !dates?.length || !DAY_RE.test(today)) return null;
   const weeks = teachingWeeks(dates, today);
   if (weeks.size === 0) return null;
-  const lastWeekday = Math.min(6, Math.max(1, Math.round(opts.lastWeekday ?? 6)));
+  // Sunday (7) only when the timetable teaches on it.
+  const lastWeekday = Math.min(7, Math.max(1, Math.round(opts.lastWeekday ?? 6)));
   const done = weeks.size;
   const thisMonday = mondayOf(today);
   if (done >= program.weeks) {

@@ -17,8 +17,11 @@ export const CACHE_KEY = 'attenly:cache:v2';
 export const SEEN_KEY = 'attenly:seen:v1';
 /** Set by /api/data (lib/owner.ts): a hash naming the Google user this browser is signed in as. */
 const OWNER_COOKIE = 'attenly-owner';
-/** Other screens' own keys, dropped by Settings → Clear this device. */
-export const DEVICE_KEYS = [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted'];
+/**
+ * Other screens' own keys, dropped by Settings → Clear this device. Settings go with it, the
+ * Feedback answer picked here among them; the theme and any sign-in stay.
+ */
+export const DEVICE_KEYS = [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted', 'attenly:feedback-answer'];
 
 export function ownerCookie(): string | null {
   try {
@@ -63,12 +66,16 @@ export function write(key: string, value: unknown) {
 }
 
 /** On-demand ERP sets this device keeps (components/records.tsx): dropped with the rest of the device's data. */
+export const ACCOUNT_COPIES = ['attenly:rec:', 'attenly:forecast:', 'attenly:feedback:v1:', 'attenly:estimate:v1:', 'attenly:estimate-term:v1:'];
+
 export function clearRecordCopies() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      // Also Forecast's saved marks (app/forecast/page.tsx), one entry per account.
-      if (k?.startsWith('attenly:rec:') || k?.startsWith('attenly:forecast:')) localStorage.removeItem(k);
+      // Also what this device kept per account: Forecast's saved marks (lib/forecast.ts),
+      // the last Feedback run (app/feedback/page.tsx) and Estimate CGPA's bars, credits and
+      // picked term (components/estimate-cgpa.tsx).
+      if (k && ACCOUNT_COPIES.some((prefix) => k.startsWith(prefix))) localStorage.removeItem(k);
     }
   } catch {
     /* storage blocked: nothing was kept */

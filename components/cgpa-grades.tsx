@@ -14,7 +14,7 @@ export type Awaited = { code: string; title: string }[];
 /** A course's View page on My CGPA (its marks), found by code, year and semester. */
 export type DetailOf = (row: GradeRow) => GradeDetail | undefined;
 
-/** "2025-2026" / "2025 – 2026", "Odd Sem" / "odd sem": one key. */
+/** "2025-2026" / "2025 – 2026", "Odd Sem" / "odd sem": one key (a row's element id). */
 export const part = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
 
 export function gradeTone(grade: string): 'safe' | 'mark' | 'condonation' | 'detained' {

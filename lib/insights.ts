@@ -195,6 +195,15 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     });
   }
 
+  // Room to skip weighs every type the course has, a scheduled one with nothing on the register
+  // yet included: skipping its first class may still keep the target (skipCall says so), so the
+  // verdict never claims that skipping any class drops the course under it. The cards still
+  // show no budget for such a type until its first class is recorded, and the catch-up advice
+  // goes by the recorded types as before.
+  const callable: ComponentSummary[] = components.map((c) =>
+    c.budget || c.conducted > 0 ? c : { ...c, budget: componentBudget(subj, weights, target, c.k, tcbr, strict, true) },
+  );
+
   let verdict: string;
   let urgency: number;
   if (pct == null || status == null) {
@@ -202,7 +211,7 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     urgency = 1000;
   } else if (pct >= target) {
     // The ERP's figure is rounded up, so sitting exactly on the line can still leave room to skip.
-    const spare = bestSpare(components);
+    const spare = bestSpare(callable);
     if (spare && spare.n > 0) {
       verdict = Number.isFinite(spare.n)
         ? `${countOf(spare.n, spare.k)} to spare.`
@@ -285,6 +294,21 @@ export function endOf(p: TimetablePeriod): string {
   return p.end?.trim() ?? '';
 }
 
+/**
+ * Whether period `b` carries straight on from `a` (the next period number of one class):
+ * both timed with no gap between them (a lunch break in between makes two classes, not
+ * one that covers the break), or both untimed. A timed period never runs on from an
+ * untimed one, which would leave the class without a start or an end.
+ */
+export function runsOn(a: TimetablePeriod, b: TimetablePeriod): boolean {
+  const aEnd = minutesOf(endOf(a));
+  const bStart = minutesOf(startOf(b));
+  const aTimed = minutesOf(startOf(a)) != null && aEnd != null;
+  const bTimed = bStart != null && minutesOf(endOf(b)) != null;
+  if (aTimed !== bTimed) return false;
+  return !aTimed || aEnd === bStart;
+}
+
 export function sortPeriods(periods: TimetablePeriod[]): TimetablePeriod[] {
   return [...periods].sort(
     (a, b) => periodOrder(a) - periodOrder(b) || (minutesOf(a.start) ?? 0) - (minutesOf(b.start) ?? 0),
@@ -313,29 +337,38 @@ const MAX_LOOKAHEAD = 140;
 export interface Marked {
   /** The highest period number recorded today; 0 when nothing is yet. */
   latest: number;
+  /**
+   * Today's periods the registers already hold, by course (slotKeyOf). They are in the
+   * counts already, so a timed one is behind whatever its time says.
+   */
+  slots?: ReadonlySet<string>;
 }
 
 /** What the registers show for the local day of `now` (records dated YYYY-MM-DD). */
 export function markedOn(classes: readonly { date: string; period: string; code?: string }[] | null | undefined, now: Date): Marked {
   const day = localDayKey(now);
   let latest = 0;
+  const slots = new Set<string>();
   for (const c of classes ?? []) {
     if (c.date !== day) continue;
     const n = parseInt(String(c.period).replace(/\D/g, ''), 10);
     if (Number.isFinite(n)) latest = Math.max(latest, n);
+    if (c.code && c.period) slots.add(slotKeyOf(c.code, c.period));
   }
-  return { latest };
+  return { latest, slots };
 }
 
 /** A period with no time at all counts as still ahead today until this time, if no attendance passes it first. */
 export const UNTIMED_DAY_ENDS = 17 * 60;
 
 /**
- * Whether one of today's periods is still ahead. A timed period: its start is later than
- * now. A period nobody gave a time: no attendance is marked yet for it or for any later
+ * Whether one of today's periods is still ahead. One the registers already hold today is
+ * not (it is counted already). A timed period: its start is later than now. A period nobody gave a time: no attendance is marked yet for it or for any later
  * period today, and the day isn't over (UNTIMED_DAY_ENDS). Each marked class moves it on.
  */
 export function aheadToday(p: TimetablePeriod, nowMin: number, marked?: Marked): boolean {
+  // Already on the register: counted, so never "next" (its time may still be ahead).
+  if (marked?.slots?.has(slotKeyOf(p.subjectCode, p.period))) return false;
   const start = minutesOf(startOf(p));
   if (start != null) return start > nowMin;
   if (nowMin >= UNTIMED_DAY_ENDS) return false;
@@ -478,9 +511,17 @@ export function localDayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** One period of one course, as a key: "25CS2205E|5" (period numbers only, "P5" and "5" agree). */
+/**
+ * A period as its bare number: "P5", "5" and the register's zero-padded "05" are all "5".
+ * '' when it has no digits.
+ */
+export function periodNumber(period: string): string {
+  return String(period).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+}
+
+/** One period of one course, as a key: "25CS2205E|5" (period numbers only, "P5", "5" and "05" agree). */
 export function slotKeyOf(code: string, period: string): string {
-  return `${code}|${period.replace(/\D/g, '')}`;
+  return `${code}|${periodNumber(period)}`;
 }
 
 /**

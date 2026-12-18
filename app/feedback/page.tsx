@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@/components/icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -55,7 +55,10 @@ function Feedback() {
   const paused = local && Boolean(activeAccount?.needsPassword);
   const [answer, setAnswer] = useState<FeedbackAnswer>(FEEDBACK_ANSWER);
 
+  /** The account shown now: a run that answers after another account was picked is stored for its own account only. */
+  const shownKey = useRef(key);
   useEffect(() => {
+    shownKey.current = key;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the last run on this device paints after hydration
     setSaved(readSaved(key));
     setFailure(null);
@@ -96,7 +99,9 @@ function Feedback() {
             cache: 'no-store',
           });
       const d = (await res.json().catch(() => ({}))) as { ok?: boolean; run?: FeedbackRun; at?: string; error?: string; code?: string };
+      const shown = shownKey.current === key;
       if (!res.ok || !d.ok || !d.run) {
+        if (!shown) return;
         setFailure({
           error: d.error ?? (res.status === 429 ? 'The ERP is rate-limiting Attenly. Wait a minute and try again.' : 'The ERP didn’t answer, so no feedback was submitted.'),
           code: d.code ?? (res.status === 429 ? 'rate_limited' : null),
@@ -104,14 +109,14 @@ function Feedback() {
         return;
       }
       const next = { run: d.run, at: d.at ?? new Date().toISOString() };
-      setSaved(next);
+      if (shown) setSaved(next);
       try {
         localStorage.setItem(key, JSON.stringify(next));
       } catch {
         /* the result still shows; it just won't be here after a reload */
       }
     } catch {
-      setFailure({ error: 'You look offline. Nothing was sent to the ERP.', code: 'offline' });
+      if (shownKey.current === key) setFailure({ error: 'You look offline. Nothing was sent to the ERP.', code: 'offline' });
     } finally {
       setBusy(false);
     }

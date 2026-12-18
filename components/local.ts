@@ -84,6 +84,21 @@ export function patchLocalAccount(patch: Partial<LocalAccount>): LocalAccount | 
   return writeLocalAccount(next) ? next : null;
 }
 
+/**
+ * The same, only while the stored account is still the sign-in `key` (its sealed login)
+ * belongs to: an answer to a request made before a sign-out, someone else signing in, or the
+ * same University ID signing in again never lands on the account signed in now. Null otherwise.
+ */
+export function patchLocalAccountOf(key: string, patch: Partial<LocalAccount>): LocalAccount | null {
+  if (readLocalAccount()?.key !== key) return null;
+  return patchLocalAccount(patch);
+}
+
+/** Whether the account signed in here is still the sign-in `key` belongs to. */
+export function isLocalSignIn(key: string): boolean {
+  return readLocalAccount()?.key === key;
+}
+
 /** The account as the rest of the app sees every account. */
 export function localAccountView(a: LocalAccount): AccountView {
   return {
@@ -112,8 +127,9 @@ export async function localPost(path: string, body: Record<string, unknown>, sig
     cache: 'no-store',
     signal,
   });
+  // The refreshed ERP session is this sign-in's: kept only if it is still the one signed in.
   const erp = res.headers.get(LOCAL_ERP_HEADER);
-  if (erp) patchLocalAccount({ erp });
+  if (erp) patchLocalAccountOf(account.key, { erp });
   return res;
 }
 

@@ -145,5 +145,7 @@ export function termIsRunning(classes: readonly { date: string }[] | null | unde
   // Records are dated YYYY-MM-DD in IST; comparing day strings in UTC+5:30 keeps the edge stable.
   const ist = new Date(since.getTime() + 330 * 60_000);
   const floor = ist.toISOString().slice(0, 10);
-  return classes.some((c) => c.date >= floor);
+  // A class dated after today (a mistyped register entry) is no sign the term is still on.
+  const today = new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+  return classes.some((c) => c.date >= floor && c.date <= today);
 }

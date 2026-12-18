@@ -68,7 +68,8 @@ test('the keys this browser already holds keep their names', () => {
   assert.equal(ACTIVE_KEY, 'attenly-active-account');
   assert.equal(CACHE_KEY, 'attenly:cache:v2');
   assert.equal(SEEN_KEY, 'attenly:seen:v1');
-  assert.deepEqual(DEVICE_KEYS, [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted']);
+  // P0-25 (integration): Clear this device also drops the Feedback answer picked here.
+  assert.deepEqual(DEVICE_KEYS, [CACHE_KEY, SEEN_KEY, SETTINGS_KEY, LEGACY_KEY, ACTIVE_KEY, 'attenly:calc-drafts', 'attenly:painted', 'attenly:feedback-answer']);
 });
 
 test('settings: nothing saved is the defaults; saved values are read back and cleaned', () => {
@@ -134,6 +135,15 @@ test('clearing record copies drops only the on-demand sets and Forecast marks', 
   for (const k of ['attenly:rec:marks:A', 'attenly:forecast:A', CACHE_KEY, 'attenly:theme']) storage.setItem(k, '1');
   clearRecordCopies();
   assert.deepEqual([...storage.map.keys()].sort(), [CACHE_KEY, 'attenly:theme'].sort());
+});
+
+// P0-25 (integration): what this device kept per account goes too; settings, theme and sign-ins stay.
+test('clearing record copies also drops Feedback runs and Estimate CGPA copies, nothing else', () => {
+  const keep = [CACHE_KEY, SETTINGS_KEY, 'attenly:theme', 'attenly:local:v1', 'attenly:feedback-answer'];
+  const drop = ['attenly:feedback:v1:A', 'attenly:estimate:v1:A', 'attenly:estimate-term:v1:A', 'attenly:rec:fees:B', 'attenly:forecast:B'];
+  for (const k of [...keep, ...drop]) storage.setItem(k, '1');
+  clearRecordCopies();
+  assert.deepEqual([...storage.map.keys()].sort(), [...keep].sort());
 });
 
 test('freshness: a partial sync is as old as its last read of attendance', () => {

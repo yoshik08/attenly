@@ -312,7 +312,10 @@ test('local: failed datasets keep the same term’s copy; another account or no 
   assert.equal(kept.timetable, first.timetable);
   assert.equal(kept.syncedAt, T2);
   assert.deepEqual(kept.termOptions, OPTIONS, 'the lists fall back to the older copy');
-  assert.equal(kept.program, null, 'a pull with no programme has none');
+  // P0-24 (integration): this pull couldn't read attendance, so it couldn't tell the programme;
+  // the one found with the attendance kept from before stays with it. Before P0 this was null.
+  assert.deepEqual(kept.program, PROGRAM, 'attendance kept from before keeps its programme');
+  assert.equal(local.keepFailed(first, next, ['timetable']).program, null, 'a pull with no programme that read attendance has none');
   const partial = local.keepFailed(first, { ...next, program: { ...PROGRAM, term: null } }, []);
   assert.deepEqual(partial.program, PROGRAM, 'one that knows less for the same batch keeps the older one');
   assert.equal(local.keepFailed(null, next, ['attendance']), next);

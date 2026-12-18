@@ -145,13 +145,18 @@ export async function saveFullSnapshot(input: {
   // The term's own last copy: the latest snapshot when it is this term, else the one saved for it.
   const previous = sameTermIds(latest?.term, data.term) ? latest! : await getTermSnapshot(input.googleId, input.universityId, data.term);
   const sameTerm = !!previous;
-  /** Account-wide sets fall back to the latest snapshot, whichever term it was. */
-  const anyPrevious = previous ?? latest ?? null;
-  // CGPA and fee orders belong to the account, not the term: a failed read keeps the last
-  // good copy even when the term changed (a new semester, or another one picked in Settings).
+  // CGPA and fee orders belong to the account, not the term: a failed read keeps the newest
+  // good copy, whichever term's snapshot holds it, even when the term changed (a new
+  // semester, or switching back to one visited before, whose own copy is older).
   const accountWide = (dataset: FullSyncData['failed'][number]) => dataset === 'cgpa' || dataset === 'fees';
+  const newestFirst = [latest, previous]
+    .filter((d): d is SnapshotDoc => d != null)
+    .sort((a, b) => new Date(b.syncedAt).getTime() - new Date(a.syncedAt).getTime());
+  /** The newest snapshot that holds this account-wide set (any copy, when none holds it). */
+  const accountCopy = <K extends 'cgpaRows' | 'feeOrders'>(key: K): SnapshotDoc | null =>
+    newestFirst.find((d) => Array.isArray(d[key]) && d[key].length > 0) ?? newestFirst[0] ?? null;
   const keep = <K extends keyof SnapshotDoc>(dataset: FullSyncData['failed'][number], key: K, fresh: SnapshotDoc[K]) => {
-    const from = accountWide(dataset) ? anyPrevious : previous;
+    const from = accountWide(dataset) ? accountCopy(dataset === 'cgpa' ? 'cgpaRows' : 'feeOrders') : previous;
     if (!data.failed.includes(dataset) || !from) return fresh;
     const old = from[key];
     // An empty old copy (nothing read before) never wins over what this sync did read.
@@ -179,8 +184,9 @@ export async function saveFullSnapshot(input: {
     internals: keep('internals', 'internals', data.internals),
     results: keep('results', 'results', data.results),
     cgpaRows,
-    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (anyPrevious?.cgpa ?? null),
-    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (anyPrevious?.sgpaTerms ?? []),
+    // The CGPA and SGPAs come with the rows they were computed from.
+    cgpa: cgpaRows === data.cgpaRows ? data.cgpa : (accountCopy('cgpaRows')?.cgpa ?? null),
+    sgpaTerms: cgpaRows === data.cgpaRows ? data.sgpaTerms : (accountCopy('cgpaRows')?.sgpaTerms ?? []),
     feeOrders: keep('fees', 'feeOrders', data.feeOrders),
     classes: keep('registers', 'classes', data.classes),
     ...(input.termOptions ? { termOptions: input.termOptions } : {}),

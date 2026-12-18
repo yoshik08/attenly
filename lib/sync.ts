@@ -181,6 +181,10 @@ export async function syncAccount(opts: {
 
   const lockKey = `sync:${universityId}`;
   const run = async (): Promise<SnapshotDoc> => {
+    // Read again now the lock is held: another sync (another device, the backend job) may have
+    // saved a newer copy since the one read above, and what this sync keeps for a failed read
+    // has to come from that copy, never an older one.
+    previous = (await getLatestSnapshot(user.googleId, universityId)) ?? previous;
     // A saved ERP session skips the captcha solve and the login entirely;
     // that is the difference between a five-second sync and a twenty-second one.
     const login = async (): Promise<AuthedSession> => autoLogin(universityId, creds.password);

@@ -2,11 +2,11 @@
  * The timetable screen's week, shaped for drawing: back-to-back periods of one class as one
  * block, the rows of period numbers (with gaps for breaks), and a course's budget in two words.
  */
-import { periodOrder, sortPeriods, type CourseSummary } from '@/lib/insights';
+import { periodOrder, runsOn, sortPeriods, type CourseSummary } from '@/lib/insights';
 import type { ComponentKey } from '@/lib/math';
 import type { TimetablePeriod } from '@/lib/erp/parsers';
 
-/** Back-to-back periods of the same class, drawn as one block. */
+/** Back-to-back periods of the same class, drawn as one block (a break between them makes two). */
 export interface Block {
   day: string;
   code: string;
@@ -24,7 +24,7 @@ export function blocksOf(day: string, periods: TimetablePeriod[]): Block[] {
   for (const p of sortPeriods(periods)) {
     const n = periodOrder(p);
     const last = out[out.length - 1];
-    if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1) {
+    if (last && last.code === p.subjectCode && last.type === p.type && last.room === p.room && n === last.to + 1 && runsOn(last.periods[last.periods.length - 1], p)) {
       last.to = n;
       last.periods.push(p);
     } else {

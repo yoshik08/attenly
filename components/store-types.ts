@@ -132,7 +132,12 @@ export interface StoreData extends Omit<StoreState, keyof SyncStatus> {
   removeAccount: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
   makePrimary: (universityId: string) => Promise<{ ok: boolean; error?: string }>;
   /** Sync a specific year and semester (ERP ids) for the shown account, or null for automatic. */
-  setTerm: (term: { academicyear: string; semesterid: string } | null) => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Save the semester pick and sync it. `ok`: the pick was saved. `synced`: that semester's
+   * data came in too; when it didn't, `error` says why (the sync's own message), and the pick
+   * stays saved for the next sync.
+   */
+  setTerm: (term: { academicyear: string; semesterid: string } | null) => Promise<{ ok: boolean; synced?: boolean; error?: string }>;
   updateSettings: (patch: Partial<Settings>) => void;
   /** Save the Forecast window's end date (null = forecast to month end). */
   setLastInstructionDay: (day: string | null) => Promise<{ ok: boolean; error?: string }>;

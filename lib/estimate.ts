@@ -15,7 +15,7 @@
  * - Only courses whose result isn't announced yet are estimated (splitAnnounced): a course
  *   the ERP already graded for that term, or passed in any term, is the ERP's grade.
  */
-import { computeCGPA, computeSGPA, gradePointOf, type GradeRow } from './gpa';
+import { computeCGPA, computeSGPA, gradePointOf, semesterKey, yearKey, type GradeRow } from './gpa';
 import type { Handout } from './erp/records-parse';
 
 /** The parts of an internal course this needs (lib/erp/records-parse.ts InternalCourse). */
@@ -75,6 +75,22 @@ export function gradeFor(total: number): { grade: string; point: number } {
 /** "Mid-Term Examination (Descriptive)" → "midtermexaminationdescriptive". */
 export const componentKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
+/**
+ * Keys for a list of components, in order: componentKey, and for a second (third, …) one
+ * under the same key, that key with "#2" ("#3", …). Two components that read alike ("Lab
+ * Exam", "Lab Exam") stay two, and the nth of the internals meets the nth of the handout;
+ * a name met once keeps its plain key, so expectations saved against it still apply.
+ */
+function uniqueKeys(names: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const k = componentKey(name);
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return n === 1 ? k : `${k}#${n}`;
+  });
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
@@ -89,19 +105,21 @@ export function buildEstimates(internals: InternalLike[], handouts: Handout[], s
   const one = (code: string, title: string, comps: InternalLike['components'], h: Handout | undefined): CourseEstimate => {
     const marked = new Map<string, KnownPart>();
     const pending = new Map<string, { name: string; weight: number | null }>();
-    for (const c of comps) {
-      const k = componentKey(c.name);
+    const compKeys = uniqueKeys(comps.map((c) => c.name));
+    comps.forEach((c, i) => {
+      const k = compKeys[i];
       if (c.marked && c.weighted != null) marked.set(k, { name: c.name, weight: c.weight ?? 0, weighted: c.weighted });
       else pending.set(k, { name: c.name, weight: c.weight ?? null });
-    }
+    });
     const known: KnownPart[] = [...marked.values()];
     const unknown: UnknownPart[] = [];
     const plan = h?.components ?? [];
     if (plan.length > 0) {
-      for (const p of plan) {
-        const k = componentKey(p.name);
+      const planKeys = uniqueKeys(plan.map((p) => p.name));
+      plan.forEach((p, i) => {
+        const k = planKeys[i];
         if (!marked.has(k)) unknown.push({ key: k, name: p.name, weight: p.weight, max: p.max });
-      }
+      });
     } else {
       // No plan: the unmarked internals with a weight, then whatever the internals leave of 100.
       let listed = known.reduce((a, c) => a + c.weight, 0);
@@ -174,7 +192,13 @@ export interface Projection {
 
 /**
  * The term's projected grades, its SGPA, and the CGPA once they join the past results.
- * Past rows for the same course codes are left out (the projection replaces them).
+ *
+ * - The SGPA and the credits are the term's: the courses estimated for it together with the
+ *   ones the ERP already graded for it (`term`, as My CGPA names it). An earlier term's
+ *   course estimated alongside (`from`) counts toward the CGPA only.
+ * - In the CGPA a projected course takes the place of its earlier rows (a failed attempt
+ *   being retaken) only once it counts itself: without credits it isn't counted, and the
+ *   earlier result stays.
  */
 export function project(
   courses: CourseEstimate[],
@@ -182,23 +206,28 @@ export function project(
   credits: Record<string, number>,
   pastRows: GradeRow[],
   fallback: number,
+  term: { yearLabel: string; semester: string } | null = null,
 ): Projection {
-  const rows: GradeRow[] = [];
+  const termRows: GradeRow[] = [];
+  const olderRows: GradeRow[] = [];
+  const counted = new Set<string>();
   const list = courses.map((c) => {
     const total = projectedTotal(c, expect[c.code], fallback);
     const { grade, point } = gradeFor(total);
     const cr = c.credits ?? credits[c.code] ?? null;
-    if (cr != null) rows.push({ courseCode: c.code, courseName: c.title, grade, gradePoint: point, credits: cr, academicYear: '', semester: '' });
+    if (cr != null) {
+      (c.from ? olderRows : termRows).push({ courseCode: c.code, courseName: c.title, grade, gradePoint: point, credits: cr, academicYear: '', semester: '' });
+      counted.add(c.code.trim().toUpperCase());
+    }
     return { code: c.code, total, grade, point, credits: cr };
   });
-  const codes = new Set(courses.map((c) => c.code.trim().toUpperCase()));
-  const past = pastRows.filter((r) => !codes.has(r.courseCode.trim().toUpperCase()));
-  const term = computeSGPA(rows);
-  return { courses: list, sgpa: term.gpa, cgpa: computeCGPA([...past, ...rows]).gpa, termCredits: term.credits };
+  const past = pastRows.filter((r) => !counted.has(r.courseCode.trim().toUpperCase()));
+  // The term's own results already on My CGPA (a course projected here has none of its own yet).
+  const graded = term ? past.filter((r) => gradePointOf(r) != null && sameTermName({ yearLabel: r.academicYear, semester: r.semester }, term)) : [];
+  const sem = computeSGPA([...graded, ...termRows]);
+  return { courses: list, sgpa: sem.gpa, cgpa: computeCGPA([...past, ...termRows, ...olderRows]).gpa, termCredits: sem.credits };
 }
 
-/** "2026-2027" / "2026 – 2027", "Odd Sem" / "odd  sem": one key. */
-const termPart = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
 
 /** A course the ERP has already graded: its grade there, and the term it was graded for. */
 export interface Announced {
@@ -223,7 +252,7 @@ export function splitAnnounced(
     const code = c.code.trim().toUpperCase();
     const hit = pastRows.find((r) => {
       if (r.courseCode.trim().toUpperCase() !== code || gradePointOf(r) == null) return false;
-      const sameTerm = term != null && termPart(r.academicYear) === termPart(term.yearLabel) && termPart(r.semester) === termPart(term.semester);
+      const sameTerm = term != null && sameTermName({ yearLabel: r.academicYear, semester: r.semester }, term);
       return sameTerm || r.grade.trim().toUpperCase() !== 'F';
     });
     if (hit) announced.push({ code: c.code, title: c.title, grade: hit.grade.trim() });
@@ -253,7 +282,7 @@ export function olderPendingTerms(
   for (const r of registered) {
     const code = r.code.trim().toUpperCase();
     if (!want.has(code) || !r.academicYear.trim() || !r.semester.trim()) continue;
-    const key = `${termPart(r.academicYear)}|${termPart(r.semester)}`;
+    const key = `${yearKey(r.academicYear)}|${semesterKey(r.semester)}`;
     const g = by.get(key) ?? { yearLabel: r.academicYear.trim(), semester: r.semester.trim(), codes: [] };
     if (!g.codes.includes(code)) g.codes.push(code);
     by.set(key, g);
@@ -262,7 +291,25 @@ export function olderPendingTerms(
   return [...by.values()].sort((a, b) => b.yearLabel.localeCompare(a.yearLabel) || rank(b.semester) - rank(a.semester));
 }
 
-/** Whether a year and semester name the same term ("2026-2027" + "Odd Sem"). */
+/**
+ * Whether a year and semester name the same term ("2026-2027" + "Odd Sem"), however the
+ * dashes, spaces, case and the word "Sem" were written (lib/gpa.ts yearKey, semesterKey).
+ */
 export function sameTermName(a: { yearLabel: string; semester: string }, b: { yearLabel: string; semester: string }): boolean {
-  return termPart(a.yearLabel) === termPart(b.yearLabel) && termPart(a.semester) === termPart(b.semester);
+  return yearKey(a.yearLabel) === yearKey(b.yearLabel) && semesterKey(a.semester) === semesterKey(b.semester);
+}
+
+/**
+ * The handouts that go with a term's internals: only a read for the same term (by the ERP's
+ * year and semester ids). The ERP answers a term it doesn't have with another one, and that
+ * term's evaluation plans and credits are not this one's. With no internals term to check
+ * against, the handouts stand on their own.
+ */
+export function handoutsForTerm<H>(
+  internalsTerm: { academicyear: string; semesterid: string } | null | undefined,
+  handouts: { term: { academicyear: string; semesterid: string } | null; handouts: H[] } | null | undefined,
+): H[] {
+  if (!handouts) return [];
+  if (internalsTerm && handouts.term && (internalsTerm.academicyear !== handouts.term.academicyear || internalsTerm.semesterid !== handouts.term.semesterid)) return [];
+  return handouts.handouts;
 }

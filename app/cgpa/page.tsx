@@ -9,13 +9,10 @@ import { Empty, Footnote, PageHeader } from '@/components/page';
 import { cn } from '@/components/cn';
 import { EstimateCgpa } from '@/components/estimate-cgpa';
 import { useRecord } from '@/components/records';
-import { awaitingResults, computeCGPA, groupBySemester, type GradeRow } from '@/lib/gpa';
+import { awaitingResults, computeCGPA, gradeDetailLookup, groupBySemester, type GradeRow } from '@/lib/gpa';
 import { courseTitle } from '@/lib/insights';
 import { olderPendingTerms } from '@/lib/estimate';
-import type { GradeDetail } from '@/lib/erp/records-parse';
-import { ErpSummary, SemesterSection, Unclassified, listOf, type DetailOf, part, sgpaText, sectionId } from '@/components/cgpa-grades';
-
-const detailKey = (code: string, year: string, sem: string) => `${code.trim().toUpperCase()}|${part(year)}|${part(sem)}`;
+import { ErpSummary, SemesterSection, Unclassified, listOf, type DetailOf, sgpaText, sectionId } from '@/components/cgpa-grades';
 
 export default function CgpaPage() {
   return (
@@ -65,22 +62,7 @@ function Cgpa() {
   );
   // My CGPA as the ERP prints it: its totals, and the marks behind each grade (each course's View page).
   const grades = useRecord('grades');
-  const detailOf = useMemo<DetailOf>(() => {
-    const exact = new Map<string, GradeDetail>();
-    const byCode = new Map<string, GradeDetail[]>();
-    for (const d of grades.data?.courses ?? []) {
-      exact.set(detailKey(d.code, d.academicYear, d.semester), d);
-      const code = d.code.trim().toUpperCase();
-      byCode.set(code, [...(byCode.get(code) ?? []), d]);
-    }
-    return (r) => {
-      const hit = exact.get(detailKey(r.courseCode, r.academicYear, r.semester));
-      if (hit) return hit;
-      // A course taken once: its page whatever the year is labelled.
-      const same = byCode.get(r.courseCode.trim().toUpperCase());
-      return same?.length === 1 ? same[0] : undefined;
-    };
-  }, [grades.data]);
+  const detailOf = useMemo<DetailOf>(() => gradeDetailLookup(rows, grades.data?.courses ?? []), [rows, grades.data]);
   const summary = grades.data?.summary ?? null;
   const [estimating, setEstimating] = useState(false);
   const estimateButton = (

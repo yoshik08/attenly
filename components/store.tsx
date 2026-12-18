@@ -7,7 +7,8 @@ import type { ClientSnapshot } from '@/lib/db/snapshots';
 import type { AccountView } from '@/lib/db/users';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { FRESH_MS } from '@/lib/freshness';
-import { keepFailed } from '@/lib/local-snapshot';
+import { keepFailed, olderSnapshot } from '@/lib/local-snapshot';
+import { serialSaves, type SaveAnswer } from '@/lib/serial-saves';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
 import { localAccountView, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
@@ -171,9 +172,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         cache.lastInstructionDay = d.lastInstructionDay ?? null;
         cache.holidays = cleanHolidays(d.holidays);
         cache.roomChanges = cleanRoomChanges(d.roomChanges);
-        if (active && d.snapshot) cache.snapshots[active] = d.snapshot;
+        // An answer that left before a sync landed a newer copy of the same term doesn't replace it.
+        const shownNow = stateRef.current.active === active ? stateRef.current.snapshot : null;
+        const incoming: ClientSnapshot | null = d.snapshot && olderSnapshot(d.snapshot, shownNow) ? shownNow : (d.snapshot ?? null);
+        if (active && incoming) cache.snapshots[active] = incoming;
         write(CACHE_KEY, cache);
-        ensureSeen(active, d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null));
+        ensureSeen(active, incoming ?? (active ? (cache.snapshots[active] ?? null) : null));
         setState((s) => ({
           ...s,
           phase: 'ready',
@@ -181,7 +185,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           user: d.user,
           accounts: d.accounts ?? [],
           active,
-          snapshot: d.snapshot ?? (active ? (cache.snapshots[active] ?? null) : null),
+          snapshot: incoming ?? (active ? (cache.snapshots[active] ?? null) : null),
           lastInstructionDay: d.lastInstructionDay ?? null,
           holidays: cache.holidays ?? [],
           roomChanges: cache.roomChanges ?? [],
@@ -233,7 +237,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void load(active);
   }, [load, ensureSeen, enterLocal]);
 
-  const { runSync, forceSync, persistSync, stopPersist, cancelPersist } = useSyncEngine({ state, stateRef, setState, load });
+  const { runSync, forceSync, persistSync, stopPersist, cancelPersist, lastSyncMessage } = useSyncEngine({ state, stateRef, setState, load });
 
   const activeAccount = useMemo(
     () => state.accounts.find((a) => a.universityId === state.active) ?? null,
@@ -361,6 +365,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** A saved semester pick, and whether its sync brought that semester in (the sync's words when it didn't). */
+  const pickSynced = useCallback(
+    (code: string | null): { ok: true; synced: boolean; error?: string } => {
+      if (code === 'synced' || code === 'fresh') return { ok: true, synced: true };
+      // Stopped on purpose, or no sync ran at all (null): nothing of this pick's to report.
+      const message = code == null || code === 'stopped' ? null : lastSyncMessage.current;
+      return { ok: true, synced: false, ...(message ? { error: message } : {}) };
+    },
+    [lastSyncMessage],
+  );
+
   const setTerm = useCallback(
     async (term: { academicyear: string; semesterid: string } | null) => {
       const id = stateRef.current.active;
@@ -370,8 +385,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!next) return { ok: false, error: 'This device couldn’t save that.' };
         setState((p) => ({ ...p, accounts: [localAccountView(next)] }));
         // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
-        await runSync('patient');
-        return { ok: true };
+        return pickSynced(await runSync('patient'));
       }
       try {
         const { ok, d } = await patchAccount({ universityId: id, term });
@@ -384,13 +398,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           cacheAccounts(accounts);
         }
         // Another semester is a whole new pull: wait for a slow ERP instead of the button's few seconds.
-        await runSync('patient');
-        return { ok: true };
+        return pickSynced(await runSync('patient'));
       } catch {
         return { ok: false, error: 'You look offline. Try again.' };
       }
     },
-    [runSync],
+    [runSync, pickSynced],
   );
 
   const setTimings = useCallback(async (list: PeriodTime[] | null) => {
@@ -431,42 +444,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * other devices; put back if the save fails. The local copy is only the cached value
    * for the first paint. Without Google it lives on this device only.
    */
+  /** One queue per preference: saves go out in order, and only the newest decides what shows (lib/serial-saves.ts). */
+  const prefSaves = useRef(serialSaves<Prefs[keyof Prefs]>());
   const savePref = useCallback(async <K extends keyof Prefs>(key: K, value: Prefs[K]) => {
-    const prev = stateRef.current[key];
     const put = (v: Prefs[K]) => {
       stateRef.current = { ...stateRef.current, [key]: v };
       setState((s) => ({ ...s, [key]: v }));
     };
-    put(value);
     if (stateRef.current.local) {
+      const prev = stateRef.current[key];
+      put(value);
       if (patchLocalAccount({ [key]: value } as Partial<LocalAccount>)) return { ok: true };
       put(prev);
       return { ok: false, error: 'This device couldn’t save that.' };
     }
-    try {
-      const res = await fetch(api('/api/prefs'), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [key]: value }),
-      });
-      const d = (await res.json().catch(() => ({}))) as { error?: string } & Partial<Prefs>;
-      if (!res.ok) {
-        put(prev);
-        return { ok: false, error: d.error ?? 'Could not save that.' };
-      }
-      // The server cleans lists (dates, lengths); keep what it actually stored.
-      const saved = (d[key] !== undefined ? d[key] : value) as Prefs[K];
-      if (saved !== value) put(saved);
-      const cache = readCache();
-      if (cache) {
-        cache[key] = saved as never;
-        write(CACHE_KEY, cache);
-      }
-      return { ok: true };
-    } catch {
-      put(prev);
-      return { ok: false, error: 'You look offline. Try again.' };
-    }
+    const answer = await prefSaves.current(key, value, {
+      current: () => stateRef.current[key],
+      show: (v) => put(v as Prefs[K]),
+      send: async (v): Promise<SaveAnswer<Prefs[keyof Prefs]>> => {
+        try {
+          const res = await fetch(api('/api/prefs'), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [key]: v }),
+          });
+          const d = (await res.json().catch(() => ({}))) as { error?: string } & Partial<Prefs>;
+          if (!res.ok) return { ok: false, error: d.error ?? 'Could not save that.' };
+          // The server cleans lists (dates, lengths); keep what it actually stored.
+          const saved = (d[key] !== undefined ? d[key] : v) as Prefs[K];
+          const cache = readCache();
+          if (cache) {
+            cache[key] = saved as never;
+            write(CACHE_KEY, cache);
+          }
+          return { ok: true, saved };
+        } catch {
+          return { ok: false, error: 'You look offline. Try again.' };
+        }
+      },
+    });
+    return answer.ok ? { ok: true } : { ok: false, error: answer.error };
   }, []);
 
   const setLastInstructionDay = useCallback(async (day: string | null) => {

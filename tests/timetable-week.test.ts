@@ -52,3 +52,21 @@ test('a course’s budget in two words', () => {
   assert.equal(budgetShort(summary(80, 85, [{ needed: 9 }, { needed: 4 }, { needed: 0 }])), 'attend 4');
   assert.equal(budgetShort(summary(40, 85, [{ needed: Infinity }])), 'out of reach');
 });
+
+// Integration (P0-05 ported into the extracted module): the timetable's blocks split at a break.
+test('consecutive period numbers of one class across a lunch break are two blocks', () => {
+  const blocks = blocksOf('Mon', [
+    p(4, 'A', { start: '11:00', end: '11:50' }),
+    p(5, 'A', { start: '12:40', end: '13:30' }),
+    p(6, 'A', { start: '13:30', end: '14:20' }),
+  ]);
+  assert.deepEqual(
+    blocks.map((b) => [b.code, b.from, b.to, b.periods.length]),
+    [
+      ['A', 4, 4, 1],
+      ['A', 5, 6, 2],
+    ],
+  );
+  // A timed period never runs on from an untimed one.
+  assert.equal(blocksOf('Mon', [p(1, 'A'), p(2, 'A', { start: '09:00', end: '09:50' })]).length, 2);
+});

@@ -15,9 +15,9 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { api } from '@/lib/api';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
-import { keepFailed } from '@/lib/local-snapshot';
+import { keepFailed, olderSnapshot } from '@/lib/local-snapshot';
 import { hintIsRunning } from '@/lib/program';
-import { LOCAL_KEY, localAccountView, localPost, patchLocalAccount, readLocalAccount } from './local';
+import { isLocalSignIn, LOCAL_KEY, localAccountView, localPost, patchLocalAccountOf, readLocalAccount } from './local';
 import { cacheSnapshot, freshAt } from './store-persistence';
 import type { StoreState, SyncMode, SyncState } from './store-types';
 
@@ -58,6 +58,13 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
   const persisting = useRef<{ stop: boolean; abort: AbortController; wake: () => void } | null>(null);
   const shown = useRef(false);
   const lastAuto = useRef<Record<string, number>>({});
+  /** What the last sync said when it ended, readable as soon as it ends (state renders later). */
+  const lastSyncMessage = useRef<string | null>(null);
+  /** A sync's end, as the state shows it; its message is kept for setTerm's answer too. */
+  const ended = useCallback((mode: SyncMode, code: string, message: string | null): SyncState => {
+    lastSyncMessage.current = message;
+    return { running: false, mode, code, message, at: Date.now() };
+  }, []);
 
   /**
    * A sync for the account signed in without Google: the server opens the sealed login,
@@ -70,7 +77,8 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
       if (!loc) {
         // The browser didn't keep the login (storage blocked or cleared): only signing in again helps.
         const message = 'This browser didn’t keep your login. Sign out and sign in again.';
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'needs_password', message, at: Date.now() } }));
+        const end = ended(mode, 'needs_password', message);
+        setState((p) => ({ ...p, sync: end }));
         return 'needs_password';
       }
       const prev = loc.snapshot;
@@ -92,15 +100,21 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         );
         const d = await res.json().catch(() => ({}));
         const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
-        if (stateRef.current.active !== loc.universityId) return null; // signed out meanwhile
+        // Signed out meanwhile, or signed in again (another account, or this one with a newer
+        // login): this answer belongs to a sign-in that is gone and changes nothing.
+        if (stateRef.current.active !== loc.universityId || !isLocalSignIn(loc.key)) return null;
         if (d.ok && d.snapshot) {
-          const snapshot = keepFailed(prev, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
-          const next = patchLocalAccount({ snapshot, needsPassword: false, lastError: null });
+          // Kept over the copy stored now (another tab may have synced meanwhile), not the one read
+          // before asking; and never over a newer one.
+          const stored = readLocalAccount()?.snapshot ?? prev;
+          const snapshot = olderSnapshot(d.snapshot, stored) && stored ? stored : keepFailed(stored, d.snapshot as ClientSnapshot, Array.isArray(d.failed) ? d.failed : []);
+          const next = patchLocalAccountOf(loc.key, { snapshot, needsPassword: false, lastError: null });
+          const end = ended(mode, code, null);
           setState((p) => ({
             ...p,
             snapshot,
             accounts: next ? [localAccountView(next)] : p.accounts,
-            sync: { running: false, mode, code, message: null, at: Date.now() },
+            sync: end,
           }));
           return code;
         }
@@ -110,24 +124,27 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         // A quiet sync that hit a passing problem (captcha, slow ERP) stays quiet and
         // tries again later; only a rejected password is worth interrupting for.
         if (!rejected && quiet()) return code;
-        const next = patchLocalAccount(rejected ? { needsPassword: true, lastError } : { lastError });
+        const next = patchLocalAccountOf(loc.key, rejected ? { needsPassword: true, lastError } : { lastError });
+        const end = ended(mode, code, message);
         setState((p) => ({
           ...p,
           accounts: next ? [localAccountView(next)] : p.accounts,
-          sync: { running: false, mode, code, message, at: Date.now() },
+          sync: end,
         }));
         return code;
       } catch {
         if (signal?.aborted) {
-          setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+          const end = ended(mode, 'stopped', null);
+          setState((p) => ({ ...p, sync: end }));
           return 'stopped';
         }
         if (quiet()) return 'offline';
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. Try again when you’re back online.', at: Date.now() } }));
+        const end = ended(mode, 'offline', 'You look offline. Try again when you’re back online.');
+        setState((p) => ({ ...p, sync: end }));
         return 'offline';
       }
     },
-    [stateRef, setState],
+    [stateRef, setState, ended],
   );
 
   /** One sync of the shown account. Answers how it ended ('synced', 'erp_slow', …), or null when none ran. */
@@ -177,11 +194,14 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         const code: string = d.code ?? (res.ok ? 'synced' : 'failed');
         result = code;
         if (stateRef.current.active !== id) return code; // switched accounts meanwhile
-        if (d.snapshot) cacheSnapshot(id, d.snapshot);
+        // Never back to an older copy of the same term than the one shown (a load answered meanwhile).
+        const landed: ClientSnapshot | null = d.snapshot && !olderSnapshot(d.snapshot, stateRef.current.snapshot) ? d.snapshot : null;
+        if (landed) cacheSnapshot(id, landed);
+        const end = ended(mode, code, d.ok ? null : (d.error ?? 'The sync didn’t finish. Try again.'));
         setState((p) => ({
           ...p,
-          snapshot: d.snapshot ?? p.snapshot,
-          sync: { running: false, mode, code, message: d.ok ? null : (d.error ?? 'The sync didn’t finish. Try again.'), at: Date.now() },
+          snapshot: landed ?? p.snapshot,
+          sync: end,
           accounts:
             code === 'needs_password' || code === 'bad_credentials'
               ? p.accounts.map((a) => (a.universityId === id ? { ...a, needsPassword: true, lastError: { code, message: d.error ?? '', at: new Date().toISOString() } } : a))
@@ -194,11 +214,13 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         if (signal?.aborted) {
           // Stopped waiting: the server still saves whatever the ERP sends, and the next load shows it.
           result = 'stopped';
-          setState((p) => ({ ...p, sync: { running: false, mode, code: 'stopped', message: null, at: Date.now() } }));
+          const end = ended(mode, 'stopped', null);
+          setState((p) => ({ ...p, sync: end }));
           return result;
         }
         result = 'offline';
-        setState((p) => ({ ...p, sync: { running: false, mode, code: 'offline', message: 'You look offline. The sync will retry.', at: Date.now() } }));
+        const end = ended(mode, 'offline', 'You look offline. The sync will retry.');
+        setState((p) => ({ ...p, sync: end }));
         return result;
       } finally {
         syncing.current = false;
@@ -206,7 +228,7 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         finish(result);
       }
     },
-    [stateRef, setState, runLocalSync],
+    [stateRef, setState, runLocalSync, ended],
   );
 
   /** How old the data is: a sync that couldn't read attendance leaves it as old as the last one that did. */
@@ -357,5 +379,5 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
     }
   }, []);
 
-  return { runSync, forceSync, persistSync, stopPersist, cancelPersist };
+  return { runSync, forceSync, persistSync, stopPersist, cancelPersist, lastSyncMessage };
 }

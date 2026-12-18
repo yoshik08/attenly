@@ -13,7 +13,7 @@ import { Footnote, Notice, PageHeader } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
 import { cn } from '@/components/cn';
 import { courseTcbr, cutPct, pctText as shownPct, sandboxExact, sandboxPct, statusOf, type ComponentKey } from '@/lib/math';
-import { planBunkDays } from '@/lib/bunk';
+import { applyBunkPlan, planBunkDays } from '@/lib/bunk';
 import { aheadToday, courseTitle, localDayKey, markedOn, recordedOn, slotKeyOf, sortPeriods, summarize, WEEK, type CourseSummary } from '@/lib/insights';
 import { FORECAST_SAVE_PREFIX, dayPicks, loadSaved, markOf as markOfIn, projectPlans, saveMarks, slotOf, windowDays, without, type ClassMark, type ClassMarks, type DayMark } from '@/lib/forecast';
 import { DayPlan } from '@/components/day-plan';
@@ -201,13 +201,15 @@ function Forecast() {
   }, [bunkOpen, days, periodsOn, byClass, subjects, settings.weights, settings.tcbr, settings.exactPct, goal]);
   const showBunk = () => {
     if (!bunk) return;
-    setMarks((m) => {
-      const next: Record<string, DayMark> = {};
-      for (const [k, v] of Object.entries(m)) if (v === 'holiday') next[k] = v;
-      for (const k of bunk.skip) next[k] = 'absent';
-      return next;
+    // Holidays and classes marked not taken stay as they are: the plan was made without them.
+    const applied = applyBunkPlan({
+      marks,
+      byClass,
+      skip: bunk.skip,
+      slotsOf: (key) => periodsOn(new Date(`${key}T00:00:00`)).map(slotOf),
     });
-    setByClass({});
+    setMarks(applied.marks);
+    setByClass(applied.byClass);
     if (bunk.skip[0]) {
       // The window the plan was made for stays, wherever the calendar goes to show its first day.
       if (!lastDay) setHorizon(windowEnd);
