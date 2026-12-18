@@ -1,0 +1,205 @@
+name: Quality
+
+# Checks every pull request and every push to main. No secrets: everything runs against a
+# disposable MongoDB (mongodb-memory-server), the mock ERP on localhost and throwaway keys,
+# and tests/quality/isolation.mjs refuses any other host. Nothing here deploys, and the
+# production sync (erp-sync.yml) is separate and untouched.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  MONGOMS_VERSION: '7.0.24'
+  # Built for the local stack's address (tests/stack.mjs, tests/e2e.mjs) under /attenly.
+  E2E_AUTH_URL: http://localhost:3200/attenly/api/auth
+
+jobs:
+  static:
+    name: Types, lint, dead code, formatting, dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Dependency tree matches the lockfile
+        run: npm ls --all > /dev/null
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Dead code (unused files and dependencies fail; unused exports are listed)
+        run: npm run quality:deadcode
+      - name: Formatting of files this change adds
+        run: scripts/quality/format-check.sh "origin/${{ github.base_ref || 'main' }}"
+      - name: Known vulnerabilities in production dependencies (advisory, listed in the summary)
+        run: |
+          {
+            echo '### npm audit (production dependencies)'
+            echo '```'
+            npm audit --omit=dev || echo "npm audit reported findings (exit $?): review them; this step does not gate."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  unit:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cache the MongoDB test binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ env.MONGOMS_VERSION }}
+      - run: npm ci
+      - name: npm test (network limited to localhost)
+        run: npm test
+        env:
+          NODE_OPTIONS: --import ./tests/quality/isolation.mjs
+      - name: Isolation guard and upgrade compatibility
+        run: npm run test:quality
+      - name: Upgrade and rollback against the base branch, each with its own code
+        run: scripts/quality/upgrade-check.sh "origin/${{ github.base_ref || 'main' }}"
+
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: yoshik.xyz/attenly
+            auth_url: http://localhost:3200/attenly/api/auth
+            base_path: /attenly
+            artifact: true
+          - name: attenly-kl root
+            auth_url: http://localhost:3200/api/auth
+            base_path: ''
+            artifact: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: next build
+        run: npm run build
+        env:
+          NEXTAUTH_URL: ${{ matrix.auth_url }}
+      - name: The build serves the base path it was built for
+        run: node -e "const m=require('./.next/routes-manifest.json');if((m.basePath||'')!==process.argv[1]){console.error('basePath',m.basePath);process.exit(1)}" "${{ matrix.base_path }}"
+      - name: Initial JS per page within budget
+        if: matrix.artifact
+        run: npm run quality:bundle
+      - name: Root deployment smoke (every smoke screen renders without a page error)
+        if: ${{ !matrix.artifact }}
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/quality/visual/visual.mjs shoot --matrix smoke --base-path '' --out /tmp/root-smoke --port 3200
+      - name: Keep the build for the browser jobs
+        if: matrix.artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build-attenly
+          path: |
+            .next
+            !.next/cache
+          include-hidden-files: true
+          retention-days: 3
+
+  e2e:
+    name: Browser tests, accessibility and runtime metrics
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cache the MongoDB test binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ env.MONGOMS_VERSION }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: next-build-attenly
+          path: .next
+      - name: End-to-end against the production build (axe included)
+        run: npm run test:e2e
+        env:
+          E2E_PROD: '1'
+      - name: Layout shift, requests and accessibility on the main screens
+        run: node tests/quality/runtime-metrics.mjs --json runtime-metrics.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-metrics
+          path: runtime-metrics.json
+          if-no-files-found: ignore
+
+  visual:
+    name: Visual regression against the base branch (smoke matrix)
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: next-build-attenly
+          path: .next
+      - name: Build the base branch the same way
+        working-directory: base
+        run: npm ci && npm run build
+        env:
+          NEXTAUTH_URL: ${{ env.E2E_AUTH_URL }}
+      - name: Screenshots of base and head, same browser, data and clock
+        run: |
+          node tests/quality/visual/visual.mjs shoot --cwd base --out shots/base --port 3301
+          node tests/quality/visual/visual.mjs shoot --out shots/head --port 3302
+      - name: Compare (exact)
+        run: node tests/quality/visual/visual.mjs compare shots/base shots/head --diff shots/diff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-diffs
+          path: shots
+          retention-days: 7
