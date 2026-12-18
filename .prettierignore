@@ -1,0 +1,6 @@
+# Generated or recorded data, not hand-written code.
+tests/quality/upgrade/fixtures/
+tests/quality/visual/data.json
+tests/quality/bundle-budgets.json
+package-lock.json
+.next/
