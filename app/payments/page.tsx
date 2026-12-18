@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleNotch, Printer, Receipt } from '@phosphor-icons/react';
 import { useStore } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -14,20 +14,9 @@ import { localPost } from '@/components/local';
 import { Notice } from '@/components/page';
 import { RecordLine, fmtDate } from '@/components/record-ui';
 import { cn } from '@/components/cn';
+import { paidOnline, orderStatus as statusOf } from '@/lib/fee-orders';
 
 const money = (n: number) => `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n)}`;
-
-/** The ERP writes "success"; anything else is a payment that did not complete. */
-function statusOf(status: string): { label: string; tone: 'safe' | 'condonation' | 'detained' | 'none' } {
-  const s = status.toLowerCase();
-  if (s === 'success' || s === 'successful' || s === 'paid') return { label: 'Paid', tone: 'safe' };
-  if (s === 'pending' || s === 'initiated' || s === 'in progress') return { label: 'Pending', tone: 'condonation' };
-  if (!s) return { label: 'Unknown', tone: 'none' };
-  // The ERP writes these in lower case ("fail", "aborted").
-  if (s === 'fail' || s === 'failed' || s === 'failure') return { label: 'Failed', tone: 'detained' };
-  if (s === 'aborted' || s === 'abort' || s === 'cancelled' || s === 'canceled') return { label: s.startsWith('abort') ? 'Aborted' : 'Cancelled', tone: 'detained' };
-  return { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'detained' };
-}
 
 export default function PaymentsPage() {
   return (
@@ -50,12 +39,23 @@ function Payments() {
     error: null,
   });
   const seq = useRef(0);
+  const accountRef = useRef(activeAccount?.universityId ?? null);
+  useEffect(() => {
+    accountRef.current = activeAccount?.universityId ?? null;
+  });
+  // Another account picked: its receipts are its own, and an answer still out for the last one is dropped.
+  const [shownFor, setShownFor] = useState(activeAccount?.universityId ?? null);
+  if (shownFor !== (activeAccount?.universityId ?? null)) {
+    setShownFor(activeAccount?.universityId ?? null);
+    setOpen(null);
+    setState({ loading: false, receipt: null, error: null });
+  }
 
-  const paid = orders.filter((o) => statusOf(o.status).label === 'Paid');
-  const total = paid.reduce((n, o) => n + o.amount, 0);
+  const { paid, total } = paidOnline(orders);
 
   const openReceipt = async (order: FeeOrder) => {
     const mine = ++seq.current;
+    const forAccount = activeAccount?.universityId ?? null;
     setOpen(order);
     setState({ loading: true, receipt: null, error: null });
     try {
@@ -70,14 +70,14 @@ function Payments() {
         ? await localPost('/api/local/fee-receipt', { href: order.receiptHref })
         : await fetch(api(`/api/erp/fee-receipt?${q.toString()}`));
       const d = (await res.json().catch(() => ({}))) as { receipt?: FeeReceipt; error?: string };
-      if (mine !== seq.current) return; // another receipt was opened meanwhile
+      if (mine !== seq.current || forAccount !== accountRef.current) return; // another receipt (or account) was opened meanwhile
       if (!res.ok || !d.receipt) {
         setState({ loading: false, receipt: null, error: d.error ?? 'Attenly could not read that receipt.' });
         return;
       }
       setState({ loading: false, receipt: d.receipt, error: null });
     } catch {
-      if (mine !== seq.current) return;
+      if (mine !== seq.current || forAccount !== accountRef.current) return;
       setState({ loading: false, receipt: null, error: 'You look offline. Try again.' });
     }
   };
@@ -251,9 +251,10 @@ function FeeLedger({ ledger }: { ledger: LedgerRow[] }) {
       <h2 className="h2 mb-4">Semester fees</h2>
       <ul className="grid items-start gap-2.5 md:grid-cols-2">
         {rows.map((r, i) => {
-          const due = r.due ?? 0;
-          const tone = due > 0 ? 'condonation' : due < 0 ? 'none' : 'safe';
-          const label = due > 0 ? `${money(due)} due` : due < 0 ? `${money(-due)} extra paid` : 'Settled';
+          // A balance the ERP didn't print (or that didn't read as a number) is unknown, never settled.
+          const due = r.due;
+          const tone = due == null ? 'none' : due > 0 ? 'condonation' : due < 0 ? 'none' : 'safe';
+          const label = due == null ? 'Balance unknown' : due > 0 ? `${money(due)} due` : due < 0 ? `${money(-due)} extra paid` : 'Settled';
           return (
             <li key={`${r.academicYear}-${r.semester}`} className="card rise p-4 sm:p-5" style={{ '--i': i } as React.CSSProperties}>
               <div className="flex items-start justify-between gap-3">
