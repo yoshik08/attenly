@@ -10,7 +10,7 @@ import { cn } from '@/components/cn';
 import { EstimateCgpa } from '@/components/estimate-cgpa';
 import { useRecord } from '@/components/records';
 import { RecordLine, marks } from '@/components/record-ui';
-import { awaitingResults, computeCGPA, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
+import { awaitingResults, computeCGPA, gradeDetailLookup, groupBySemester, type GradeRow, type SemesterResult } from '@/lib/gpa';
 import { courseTitle } from '@/lib/insights';
 import { olderPendingTerms } from '@/lib/estimate';
 import type { CgpaSummary, GradeDetail } from '@/lib/erp/records-parse';
@@ -21,9 +21,9 @@ type Awaited = { code: string; title: string }[];
 /** A course's View page on My CGPA (its marks), found by code, year and semester. */
 type DetailOf = (row: GradeRow) => GradeDetail | undefined;
 
-/** "2025-2026" / "2025 – 2026", "Odd Sem" / "odd sem": one key. */
+/** "2025-2026" / "2025 – 2026", "Odd Sem" / "odd sem": one key (a row's element id). */
 const part = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
-const detailKey = (code: string, year: string, sem: string) => `${code.trim().toUpperCase()}|${part(year)}|${part(sem)}`;
+
 
 export default function CgpaPage() {
   return (
@@ -75,22 +75,7 @@ function Cgpa() {
   );
   // My CGPA as the ERP prints it: its totals, and the marks behind each grade (each course's View page).
   const grades = useRecord('grades');
-  const detailOf = useMemo<DetailOf>(() => {
-    const exact = new Map<string, GradeDetail>();
-    const byCode = new Map<string, GradeDetail[]>();
-    for (const d of grades.data?.courses ?? []) {
-      exact.set(detailKey(d.code, d.academicYear, d.semester), d);
-      const code = d.code.trim().toUpperCase();
-      byCode.set(code, [...(byCode.get(code) ?? []), d]);
-    }
-    return (r) => {
-      const hit = exact.get(detailKey(r.courseCode, r.academicYear, r.semester));
-      if (hit) return hit;
-      // A course taken once: its page whatever the year is labelled.
-      const same = byCode.get(r.courseCode.trim().toUpperCase());
-      return same?.length === 1 ? same[0] : undefined;
-    };
-  }, [grades.data]);
+  const detailOf = useMemo<DetailOf>(() => gradeDetailLookup(rows, grades.data?.courses ?? []), [rows, grades.data]);
   const summary = grades.data?.summary ?? null;
   const [estimating, setEstimating] = useState(false);
   const estimateButton = (

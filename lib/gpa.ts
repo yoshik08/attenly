@@ -82,9 +82,33 @@ export interface SemesterResult extends GpaResult {
   courses: GradeRow[];
 }
 
+/** Every dash the ERP or a copy-paste may put in a year ("2025–2026", "2025‑2026"). */
+const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
+
+/**
+ * One academic year however it is written: dashes, spaces and case aside, and a two-digit
+ * end year spelt out ("2025 – 26" and "2025-2026" are one year; "2025-2027" is not).
+ */
+export function yearKey(label: string): string {
+  const y = label.replace(DASHES, '-').replace(/\s+/g, '').toLowerCase();
+  const m = /^(\d{4})-(\d{2})$/.exec(y);
+  if (m && (Number(m[1]) + 1) % 100 === Number(m[2])) return `${m[1]}-${Number(m[1]) + 1}`;
+  return y;
+}
+
+/**
+ * One semester however it is written: spaces and case aside, and "Sem" or "Semester" after
+ * its name ("Odd Sem", "odd semester", "ODD" are one; "Term 1" stays its own).
+ */
+export function semesterKey(label: string): string {
+  const s = label.replace(DASHES, '-').replace(/\s+/g, ' ').trim().toLowerCase();
+  return s.replace(/\s*(sem|semester)\.?$/, '').replace(/\s+/g, '');
+}
+
 /** Rows grouped by (academic year, semester), oldest first; rows with no semester or year apart. */
 export function groupBySemester(rows: GradeRow[]): { semesters: SemesterResult[]; unclassified: GradeRow[] } {
-  const by = new Map<string, { academicYear: string; semester: string; courses: GradeRow[] }>();
+  // Grouped by the term however the ERP spelt it that time; shown and keyed as first spelt.
+  const by = new Map<string, { key: string; academicYear: string; semester: string; courses: GradeRow[] }>();
   const unclassified: GradeRow[] = [];
   for (const r of rows) {
     const academicYear = r.academicYear.trim();
@@ -93,12 +117,12 @@ export function groupBySemester(rows: GradeRow[]): { semesters: SemesterResult[]
       unclassified.push(r);
       continue;
     }
-    const key = `${academicYear}::${semester}`;
-    const g = by.get(key) ?? { academicYear, semester, courses: [] };
+    const id = `${yearKey(academicYear)}::${semesterKey(semester)}`;
+    const g = by.get(id) ?? { key: `${academicYear}::${semester}`, academicYear, semester, courses: [] };
     g.courses.push(r);
-    by.set(key, g);
+    by.set(id, g);
   }
-  const semesters = [...by.entries()].map(([key, g]) => ({ key, ...g, ...computeSGPA(g.courses) }));
+  const semesters = [...by.values()].map((g) => ({ ...g, ...computeSGPA(g.courses) }));
   semesters.sort(compareTerms);
   return { semesters, unclassified };
 }
@@ -163,7 +187,9 @@ export function creditFailedCourses<T extends GradeRow>(rows: T[], totals: Grade
       ? new Map([...listed.map((r) => [r, site(r)!] as const), ...(unlisted.length > 0 ? shareOut(unlisted, missing - fromSite) : [])])
       : shareOut(failed, missing);
   } else {
-    const cleared = new Set(rows.filter((r) => r.credits > 0 && !isF(r)).map((r) => r.courseCode.trim().toUpperCase()));
+    // Passed since: a later row with credits and a declared pass. One not declared yet (a retake
+    // still waiting for its result) clears nothing.
+    const cleared = new Set(rows.filter((r) => r.credits > 0 && !isF(r) && gradePointOf(r) != null).map((r) => r.courseCode.trim().toUpperCase()));
     owed = new Map(failed.filter((r) => site(r) != null && !cleared.has(r.courseCode.trim().toUpperCase())).map((r) => [r, site(r)!] as const));
     if (owed.size === 0) return rows;
   }
@@ -178,8 +204,10 @@ export interface RegisteredCourse {
   title: string;
 }
 
-/** "2026-2027" and "2026 – 2027", "Odd Sem" and "odd  sem" are the same term. */
-const termPart = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
+/** "2026-2027" and "2026 – 2027", "Odd Sem" and "odd  sem" are the same term (yearKey, semesterKey). */
+export function sameTermLabel(a: { academicYear: string; semester: string }, b: { academicYear: string; semester: string }): boolean {
+  return yearKey(a.academicYear) === yearKey(b.academicYear) && semesterKey(a.semester) === semesterKey(b.semester);
+}
 
 /**
  * Courses the ERP lists for a semester that already has grades, with no grade of their own
@@ -189,11 +217,12 @@ const termPart = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '').
 export function awaitingResults(semesters: SemesterResult[], registered: readonly RegisteredCourse[]): Map<string, { code: string; title: string }[]> {
   const out = new Map<string, { code: string; title: string }[]>();
   for (const s of semesters) {
-    const graded = new Set(s.courses.map((c) => c.courseCode.trim().toUpperCase()));
+    // Graded means a result is declared: a withheld, incomplete or not-declared row is still to come.
+    const graded = new Set(s.courses.filter((c) => gradePointOf(c) != null).map((c) => c.courseCode.trim().toUpperCase()));
     const seen = new Set<string>();
     const missing: { code: string; title: string }[] = [];
     for (const r of registered) {
-      if (termPart(r.academicYear) !== termPart(s.academicYear) || termPart(r.semester) !== termPart(s.semester)) continue;
+      if (!sameTermLabel(r, s)) continue;
       const code = r.code.trim().toUpperCase();
       if (!code || graded.has(code) || seen.has(code)) continue;
       seen.add(code);
@@ -202,4 +231,33 @@ export function awaitingResults(semesters: SemesterResult[], registered: readonl
     if (missing.length > 0) out.set(s.key, missing);
   }
   return out;
+}
+
+/**
+ * Finds a grade row's own detail (the marks on its View page): by course, year and semester,
+ * however the ERP spelt the term (yearKey, semesterKey). By course code alone only when the
+ * course has one attempt on both lists: with a failed attempt and a retake, one attempt's
+ * marks must never show against the other.
+ */
+export function gradeDetailLookup<D extends { code: string; academicYear: string; semester: string }>(
+  rows: readonly Pick<GradeRow, 'courseCode' | 'academicYear' | 'semester'>[],
+  details: readonly D[],
+): (row: Pick<GradeRow, 'courseCode' | 'academicYear' | 'semester'>) => D | undefined {
+  const code = (c: string) => c.trim().toUpperCase();
+  const keyOf = (c: string, y: string, s: string) => `${code(c)}|${yearKey(y)}|${semesterKey(s)}`;
+  const exact = new Map<string, D>();
+  const byCode = new Map<string, D[]>();
+  for (const d of details) {
+    exact.set(keyOf(d.code, d.academicYear, d.semester), d);
+    byCode.set(code(d.code), [...(byCode.get(code(d.code)) ?? []), d]);
+  }
+  const attempts = new Map<string, number>();
+  for (const r of rows) attempts.set(code(r.courseCode), (attempts.get(code(r.courseCode)) ?? 0) + 1);
+  return (r) => {
+    const hit = exact.get(keyOf(r.courseCode, r.academicYear, r.semester));
+    if (hit) return hit;
+    // A course taken once: its page whatever the year is labelled.
+    const same = byCode.get(code(r.courseCode));
+    return same?.length === 1 && (attempts.get(code(r.courseCode)) ?? 0) <= 1 ? same[0] : undefined;
+  };
 }
