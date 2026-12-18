@@ -16,7 +16,7 @@ import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
 import type { ComponentKey, ComponentMap, SubjectAttendance } from '../math';
 import { COMPONENT_ORDER } from '../math';
-import { computeCGPA, creditFailedCourses, groupBySemester, type GradeTotals } from '../gpa';
+import { creditFailedCourses, type GradeTotals } from '../gpa';
 
 function norm(s: string): string {
   return s.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -833,17 +833,8 @@ export function parseBookletMarks(html: string): BookletMarks {
   }
 }
 
-/** CGPA and one SGPA per (academic year, semester), by the rules in lib/gpa.ts. */
-export function computeGpa(rows: CgpaRow[]): {
-  cgpa: number | null;
-  terms: { key: string; academicYear: string; semester: string; sgpa: number | null; credits: number }[];
-} {
-  const { semesters } = groupBySemester(rows);
-  return {
-    cgpa: computeCGPA(rows).gpa,
-    terms: semesters.map((t) => ({ key: t.key, academicYear: t.academicYear, semester: t.semester, sgpa: t.gpa, credits: t.credits })),
-  };
-}
+/** Moved to lib/gpa.ts (it is grading, not parsing); kept here for existing importers. */
+export { computeGpa } from '../gpa';
 
 /* --------------------------------------------------------------------------- */
 /* The class register: one column per class, headed "DD/MM/YY H <period>"       */

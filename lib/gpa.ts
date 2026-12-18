@@ -203,3 +203,15 @@ export function awaitingResults(semesters: SemesterResult[], registered: readonl
   }
   return out;
 }
+
+/** CGPA and one SGPA per (academic year, semester), as a sync stores them on the snapshot. */
+export function computeGpa(rows: GradeRow[]): {
+  cgpa: number | null;
+  terms: { key: string; academicYear: string; semester: string; sgpa: number | null; credits: number }[];
+} {
+  const { semesters } = groupBySemester(rows);
+  return {
+    cgpa: computeCGPA(rows).gpa,
+    terms: semesters.map((t) => ({ key: t.key, academicYear: t.academicYear, semester: t.semester, sgpa: t.gpa, credits: t.credits })),
+  };
+}
