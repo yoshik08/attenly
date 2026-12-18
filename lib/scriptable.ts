@@ -1,4 +1,5 @@
 import type { CourseSummary } from '@/lib/insights';
+import { cutPct, type PctDecimals } from '@/lib/math';
 
 /** Colours match the app's bands (globals.css). */
 const TONE: Record<string, string> = { safe: '#34d47a', condonation: '#ffb23e', medical: '#6aa8ff', detained: '#ff5247' };
@@ -9,8 +10,17 @@ const TONE: Record<string, string> = { safe: '#34d47a', condonation: '#ffb23e', 
  */
 export type WidgetCourse = { t: string; p: number | null; c: string; g?: number };
 
-export function widgetCourses(summaries: CourseSummary[]): WidgetCourse[] {
-  return summaries.slice(0, 8).map((s) => ({ t: shortName(s.title, s.code), p: s.pct, c: s.status ? TONE[s.status] : '#8b8b92', g: s.target }));
+/**
+ * The figure each course shows: the ERP's rounded one, or under Settings → Exact percentages
+ * the exact one cut to `decimals` (as the app shows it), with the band the summary gave it.
+ */
+export function widgetCourses(summaries: CourseSummary[], decimals: PctDecimals = 0): WidgetCourse[] {
+  return summaries.slice(0, 8).map((s) => ({
+    t: shortName(s.title, s.code),
+    p: decimals > 0 && s.exact != null ? cutPct(s.exact, decimals) : s.pct,
+    c: s.status ? TONE[s.status] : '#8b8b92',
+    g: s.target,
+  }));
 }
 
 /**
@@ -25,8 +35,10 @@ export function scriptableWidget(
   live: string | null,
   /** The account the script is for: each account's widget keeps its last good copy in a file of its own. */
   account: string | null = null,
+  /** Settings → Exact percentages: decimals shown (0, the ERP's whole number). */
+  decimals: PctDecimals = 0,
 ): string {
-  const courses = widgetCourses(summaries);
+  const courses = widgetCourses(summaries, decimals);
   const cacheFile = `attenly-widget${account ? `-${fileTag(account)}` : ''}.json`;
   return `// Attenly widget for Scriptable. Add a Medium or Large Scriptable widget and pick this script.
 ${live ? '// Updates itself from Attenly after each sync. Keep this link private.' : '// Figures are from your last sync; copy the script again from Attenly Settings to update.'}

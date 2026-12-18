@@ -289,6 +289,7 @@ function WidgetSection() {
       origin,
       live,
       active,
+      settings.exactPct ? settings.pctDecimals : 0,
     );
     try {
       await navigator.clipboard.writeText(code);
