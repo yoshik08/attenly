@@ -86,6 +86,27 @@ export function termFromIds(ids: { academicyear: string; semesterid: string }, o
   };
 }
 
+/**
+ * Two terms are the same term when the ERP's year and semester ids are: the semester's
+ * label ("Odd Sem", "Odd Semester") is only how the ERP words it that day. False when
+ * either is missing.
+ */
+export function sameTermIds(
+  a: { academicyear?: string; semesterid?: string } | null | undefined,
+  b: { academicyear?: string; semesterid?: string } | null | undefined,
+): boolean {
+  return Boolean(a && b && a.academicyear === b.academicyear && a.semesterid === b.semesterid);
+}
+
+/**
+ * A stored or pulled term with its readable labels: one that has its year label is kept as
+ * it is; otherwise (older snapshots stored only the ERP's internal year id, "30") the labels
+ * come from the ERP's lists, keeping its own semester label when it has one.
+ */
+export function labelledTerm(term: Term, options: TermOptions | null): Term {
+  return term.yearLabel || !options ? term : { ...termFromIds(term, options), semester: term.semester || termFromIds(term, options).semester };
+}
+
 /** "Even Sem 2026-2027" — always the readable year, never the ERP's internal id. */
 export function termText(term: { academicyear?: string; semester?: string; yearLabel?: string } | null | undefined): string {
   if (!term) return '';

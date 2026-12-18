@@ -16,7 +16,7 @@ import type { ClassRecord, CgpaRow, FeeOrder, TimetableDay } from '../lib/erp/pa
 import type { ProgramInfo } from '../lib/program';
 import * as snapshots from '../lib/db/snapshots';
 import * as local from '../lib/local-snapshot';
-import { termFromIds } from '../lib/terms';
+import { labelledTerm, sameTermIds, termFromIds } from '../lib/terms';
 
 /* ------------------------------------------------------------------ */
 /* An in-memory `snapshots` collection: only what lib/db/snapshots.ts calls */
@@ -352,4 +352,17 @@ test('term ids from the browser are checked before use', () => {
   assert.equal(local.termIdsOf({ academicyear: '30:1', semesterid: '2' }), null);
   assert.equal(local.termIdsOf(null), null);
   assert.deepEqual(termFromIds({ academicyear: '31', semesterid: '2' }, OPTIONS), { academicyear: '31', semesterid: '2', semester: 'Even Sem' });
+});
+
+test('two terms are the same term by their ids, whatever their labels say', () => {
+  assert.equal(sameTermIds(EVEN, { ...EVEN, semester: 'Even Semester', yearLabel: undefined }), true);
+  assert.equal(sameTermIds(EVEN, ODD), false);
+  assert.equal(sameTermIds(EVEN, { ...EVEN, academicyear: '31' }), false);
+  assert.equal(sameTermIds(null, EVEN), false);
+  assert.equal(sameTermIds(EVEN, undefined), false);
+  assert.deepEqual(labelledTerm({ academicyear: '30', semesterid: '1', semester: '' }, OPTIONS), ODD);
+  assert.deepEqual(labelledTerm({ academicyear: '30', semesterid: '1', semester: 'Odd Semester' }, OPTIONS), { ...ODD, semester: 'Odd Semester' });
+  const bare = { academicyear: '30', semesterid: '1', semester: '' };
+  assert.equal(labelledTerm(bare, null), bare);
+  assert.equal(labelledTerm(EVEN, OPTIONS), EVEN);
 });

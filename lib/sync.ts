@@ -6,7 +6,7 @@ import { clearErpSession, loadErpSession, saveErpSession } from './db/erp-sessio
 import { autoLogin, coded, pullAll, isSessionExpiredError, type AuthedSession } from './erp/full-sync';
 import { withErpDeadline } from './erp/client';
 import { classifySyncError, CORE_DATASETS, SYNC_MESSAGES, type SyncCode } from './sync-codes';
-import { termFromIds, type Term } from './terms';
+import { sameTermIds, termFromIds, type Term } from './terms';
 import { creditsReader, programOf, programRanker } from './klef';
 import { hintIsRunning } from './program';
 import { betterProgram } from './local-snapshot';
@@ -237,7 +237,7 @@ export async function syncAccount(opts: {
 
     if (CORE_DATASETS.every((d) => data.failed.includes(d))) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
     // Which trimester programme the term's courses are in (null: not a trimester student).
-    const sameTerm = Boolean(previous?.term && previous.term.academicyear === data.term.academicyear && previous.term.semesterid === data.term.semesterid);
+    const sameTerm = sameTermIds(previous?.term, data.term);
     const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
     const found = await programOf(
       courses.map((c) => c.code),
