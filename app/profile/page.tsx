@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { Bus, ChatsCircle, IdentificationCard } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { useRecord } from '@/components/records';
@@ -19,7 +19,7 @@ export default function ProfilePage() {
 }
 
 function Profile() {
-  const { activeAccount } = useStore();
+  const { activeAccount } = useStoreData();
   const rec = useRecord('profile');
   const p = rec.data?.profile;
   const bus = rec.data?.bus ?? [];

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Trash } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { Segmented } from '@/components/segmented';
 import { BubbleSheet } from '@/components/bubbles';
 import { Ring } from '@/components/ring';
@@ -43,7 +43,7 @@ function whole(v: string): number | null {
 }
 
 export default function CalculatorPage() {
-  const { settings } = useStore();
+  const { settings } = useStoreData();
   const [mode, setMode] = useState<'simple' | 'components'>('simple');
   const [saved, setSaved] = useState<Saved[]>([]);
   useEffect(() => {
@@ -292,7 +292,7 @@ function Components({
   settings,
   onSave,
 }: {
-  settings: ReturnType<typeof useStore>['settings'];
+  settings: ReturnType<typeof useStoreData>['settings'];
   onSave: (s: Omit<Saved, 'at'>) => void;
 }) {
   const [vals, setVals] = useState<Record<ComponentKey, string>>({ L: '', T: '', P: '', S: '' });

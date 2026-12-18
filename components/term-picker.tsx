@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { ArrowCounterClockwise, ArrowsClockwise, CaretDown, X } from '@/components/icons';
-import { useStore } from './store';
+import { useStore, useStoreData } from './store';
 import { cn } from './cn';
 import { termText, yearsNewestFirst } from '@/lib/terms';
 import { stopwatch, useSeconds } from '@/lib/time';
@@ -14,7 +14,7 @@ import { stopwatch, useSeconds } from '@/lib/time';
  * without Google), so it stays after a reload until Reset puts it back to automatic.
  */
 export function TermChange({ term }: { term: string }) {
-  const { activeAccount } = useStore();
+  const { activeAccount } = useStoreData();
   const [open, setOpen] = useState(false);
   const panel = useId();
   const pinned = activeAccount?.term ?? null;

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { CalendarX, Plus, X } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { BootScreen, LoadError } from '@/components/states';
 import { FirstLink, SignIn } from '@/components/gate';
 import { Footnote, PageHeader } from '@/components/page';
@@ -26,7 +26,7 @@ import {
 import { useNow } from '@/lib/time';
 
 export default function HolidaysPage() {
-  const { phase, snapshot, loadError, refresh, accounts } = useStore();
+  const { phase, snapshot, loadError, refresh, accounts } = useStoreData();
   if (phase === 'boot') return <BootScreen />;
   if (phase === 'signed-out') return <SignIn />;
   if (phase === 'error' && !snapshot) return <LoadError message={loadError} onRetry={refresh} />;
@@ -35,7 +35,7 @@ export default function HolidaysPage() {
 }
 
 function Holidays() {
-  const { holidays, setHolidays, snapshot, local } = useStore();
+  const { holidays, setHolidays, snapshot, local } = useStoreData();
   const now = useNow(60_000);
   const today = dayOf(new Date(now));
   const [month, setMonth] = useState(() => {

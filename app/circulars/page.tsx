@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { ArrowSquareOut, Megaphone } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { useRecord } from '@/components/records';
@@ -23,7 +23,7 @@ export default function CircularsPage() {
 const subjectOf = (s: string) => s.replace(/\s*[–-]?\s*Reg\.?,?\s*$/i, '').trim();
 
 function Circulars() {
-  const { active, local } = useStore();
+  const { active, local } = useStoreData();
   const rec = useRecord('circulars');
   const list = rec.data?.circulars ?? [];
   const total = rec.data?.total ?? null;

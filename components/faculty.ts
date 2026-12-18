@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { facultyOf, type FacultyMap } from '@/lib/faculty';
 import { useRecord } from './records';
-import { useStore } from './store';
+import { useStoreData } from './store';
 
 /**
  * Faculty per course and class type for the shown account's synced term, from the
@@ -11,7 +11,7 @@ import { useStore } from './store';
  * and only reads the ERP when there is none; until then it is empty.
  */
 export function useFaculty(): FacultyMap {
-  const { snapshot } = useStore();
+  const { snapshot } = useStoreData();
   const rec = useRecord('courses', {}, Boolean(snapshot), { cacheFirst: true });
   return useMemo(() => {
     const t = snapshot?.term;

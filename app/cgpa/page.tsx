@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { ArrowsClockwise, Calculator, CaretDown, GraduationCap } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData, useSyncStatus } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Figure } from '@/components/motion';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -54,8 +54,20 @@ function shortTerm(semester: string, year: string) {
 const sgpaText = (n: number | null) => (n == null ? '—' : n.toFixed(2));
 const sectionId = (key: string) => `sem-${key.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 
+/** No grades yet: sync now to look again (the only part of the page that follows the sync status). */
+function CheckNow() {
+  const { forceSync } = useStoreData();
+  const { sync } = useSyncStatus();
+  return (
+    <button type="button" className="btn btn-secondary press" disabled={sync.running} onClick={() => void forceSync()}>
+      <ArrowsClockwise size={18} className={sync.running ? 'spin' : ''} aria-hidden />
+      {sync.running ? 'Syncing…' : 'Check now'}
+    </button>
+  );
+}
+
 function Cgpa() {
-  const { active, snapshot, sync, forceSync } = useStore();
+  const { active, snapshot } = useStoreData();
   const rows: GradeRow[] = useMemo(() => snapshot?.cgpaRows ?? [], [snapshot]);
   // One SGPA per (academic year, semester), each from its own courses only (lib/gpa.ts).
   const { semesters, unclassified } = useMemo(() => groupBySemester(rows), [rows]);
@@ -124,12 +136,7 @@ function Cgpa() {
         <Empty
           icon={GraduationCap}
           title="No graded semesters on the ERP yet."
-          action={
-            <button type="button" className="btn btn-secondary press" disabled={sync.running} onClick={() => void forceSync()}>
-              <ArrowsClockwise size={18} className={sync.running ? 'spin' : ''} aria-hidden />
-              {sync.running ? 'Syncing…' : 'Check now'}
-            </button>
-          }
+          action={<CheckNow />}
         >
           Grades appear here once your first semester results are published. Attenly checks with every sync.
         </Empty>

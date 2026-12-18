@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowsClockwise, Books, ClockCounterClockwise } from '@/components/icons';
-import { useStore, type Linked } from '@/components/store';
+import { useStoreData, useSyncStatus, type Linked } from '@/components/store';
 import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';
 import { UpNext } from '@/components/up-next';
@@ -27,7 +27,7 @@ const HISTORY_SHORTCUT = (
 );
 
 export default function AttendancePage() {
-  const store = useStore();
+  const store = useStoreData();
   if (store.phase === 'boot') return <BootScreen />;
   if (store.phase === 'signed-out') return <SignIn />;
   if (store.phase === 'error' && !store.snapshot) return <LoadError message={store.loadError} onRetry={store.refresh} />;
@@ -36,7 +36,7 @@ export default function AttendancePage() {
 }
 
 function Attendance() {
-  const { snapshot, settings, seen, markSeen, activeAccount, accounts, sync, forceSync, onLinked, holidays, roomChanges, timetable, timings, lastInstructionDay } = useStore();
+  const { snapshot, settings, seen, markSeen, activeAccount, accounts, onLinked, holidays, roomChanges, timetable, timings, lastInstructionDay } = useStoreData();
   const now = useNow(60_000);
   const intro = useIntro();
   const [repairing, setRepairing] = useState(false);
@@ -100,27 +100,7 @@ function Attendance() {
         {activeAccount?.needsPassword ? (
           <RepairNotice message={activeAccount.lastError?.message} onRepair={() => setRepairing(true)} />
         ) : (
-          <Empty
-            icon={ArrowsClockwise}
-            title={
-              sync.running ? (
-                <span>
-                  Signing into the ERP and pulling your data
-                </span>
-              ) : (
-                'Nothing synced for this account yet.'
-              )
-            }
-            action={
-              !sync.running && (
-                <button type="button" className="btn btn-primary press" onClick={() => void forceSync()}>
-                  <ArrowsClockwise size={18} aria-hidden /> Sync now
-                </button>
-              )
-            }
-          >
-            {sync.running ? 'The first sync takes about 20 seconds.' : (sync.message ?? 'Sync now to pull it from the ERP.')}
-          </Empty>
+          <FirstSync />
         )}
         <RepairSheet open={repairing} onClose={() => setRepairing(false)} universityId={activeAccount?.universityId} onLinked={onLinked} />
       </div>
@@ -214,6 +194,35 @@ function Attendance() {
       </section>
       <RepairSheet open={repairing} onClose={() => setRepairing(false)} universityId={activeAccount?.universityId} onLinked={onLinked} />
     </div>
+  );
+}
+
+/** Nothing synced for this account yet: the first sync, running or to start (the one part of the screen that follows the sync status). */
+function FirstSync() {
+  const { forceSync } = useStoreData();
+  const { sync } = useSyncStatus();
+  return (
+    <Empty
+      icon={ArrowsClockwise}
+      title={
+        sync.running ? (
+          <span>
+            Signing into the ERP and pulling your data
+          </span>
+        ) : (
+          'Nothing synced for this account yet.'
+        )
+      }
+      action={
+        !sync.running && (
+          <button type="button" className="btn btn-primary press" onClick={() => void forceSync()}>
+            <ArrowsClockwise size={18} aria-hidden /> Sync now
+          </button>
+        )
+      }
+    >
+      {sync.running ? 'The first sync takes about 20 seconds.' : (sync.message ?? 'Sync now to pull it from the ERP.')}
+    </Empty>
   );
 }
 

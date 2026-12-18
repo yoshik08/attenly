@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ArrowsClockwise, CaretDown, IdentificationCard, Lightning, Minus, PencilSimple, Plus, SignOut, Stop, Trash, X } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStore, useStoreData } from '@/components/store';
 import type { AccountView } from '@/lib/db/users';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
@@ -27,7 +27,7 @@ import { programName, programTermLabel } from '@/lib/program';
 import { LABEL_MAX } from '@/lib/label';
 
 export default function SettingsPage() {
-  const { phase } = useStore();
+  const { phase } = useStoreData();
   if (phase === 'boot') return <BootScreen />;
   if (phase === 'signed-out') return <SignIn />;
   return <Settings />;
@@ -260,7 +260,7 @@ function NumberField({
 }
 
 function WidgetSection() {
-  const { snapshot, settings, active, local } = useStore();
+  const { snapshot, settings, active, local } = useStoreData();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -322,7 +322,7 @@ function WidgetSection() {
  * app hides times and Up next moves on as attendance is marked.
  */
 function TimingsSection() {
-  const { snapshot, timings, setTimings, activeAccount } = useStore();
+  const { snapshot, timings, setTimings, activeAccount } = useStoreData();
   const raw = useMemo(() => snapshot?.timetable ?? [], [snapshot]);
   const count = Math.max(periodCount(raw), timings.saved.at(-1)?.period ?? 0);
   const rows = useMemo(() => timingRows(count, raw, timings), [count, raw, timings]);
@@ -486,7 +486,7 @@ function ThemeSection() {
 
 /** Every room on the timetable: the room as the ERP has it (left) and the room it is now (right, blank until typed). */
 function RoomChangesSection() {
-  const { snapshot, roomChanges, setRoomChanges } = useStore();
+  const { snapshot, roomChanges, setRoomChanges } = useStoreData();
   const rooms = useMemo(() => {
     const seen = new Map<string, string>();
     for (const d of snapshot?.timetable ?? []) {
@@ -591,7 +591,7 @@ function RoomChangesSection() {
 
 /** An account's nickname, edited in place on its card: Enter saves, Escape puts it back, empty shows the ID. */
 function NicknameForm({ account, onDone }: { account: AccountView; onDone: () => void }) {
-  const { renameAccount } = useStore();
+  const { renameAccount } = useStoreData();
   const [draft, setDraft] = useState(account.label ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

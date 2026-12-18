@@ -32,7 +32,7 @@ import {
   WarningCircle,
   type Icon as PhosphorIcon,
 } from '@/components/icons';
-import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore, type PersistState } from './store';
+import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore, useStoreData, type PersistState } from './store';
 import { useThemeSync } from './theme';
 import { ThemeToggle } from './theme-toggle';
 import { Popover, Sheet } from './overlay';
@@ -92,7 +92,7 @@ export function Logo({ size = 22 }: { size?: number }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { phase } = useStore();
+  const { phase } = useStoreData();
   useThemeSync();
   const signedIn = phase === 'ready' || phase === 'error';
   return (
@@ -131,7 +131,7 @@ function SideLink({ s, pathname }: { s: Section; pathname: string }) {
 
 function Sidebar() {
   const pathname = usePathname();
-  const hasAccount = useStore().accounts.length > 0;
+  const hasAccount = useStoreData().accounts.length > 0;
   return (
     <aside className="side hidden flex-col px-3 pb-4 pt-5 lg:flex">
       <Link href="/" className="side-logo press mx-2 mb-7 flex shrink-0 items-center gap-2.5 self-start rounded-lg px-1 py-1" aria-label="Attenly home">
@@ -163,7 +163,7 @@ function Sidebar() {
 /* ------------------------------------------------------------------ */
 
 function TopBar({ signedIn }: { signedIn: boolean }) {
-  const hasAccount = useStore().accounts.length > 0;
+  const hasAccount = useStoreData().accounts.length > 0;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 4);
@@ -543,7 +543,7 @@ function initialsOf(name: string | null | undefined, email: string | null | unde
 }
 
 function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
-  const { user, local, accounts, active, activeAccount, switchAccount, signOut, onLinked } = useStore();
+  const { user, local, accounts, active, activeAccount, switchAccount, signOut, onLinked } = useStoreData();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);

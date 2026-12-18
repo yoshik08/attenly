@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import type { RecordData } from '@/lib/erp/records';
 import { RECORD_MAX_AGE, TERMED_SETS, type RecordSet } from '@/lib/record-sets';
 import { localPost } from './local';
-import { useStore } from './store';
+import { useStoreData } from './store';
 
 export const RECORDS_PREFIX = 'attenly:rec:v1:';
 
@@ -58,7 +58,7 @@ export function useRecord<S extends RecordSet>(
   { cacheFirst = false }: { cacheFirst?: boolean } = {},
 ) {
   type T = RecordData[S];
-  const { active, local, activeAccount } = useStore();
+  const { active, local, activeAccount } = useStoreData();
   // Signed in without Google the server can't tell a rejected password from a good one,
   // so this browser never sends the ERP a login it already turned down.
   const paused = local && Boolean(activeAccount?.needsPassword);

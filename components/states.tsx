@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { ArrowsClockwise, CloudSlash } from '@/components/icons';
-import { useStore } from './store';
+import { useStoreData, useSyncStatus } from './store';
 import { FirstLink, SignIn } from './gate';
 import { Empty, PageHeader } from './page';
 
@@ -53,41 +53,46 @@ export function LoadError({ message, onRetry }: { message: string | null; onRetr
  * yet", and only then the page itself.
  */
 export function DataGate({ title, children }: { title: string; children: ReactNode }) {
-  const { phase, accounts, snapshot, loadError, refresh, sync, forceSync, activeAccount } = useStore();
+  const { phase, accounts, snapshot, loadError, refresh } = useStoreData();
   if (phase === 'boot') return <BootScreen />;
   if (phase === 'signed-out') return <SignIn />;
   if (phase === 'error' && !snapshot) return <LoadError message={loadError} onRetry={refresh} />;
   if (accounts.length === 0) return <FirstLink />;
-  if (!snapshot) {
-    return (
-      <section className="page-in mx-auto max-w-[620px]">
-        <PageHeader title={title} />
-        <Empty
-          icon={ArrowsClockwise}
-          title={
-            sync.running
-              ? 'Signing into the ERP and pulling your data.'
-              : activeAccount?.needsPassword
-                ? 'Syncing is paused.'
-                : 'Nothing synced for this account yet.'
-          }
-          action={
-            !sync.running &&
-            !activeAccount?.needsPassword && (
-              <button type="button" className="btn btn-primary press" onClick={() => void forceSync()}>
-                <ArrowsClockwise size={18} aria-hidden /> Sync now
-              </button>
-            )
-          }
-        >
-          {sync.running
-            ? 'This takes about 20 seconds.'
-            : activeAccount?.needsPassword
-              ? 'Enter your ERP password again on the Attendance tab to resume.'
-              : 'Sync once to pull it from the ERP.'}
-        </Empty>
-      </section>
-    );
-  }
+  if (!snapshot) return <NothingSynced title={title} />;
   return <>{children}</>;
+}
+
+/** An account with no data yet: the first sync, running or to start (the gate's one part that follows the sync status). */
+function NothingSynced({ title }: { title: string }) {
+  const { forceSync, activeAccount } = useStoreData();
+  const { sync } = useSyncStatus();
+  return (
+    <section className="page-in mx-auto max-w-[620px]">
+      <PageHeader title={title} />
+      <Empty
+        icon={ArrowsClockwise}
+        title={
+          sync.running
+            ? 'Signing into the ERP and pulling your data.'
+            : activeAccount?.needsPassword
+              ? 'Syncing is paused.'
+              : 'Nothing synced for this account yet.'
+        }
+        action={
+          !sync.running &&
+          !activeAccount?.needsPassword && (
+            <button type="button" className="btn btn-primary press" onClick={() => void forceSync()}>
+              <ArrowsClockwise size={18} aria-hidden /> Sync now
+            </button>
+          )
+        }
+      >
+        {sync.running
+          ? 'This takes about 20 seconds.'
+          : activeAccount?.needsPassword
+            ? 'Enter your ERP password again on the Attendance tab to resume.'
+            : 'Sync once to pull it from the ERP.'}
+      </Empty>
+    </section>
+  );
 }

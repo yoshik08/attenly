@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
 import { LOCAL_ERP_HEADER } from '@/lib/local-snapshot';
 import { readLocalAccount } from './local';
-import { useStore, type Linked } from './store';
+import { useStoreData, type Linked } from './store';
 import { cn } from './cn';
 
 type Captcha = { image: string; token: string; auto: boolean };
@@ -29,7 +29,7 @@ export function LinkForm({
   universityId?: string;
   onLinked: (linked: Linked) => void;
 }) {
-  const storeLocal = useStore().local;
+  const storeLocal = useStoreData().local;
   const local = mode === 'local' || (mode === 'repair' && storeLocal);
   const [universityId, setUniversityId] = useState(fixedId ?? '');
   const [password, setPassword] = useState('');

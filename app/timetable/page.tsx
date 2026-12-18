@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CalendarBlank, CalendarX } from '@/components/icons';
 import { dayOf, holidayOn, roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { defaultDayOf, FULL_DAY, WEEK_ORDER } from '@/components/day-strip';
 import { Empty, PageHeader, TermLine } from '@/components/page';
@@ -105,7 +105,7 @@ interface Course {
 /* ------------------------------------------------------------------ */
 
 function Timetable() {
-  const { snapshot, settings, holidays, roomChanges, timetable: timed } = useStore();
+  const { snapshot, settings, holidays, roomChanges, timetable: timed } = useStoreData();
   const now = useNow(60_000);
   const date = useMemo(() => new Date(now), [now]);
   // With class timings applied: a period no one gave a time shows none.

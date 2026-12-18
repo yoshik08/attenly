@@ -74,12 +74,50 @@ function hook() {
 const read = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__renders)));
 const reset = (page) => page.evaluate(() => window.__resetRenders());
 
-/** A sync that answers at once and changes nothing but the sync state (no new snapshot). */
-async function fakeSync(page) {
+/** The snapshot /api/data answered while recording: what a sync with new data sends back. */
+let recordedSnapshot = null;
+function snapshotFrom(harDir) {
+  const har = JSON.parse(readFileSync(join(harDir, 'main.har'), 'utf8'));
+  for (const e of har.log.entries) {
+    if (!/\/api\/data/.test(e.request.url) || !e.response.content?.text) continue;
+    const text = e.response.content.encoding === 'base64' ? Buffer.from(e.response.content.text, 'base64').toString('utf8') : e.response.content.text;
+    const d = JSON.parse(text);
+    if (d.snapshot) return d.snapshot;
+  }
+  throw new Error('no snapshot in the HAR');
+}
+
+/**
+ * Sync now answered after 150 ms: 'slow' as a busy ERP answers (no new data, the common
+ * failure), 'data' with a snapshot (the same figures in a new object, as every real sync sends).
+ */
+async function fakeSync(page, kind) {
   await page.route(/\/api\/erp\/hard-sync/, async (route) => {
     await new Promise((r) => setTimeout(r, 150));
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, code: 'fresh' }) });
+    const body =
+      kind === 'slow'
+        ? { ok: false, code: 'erp_slow', error: 'The ERP is taking too long to answer. Showing your last sync.' }
+        : { ok: true, code: 'synced', snapshot: recordedSnapshot };
+    await route.fulfill({ status: kind === 'slow' ? 504 : 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
+}
+
+function syncScenario(label, path, heading, kind) {
+  return {
+    name: `Sync now on ${label} (${kind === 'slow' ? 'ERP slow, no new data' : 'new snapshot'})`,
+    path,
+    async before(page) {
+      await fakeSync(page, kind);
+      if (heading) await page.getByRole('heading', { name: heading }).waitFor();
+      else await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
+      await page.locator('header').getByRole('button', { name: /^Sync status/ }).click();
+      await page.getByRole('dialog', { name: 'Sync status' }).waitFor();
+    },
+    async run(page) {
+      await page.getByRole('dialog', { name: 'Sync status' }).getByRole('button', { name: /^(Sync now|Try again)$/ }).click();
+      await page.getByRole('dialog', { name: 'Sync status' }).getByRole('button', { name: /^(Sync now|Try again)$/ }).waitFor();
+    },
+  };
 }
 
 const SCENARIOS = [
@@ -105,48 +143,11 @@ const SCENARIOS = [
     resetBeforeRun: false,
     resetOnLoad: true,
   },
-  {
-    name: 'Sync now on Attendance (sync state only)',
-    path: '',
-    async before(page) {
-      await fakeSync(page);
-      await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
-      await page.locator('header').getByRole('button', { name: /^Sync status/ }).click();
-      await page.getByRole('dialog', { name: 'Sync status' }).waitFor();
-    },
-    async run(page) {
-      await page.getByRole('button', { name: 'Sync now' }).click();
-      await page.getByRole('button', { name: 'Sync now' }).waitFor();
-    },
-  },
-  {
-    name: 'Sync now on Timetable (sync state only)',
-    path: 'timetable',
-    async before(page) {
-      await fakeSync(page);
-      await page.getByRole('heading', { name: 'Timetable' }).waitFor();
-      await page.locator('header').getByRole('button', { name: /^Sync status/ }).click();
-      await page.getByRole('dialog', { name: 'Sync status' }).waitFor();
-    },
-    async run(page) {
-      await page.getByRole('button', { name: 'Sync now' }).click();
-      await page.getByRole('button', { name: 'Sync now' }).waitFor();
-    },
-  },
-  {
-    name: 'Sync now on Forecast (sync state only)',
-    path: 'forecast',
-    async before(page) {
-      await fakeSync(page);
-      await page.getByRole('heading', { name: 'Forecast' }).waitFor();
-      await page.locator('header').getByRole('button', { name: /^Sync status/ }).click();
-      await page.getByRole('dialog', { name: 'Sync status' }).waitFor();
-    },
-    async run(page) {
-      await page.getByRole('button', { name: 'Sync now' }).click();
-      await page.getByRole('button', { name: 'Sync now' }).waitFor();
-    },
-  },
+  syncScenario('Attendance', '', null, 'slow'),
+  syncScenario('Attendance', '', null, 'data'),
+  syncScenario('Timetable', 'timetable', 'Timetable', 'slow'),
+  syncScenario('Forecast', 'forecast', 'Forecast', 'slow'),
+  syncScenario('Forecast', 'forecast', 'Forecast', 'data'),
   {
     name: 'Planner: five steps on one course card',
     path: '',
@@ -273,6 +274,7 @@ const SCENARIOS = [
 ];
 
 const { time } = JSON.parse(readFileSync(join(harDir, 'meta.json'), 'utf8'));
+recordedSnapshot = snapshotFrom(harDir);
 const stack = await startStack(root, { appPort: 3400, mockPort: 4400 });
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const results = [];

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CalendarBlank, CalendarMinus, CalendarX, Check, Minus, Target, X } from '@/components/icons';
-import { useStore } from '@/components/store';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import Link from 'next/link';
 import { Ring } from '@/components/ring';
@@ -71,7 +71,7 @@ export default function ForecastPage() {
 }
 
 function Forecast() {
-  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable, activeAccount } = useStore();
+  const { snapshot, settings, lastInstructionDay, setLastInstructionDay, holidays, timetable, activeAccount } = useStoreData();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const subjects = useMemo(() => snapshot?.attendance ?? [], [snapshot]);
