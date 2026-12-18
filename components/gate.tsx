@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { GoogleLogo, IdentificationCard } from '@phosphor-icons/react';
+import { GoogleLogo, IdentificationCard } from '@/components/icons';
 import { CANONICAL_ORIGIN, HOME } from '@/lib/api';
 import { LinkForm } from './link-form';
 import { Sheet } from './overlay';
-import { useStore } from './store';
+import { useStoreData } from './store';
 import { reducedMotion } from './motion';
 import { cn } from './cn';
 
@@ -71,7 +71,7 @@ function HeroRings({ className }: { className?: string }) {
 }
 
 export function SignIn() {
-  const { onLinked } = useStore();
+  const { onLinked } = useStoreData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offCanonical, setOffCanonical] = useState(false);
@@ -172,7 +172,7 @@ export function SignIn() {
 }
 
 export function FirstLink() {
-  const { user, onLinked } = useStore();
+  const { user, onLinked } = useStoreData();
   return (
     <section className="page-in mx-auto max-w-[480px] pb-6 pt-8 lg:pt-16">
       <h1 className="display balance">Link your ERP account</h1>

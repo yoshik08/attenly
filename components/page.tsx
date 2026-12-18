@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { WarningCircle, type Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { WarningCircle, type Icon as PhosphorIcon } from '@/components/icons';
 import { cn } from './cn';
 import { TermChange } from './term-picker';
 

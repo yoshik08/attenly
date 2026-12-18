@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@phosphor-icons/react';
+import { AppleLogo, CalendarPlus, Check, Copy, DownloadSimple, GoogleLogo } from '@/components/icons';
 import { Sheet } from './overlay';
-import { useStore } from './store';
+import { useStoreData } from './store';
 import { instructionEnd, lastTeachingWeekday, teachingWeekdays } from '@/lib/program';
 import { useFaculty } from './faculty';
 import { api, BASE_PATH } from '@/lib/api';
@@ -37,7 +37,7 @@ export function CalendarButton() {
 }
 
 function CalendarExport() {
-  const { local, timetable } = useStore();
+  const { local, timetable } = useStoreData();
   const { classes, untimed } = useMemo(() => calendarClasses(timetable), [timetable]);
 
   return (
@@ -79,7 +79,7 @@ function CalendarExport() {
 /* ------------------------------------------------------------------ */
 
 function LiveExport() {
-  const { active } = useStore();
+  const { active } = useStoreData();
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -185,7 +185,7 @@ function LiveExport() {
 /* ------------------------------------------------------------------ */
 
 function FileExport() {
-  const { snapshot, active, lastInstructionDay, holidays, roomChanges, timetable } = useStore();
+  const { snapshot, active, lastInstructionDay, holidays, roomChanges, timetable } = useStoreData();
   const faculty = useFaculty();
   const today = localDayKey(new Date());
   // The picked last instruction day, else a trimester's estimate (lib/program.ts).

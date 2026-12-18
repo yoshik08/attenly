@@ -1,8 +1,8 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ClockCounterClockwise } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { ClockCounterClockwise } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
 import { DayMarks, DayNum, MonthCalendar, dayCellClass, dayKey, MONTHS } from '@/components/month-calendar';
@@ -50,7 +50,7 @@ export default function HistoryPage() {
 }
 
 function History() {
-  const { snapshot, holidays, timetable } = useStore();
+  const { snapshot, holidays, timetable } = useStoreData();
   const now = useNow(60_000);
   const today = useMemo(() => new Date(now), [now]);
   const classes = useMemo(() => snapshot?.classes ?? [], [snapshot]);

@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { CircleNotch, Printer, Receipt } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { CircleNotch, Printer, Receipt } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Sheet } from '@/components/overlay';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -38,7 +38,7 @@ export default function PaymentsPage() {
 }
 
 function Payments() {
-  const { snapshot, activeAccount, local } = useStore();
+  const { snapshot, activeAccount, local } = useStoreData();
   const orders = useMemo(() => snapshot?.feeOrders ?? [], [snapshot]);
   const fees = useRecord('fees');
   const ledger = fees.data?.ledger ?? [];

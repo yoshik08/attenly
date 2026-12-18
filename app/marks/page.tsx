@@ -2,8 +2,8 @@
 
 import { useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CaretDown, Exam, MapPin, Notebook } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { ArrowRight, CaretDown, Exam, MapPin, Notebook } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { useRecord } from '@/components/records';
@@ -29,7 +29,7 @@ const shortYear = (label: string) => label.replace(/^(\d{4})\s*[-–]\s*\d{2}(\d
 const semRank = (s: string) => (/odd/i.test(s) ? 1 : /even/i.test(s) ? 2 : 3);
 
 function Marks() {
-  const { snapshot } = useStore();
+  const { snapshot } = useStoreData();
   // The synced term first; the ERP's own list of this student's terms once it is read.
   const [picked, setPicked] = useState<{ ay: string; sem: string } | null>(null);
   const want = picked ?? (snapshot?.term ? { ay: snapshot.term.academicyear, sem: snapshot.term.semesterid } : {});

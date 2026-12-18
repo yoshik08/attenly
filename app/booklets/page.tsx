@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState, type CSSProperties } from 'react';
-import { CaretDown, Exam, FilePdf } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { CaretDown, Exam, FilePdf } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
 import { useRecord } from '@/components/records';
@@ -89,7 +89,7 @@ function Booklets() {
 }
 
 function Booklet({ paper: p, index }: { paper: Paper; index: number }) {
-  const { active, local } = useStore();
+  const { active, local } = useStoreData();
   const [open, setOpen] = useState(false);
   const id = `booklet-${p.courseCode}-${index}`;
   const paper = { code: p.courseCode, exam: p.exam, ay: p.academicYear, sem: p.semester };

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@phosphor-icons/react';
-import { useStore } from '@/components/store';
+import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@/components/icons';
+import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader } from '@/components/page';
 import { nameCase } from '@/components/record-ui';
@@ -46,7 +46,7 @@ function readSaved(key: string): Saved | null {
 }
 
 function Feedback() {
-  const { active, local, activeAccount } = useStore();
+  const { active, local, activeAccount } = useStoreData();
   const now = useNow(30_000);
   const key = `${STORE_PREFIX}${active ?? '-'}`;
   const [saved, setSaved] = useState<Saved | null>(null);

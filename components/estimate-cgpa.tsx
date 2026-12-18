@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, X } from '@phosphor-icons/react';
-import { useStore } from './store';
+import { ArrowCounterClockwise, X } from '@/components/icons';
+import { useStoreData } from './store';
 import { useRecord } from './records';
 import { RecordLine, RecordProblem, RecordSkeleton, marks, nameCase } from './record-ui';
 import { Figure } from './motion';
@@ -67,7 +67,7 @@ export function EstimateCgpa({
   olderPending?: OlderPending[];
   onClose: () => void;
 }) {
-  const { snapshot, active } = useStore();
+  const { snapshot, active } = useStoreData();
   // The synced term unless a year and semester were picked here (kept for this account only).
   const termKey = `${TERM_PREFIX}${active ?? '-'}`;
   const [picked, setPicked] = useState<Pick | null>(null);
