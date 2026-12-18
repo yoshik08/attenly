@@ -64,20 +64,37 @@ export async function serve({ cwd = ROOT, port = 3300, basePath = '/attenly' } =
     MONGODB_URI: 'mongodb://127.0.0.1:9/none',
     ERP_BASE: 'http://127.0.0.1:9',
   };
+  const url = `http://localhost:${port}${basePath}`;
+  // Something already answering here (a server left from an earlier run) would be measured in
+  // place of this build: refuse instead.
+  const busy = await fetch(`http://localhost:${port}/`).then(
+    () => true,
+    () => false,
+  );
+  if (busy) throw new Error(`port ${port} is already in use: stop what is serving there first`);
+  // Its own process group: `next start` runs the server in a child process, which a kill of
+  // the parent alone leaves running (and listening on the port).
   const app = spawn(process.execPath, [join(cwd, 'node_modules/next/dist/bin/next'), 'start', '-p', String(port)], {
     cwd,
     env,
     stdio: ['ignore', 'pipe', 'inherit'],
+    detached: true,
   });
-  const url = `http://localhost:${port}${basePath}`;
+  const stop = () => {
+    try {
+      process.kill(-app.pid, 'SIGTERM');
+    } catch {
+      app.kill();
+    }
+  };
   for (let i = 0; i < 120; i++) {
     try {
       const r = await fetch(`${url}/privacy`);
-      if (r.ok) return { url, stop: () => app.kill() };
+      if (r.ok) return { url, stop };
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  app.kill();
+  stop();
   throw new Error(`next start on ${port} did not answer`);
 }
 
