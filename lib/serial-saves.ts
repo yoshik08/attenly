@@ -44,3 +44,40 @@ export function serialSaves<V>() {
     return answer;
   };
 }
+
+/** How often a read is made again because something was being saved meanwhile, before its answer is taken as it is. */
+const READS_MAX = 4;
+
+/**
+ * Reads that never undo a save. An answer the server put together before a change of ours
+ * reached it still has the old value, and can land after the change is on screen: the change
+ * then seems lost, and the next edit of that list would be made from the old one and drop it for
+ * good. `read` asks again when anything was being saved while it was out.
+ */
+export function saveWatch() {
+  /** Saves started so far. */
+  let started = 0;
+  const open = new Set<Promise<unknown>>();
+  return {
+    async save<T>(run: () => Promise<T>): Promise<T> {
+      started++;
+      const p = run();
+      open.add(p);
+      try {
+        return await p;
+      } finally {
+        open.delete(p);
+      }
+    },
+    /** `stop`: nobody waits for this read any more (a newer one took over), so it isn't made again. */
+    async read<T>(get: () => Promise<T>, stop: () => boolean = () => false): Promise<T> {
+      for (let n = 1; ; n++) {
+        const before = started;
+        const quiet = open.size === 0;
+        const got = await get();
+        if ((quiet && started === before) || n === READS_MAX || stop()) return got;
+        await Promise.allSettled([...open]);
+      }
+    },
+  };
+}

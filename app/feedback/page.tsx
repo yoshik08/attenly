@@ -8,6 +8,7 @@ import { Empty, Footnote, Notice, PageHeader } from '@/components/page';
 import { nameCase } from '@/components/record-ui';
 import { localPost } from '@/components/local';
 import { api } from '@/lib/api';
+import { personName } from '@/lib/faculty';
 import { ago, useNow } from '@/lib/time';
 import type { FeedbackResult, FeedbackRun } from '@/lib/erp/feedback';
 import { cleanAnswer, FEEDBACK_ANSWER, FEEDBACK_OPTIONS, type FeedbackAnswer } from '@/lib/feedback-options';
@@ -25,6 +26,8 @@ const TYPE_LABEL: Record<string, string> = { L: 'Lecture', T: 'Tutorial', P: 'Pr
 const STORE_PREFIX = 'attenly:feedback:v1:';
 /** The answer picked on this device, kept for the next run. */
 const ANSWER_KEY = 'attenly:feedback-answer';
+/** A run whose answer never came back: some forms may be filed, and pressing again is safe. */
+const UNCONFIRMED = 'The answer didn’t come back, so some forms may already be filed. Press Force submit again: forms already filed are skipped.';
 
 interface Saved {
   run: FeedbackRun;
@@ -87,6 +90,11 @@ function Feedback() {
       setFailure({ error: 'The ERP rejected the saved password. Enter your current ERP password on the Attendance tab first.', code: 'needs_password' });
       return;
     }
+    // Offline before anything is sent: only then can it be said that nothing went to the ERP.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setFailure({ error: 'You look offline. Nothing was sent to the ERP.', code: 'offline' });
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
@@ -102,10 +110,14 @@ function Feedback() {
       const shown = shownKey.current === key;
       if (!res.ok || !d.ok || !d.run) {
         if (!shown) return;
-        setFailure({
-          error: d.error ?? (res.status === 429 ? 'The ERP is rate-limiting Attenly. Wait a minute and try again.' : 'The ERP didn’t answer, so no feedback was submitted.'),
-          code: d.code ?? (res.status === 429 ? 'rate_limited' : null),
-        });
+        setFailure(
+          d.error
+            ? { error: d.error, code: d.code ?? (res.status === 429 ? 'rate_limited' : null) }
+            : res.status === 429
+              ? { error: 'The ERP is rate-limiting Attenly. Wait a minute and try again.', code: 'rate_limited' }
+              : // No answer of Attenly's own (the server gave up mid-run): forms may already be filed.
+                { error: UNCONFIRMED, code: 'unconfirmed' },
+        );
         return;
       }
       const next = { run: d.run, at: d.at ?? new Date().toISOString() };
@@ -116,7 +128,9 @@ function Feedback() {
         /* the result still shows; it just won't be here after a reload */
       }
     } catch {
-      if (shownKey.current === key) setFailure({ error: 'You look offline. Nothing was sent to the ERP.', code: 'offline' });
+      // The request may well have reached the server, which keeps filing forms after a phone drops
+      // the connection (a locked screen, a network change): never say nothing was sent.
+      if (shownKey.current === key) setFailure({ error: UNCONFIRMED, code: 'unconfirmed' });
     } finally {
       setBusy(false);
     }
@@ -178,7 +192,12 @@ function Feedback() {
         )}
 
         {failure && (
-          <Notice tone="detained" role="alert" title={failure.code === 'rate_limited' ? 'The ERP is rate-limiting Attenly' : 'Feedback was not submitted'} className="mt-6">
+          <Notice
+            tone="detained"
+            role="alert"
+            title={failure.code === 'rate_limited' ? 'The ERP is rate-limiting Attenly' : failure.code === 'unconfirmed' ? 'Attenly couldn’t confirm the feedback' : 'Feedback was not submitted'}
+            className="mt-6"
+          >
             {failure.error}
             {saved && ' The list below is from the last run, not this one.'}
           </Notice>
@@ -267,7 +286,7 @@ function ResultList({ results }: { results: FeedbackResult[] }) {
                     <details className="group/fb">
                       <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold text-fg">{nameCase(r.faculty)}</span>
+                          <span className="block truncate font-semibold text-fg">{personName(r.faculty)}</span>
                           <span className="mt-0.5 block text-[12px] text-fg-3">
                             {TYPE_LABEL[r.component] ?? r.component}
                             {r.section && <span className="mono"> · {r.section}</span>}

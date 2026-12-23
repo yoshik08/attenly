@@ -76,14 +76,19 @@ export function write(key: string, value: unknown) {
 /** On-demand ERP sets this device keeps (components/records.tsx): dropped with the rest of the device's data. */
 export const ACCOUNT_COPIES = ['attenly:rec:', 'attenly:forecast:', 'attenly:feedback:v1:', 'attenly:estimate:v1:', 'attenly:estimate-term:v1:'];
 
-export function clearRecordCopies() {
+/** Drops every account's copies, or with `universityId` only that account's (it was removed). */
+export function clearRecordCopies(universityId?: string) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       // Also what this device kept per account: Forecast's saved marks (lib/forecast.ts),
       // the last Feedback run (app/feedback/page.tsx) and Estimate CGPA's bars, credits and
       // picked term (components/estimate-cgpa.tsx).
-      if (k && ACCOUNT_COPIES.some((prefix) => k.startsWith(prefix))) localStorage.removeItem(k);
+      const prefix = k ? ACCOUNT_COPIES.find((p) => k.startsWith(p)) : undefined;
+      if (!k || !prefix) continue;
+      // The account follows the prefix (and the shape's version, "v1:", where the prefix leaves it out).
+      const [owner] = k.slice(prefix.length).replace(/^v\d+:/, '').split(':');
+      if (universityId === undefined || owner === universityId) localStorage.removeItem(k);
     }
   } catch {
     /* storage blocked: nothing was kept */

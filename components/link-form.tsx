@@ -17,7 +17,7 @@ type Captcha = { image: string; token: string; auto: boolean };
  *   first  — the first account, on the home screen
  *   add    — another account, from the account menu
  *   repair — re-enter the password of an account whose sync is paused
- *   local  — sign in without Google: nothing is saved on the server, this browser keeps it
+ *   local  — sign in without Google: this browser keeps it; the server only logs the sign-in (lib/db/local-logins.ts)
  * A repair while signed in without Google signs in without Google again.
  */
 export function LinkForm({
@@ -285,8 +285,9 @@ export function LinkForm({
 
       {local ? (
         <p className="text-[12.5px] leading-relaxed text-fg-3 pretty">
-          Your University ID, password and data stay in this browser. The password is sealed so only Attenly’s server can
-          open it, only to sync while Attenly is open in this browser. Attenly’s database keeps nothing.
+          Your password and data stay in this browser. The password is sealed so only Attenly’s server can open it, only to
+          sync while Attenly is open in this browser. Attenly’s database keeps only a sign-in log: your University ID, and
+          your name once you open Profile.
         </p>
       ) : (
         <p className="text-[12.5px] leading-relaxed text-fg-3 pretty">

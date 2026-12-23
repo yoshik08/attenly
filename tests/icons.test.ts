@@ -23,7 +23,8 @@ const files = [...sources(join(root, 'app')), ...sources(join(root, 'components'
 
 test('components/icons.tsx is what scripts/gen-icons.mjs writes today', async () => {
   const want = await generate();
-  assert.equal(readFileSync(join(root, 'components/icons.tsx'), 'utf8'), want, 'run `node scripts/gen-icons.mjs`');
+  // A Windows checkout has CRLF line ends (core.autocrlf); the content is what counts.
+  assert.equal(readFileSync(join(root, 'components/icons.tsx'), 'utf8').replace(/\r\n/g, '\n'), want, 'run `node scripts/gen-icons.mjs`');
 });
 
 test('every icon draws exactly the SVG Phosphor draws, in each weight the app uses', () => {

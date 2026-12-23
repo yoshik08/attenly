@@ -72,6 +72,7 @@ export async function POST(req: Request) {
     const code = (e as { code?: string }).code === 'needs_password' ? 'needs_password' : classifySyncError(e);
     if (code === 'needs_password') return signedOut();
     console.error(`[api/local/sync] ${code}:`, e instanceof Error ? e.message : e);
-    return Response.json({ ok: false, code, error: SYNC_MESSAGES[code] }, { status: SYNC_STATUS[code] ?? 502 });
+    const error = manual && code === 'erp_slow' ? MANUAL_SLOW_MESSAGE : SYNC_MESSAGES[code];
+    return Response.json({ ok: false, code, error }, { status: SYNC_STATUS[code] ?? 502 });
   }
 }

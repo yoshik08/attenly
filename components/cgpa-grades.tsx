@@ -6,6 +6,7 @@ import { CaretDown } from '@/components/icons';
 import { cn } from '@/components/cn';
 import { RecordLine, marks } from '@/components/record-ui';
 import { type GradeRow, type SemesterResult } from '@/lib/gpa';
+import { courseTitle } from '@/lib/insights';
 import type { CgpaSummary, GradeDetail } from '@/lib/erp/records-parse';
 
 /** Courses the ERP lists for a semester but hasn't graded yet. */
@@ -186,7 +187,7 @@ function CourseTable({
         {awaited.map((c) => (
           <li key={`awaited-${c.code}`} className={cn(GRID, 'border-t border-line py-3.5 first:border-t-0 sm:first:border-t')}>
             <span className="min-w-0">
-              <span className="block text-[14px] font-semibold leading-snug">{c.title}</span>
+              <span className="block text-[14px] font-semibold leading-snug">{courseTitle(c.title, c.code)}</span>
               <span className="mono text-[12px] text-fg-3">
                 {c.code}
                 <span data-tone="condonation" className="ml-2 font-sans font-semibold text-tone">
@@ -216,6 +217,7 @@ function CourseTable({
 /** One course as My CGPA lists it, with its marks; opens to every field of its View page. */
 function CourseRow({ row: r, detail, marksLoading }: { row: GradeRow; detail?: GradeDetail; marksLoading: boolean }) {
   const [open, setOpen] = useState(false);
+  const title = courseTitle(r.courseName, r.courseCode);
   const id = `grade-${r.courseCode}-${part(r.academicYear)}-${part(r.semester)}`.replace(/[^a-z0-9-]/gi, '');
   const internal = detail?.internal ?? null;
   const external = detail?.external ?? null;
@@ -236,7 +238,7 @@ function CourseRow({ row: r, detail, marksLoading }: { row: GradeRow; detail?: G
         className={cn(GRID, 'press w-full py-3.5 text-left disabled:cursor-default')}
       >
         <span className="min-w-0">
-          <span className="block text-[14px] font-semibold leading-snug">{r.courseName}</span>
+          <span className="block text-[14px] font-semibold leading-snug">{title}</span>
           <span className="mono text-[12px] text-fg-3">
             {r.courseCode}
             {!(r.credits > 0) ? (
@@ -291,7 +293,7 @@ function CourseRow({ row: r, detail, marksLoading }: { row: GradeRow; detail?: G
         <span className="hidden justify-end sm:flex">{detail && <CaretDown size={14} className="t-acc-chevron text-fg-3" aria-hidden />}</span>
       </button>
       {detail && (
-        <div className="t-acc-panel" id={id} role="region" aria-label={`${r.courseName} on the ERP`}>
+        <div className="t-acc-panel" id={id} role="region" aria-label={`${title} on the ERP`}>
           <div className="t-acc-panel-inner">
             <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-[14px] bg-raised/70 p-3.5 text-[13px] hair sm:grid-cols-3 lg:grid-cols-4">
               {detail.fields.map(([k, v]) => (

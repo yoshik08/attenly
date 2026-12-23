@@ -16,9 +16,12 @@ const slotId = (day: string, p: TimetablePeriod) => `slot-${day}-${p.period}`;
 const typeLabel = (t: ComponentKey | null) => (t ? COMPONENT_LABELS[t] : 'Class');
 const range = (b: { from: number; to: number }) => (b.to > b.from ? `${b.from}–${b.to}` : `${b.from}`);
 
-/** This week's dates, Monday first (on a Sunday, the week ahead). */
-export function weekDates(now: Date): Map<string, Date> {
-  const back = now.getDay() === 0 ? -1 : (now.getDay() + 6) % 7;
+/**
+ * This week's dates, Monday first. On a Sunday, the week ahead, unless the timetable teaches on
+ * Sundays (`sundays`): today is then the last day of the week shown, with its own date.
+ */
+export function weekDates(now: Date, sundays = false): Map<string, Date> {
+  const back = now.getDay() === 0 && !sundays ? -1 : (now.getDay() + 6) % 7;
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
   return new Map(WEEK_ORDER.map((d, i) => [d, new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)]));
 }

@@ -1,4 +1,4 @@
-import { findAccount, getUser, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type UserDoc } from './db/users';
+import { findAccount, getUser, passwordStillSaved, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type ErpAccount, type UserDoc } from './db/users';
 import { passwordKeyFingerprint, sealFingerprint } from './db/password-seal';
 import { deleteSnapshots, getLatestSnapshot, saveFullSnapshot, toClientSnapshot, type ClientSnapshot, type SnapshotDoc } from './db/snapshots';
 import { waitForLock, withLock } from './db/locks';
@@ -64,11 +64,17 @@ const MESSAGES = SYNC_MESSAGES;
 /** The account was unlinked while its sync was running: nothing it pulled is kept. */
 class Unlinked extends Error {}
 
-/** Whether the account is still linked to the Google user (it can be unlinked while a sync waits on the ERP). */
-async function stillLinked(googleId: string, universityId: string): Promise<boolean> {
+/**
+ * The account as it is saved right now, or null once it is unlinked. A sync waits on the ERP for
+ * up to minutes, and the account can be unlinked, or another semester picked for it, meanwhile.
+ */
+async function accountNow(googleId: string, universityId: string): Promise<ErpAccount | null> {
   const now = await getUser(googleId);
-  return Boolean(now && findAccount(now, universityId));
+  return now ? findAccount(now, universityId) : null;
 }
+
+/** Whether two picks in Settings ask for the same semester (none picked is the automatic one). */
+const samePick = (a: ErpAccount['term'], b: ErpAccount['term']): boolean => (a && b ? sameTermIds(a, b) : !a && !b);
 
 const classify = classifySyncError;
 
@@ -152,6 +158,8 @@ export async function syncAccount(opts: {
 
   let previous = await getLatestSnapshot(user.googleId, universityId);
   let prevView = previous ? toClientSnapshot(previous) : null;
+  /** The semester this sync is for; follows a pick made while it runs. */
+  let pick = account.term ?? null;
   // A snapshot synced before the semester was last picked (or set back to automatic) shows
   // the old choice, however recent it is: the pick has to stick even when the sync that
   // followed it didn't get through.
@@ -200,7 +208,7 @@ export async function syncAccount(opts: {
     // A term picked in Settings wins; otherwise the term shown now is pulled at once
     // while only the newer terms are checked alongside.
     const pulled = (s: AuthedSession) => {
-      const picked = account.term ? termFromIds(account.term, s.termOptions) : undefined;
+      const picked = pick ? termFromIds(pick, s.termOptions) : undefined;
       // Course registers (History) start as soon as the attendance page is in. The button
       // leaves any still out shortly before its deadline; every sync but the backend job
       // stops waiting for them a while after everything else is in.
@@ -220,28 +228,41 @@ export async function syncAccount(opts: {
       });
     };
 
-    let data;
-    try {
-      data = await withDeadline(pulled(session), deadline);
-    } catch (e) {
-      if (!isSessionExpiredError(e) || Date.now() > deadline) throw e;
-      // The saved session had gone stale on the ERP: log in once and retry.
-      await clearErpSession(universityId);
-      session = await withDeadline(login(), deadline);
-      data = await withDeadline(pulled(session), deadline);
-    }
+    const pullOnce = async () => {
+      try {
+        return await withDeadline(pulled(session), deadline);
+      } catch (e) {
+        if (!isSessionExpiredError(e) || Date.now() > deadline) throw e;
+        // The saved session had gone stale on the ERP: log in once and retry.
+        await clearErpSession(universityId);
+        session = await withDeadline(login(), deadline);
+        return withDeadline(pulled(session), deadline);
+      }
+    };
 
-    if (nothingUsable(data.failed)) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
-    // Which trimester programme the term's courses are in (null: not a trimester student).
-    const sameTerm = sameTermIds(previous?.term, data.term);
-    const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
-    const found = await programOf(
-      courses.map((c) => c.code),
-      { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
-    );
-    const program = sameTerm ? betterProgram(found, previous?.program) : found;
-    // Unlinked while the ERP was answering: unlinking deleted everything, so nothing is saved back.
-    if (!(await stillLinked(user.googleId, universityId))) throw new Unlinked();
+    let data;
+    let program;
+    for (;;) {
+      data = await pullOnce();
+      if (nothingUsable(data.failed)) throw coded(MESSAGES.erp_unreachable, 'erp_unreachable');
+      // Which trimester programme the term's courses are in (null: not a trimester student).
+      const sameTerm = sameTermIds(previous?.term, data.term);
+      const courses = data.attendance.length > 0 || !sameTerm ? data.attendance : (previous?.attendance ?? []);
+      const found = await programOf(
+        courses.map((c) => c.code),
+        { waitMs: Math.max(0, Math.min(programWait.waitMs, deadline - Date.now() - 1_000)) },
+      );
+      program = sameTerm ? betterProgram(found, previous?.program) : found;
+      const now = await accountNow(user.googleId, universityId);
+      // Unlinked while the ERP was answering: unlinking deleted everything, so nothing is saved back.
+      if (!now) throw new Unlinked();
+      if (samePick(now.term, pick)) break;
+      // Another semester was picked while the ERP was answering (on the phone, during the backend
+      // job): saving this one now would put the old semester back as the newest copy, over the pick.
+      // Pull the picked one instead. A pick made after this check is newer than the copy saved
+      // below, which is all the next sync needs to follow it (choiceChanged).
+      pick = now.term ?? null;
+    }
     const saved = await saveFullSnapshot({
       universityId,
       googleId: user.googleId,
@@ -251,7 +272,7 @@ export async function syncAccount(opts: {
       program,
     });
     // Unlinked between the check and the save: take the save back.
-    if (!(await stillLinked(user.googleId, universityId))) {
+    if (!(await accountNow(user.googleId, universityId))) {
       await deleteSnapshots(user.googleId, universityId);
       throw new Unlinked();
     }
@@ -298,8 +319,15 @@ export async function syncAccount(opts: {
     const code = classify(e);
     const message = code === 'erp_slow' ? slowMessage(opts) : MESSAGES[code];
     console.error(`[sync] …${universityId.slice(-3)} ${code} after ${Math.round((Date.now() - started) / 1000)}s:`, e instanceof Error ? e.message : e);
-    // A rejected password also invalidates the session we were reusing.
-    if (code === 'bad_credentials') await clearErpSession(universityId);
+    if (code === 'bad_credentials') {
+      // Refused, but another password was entered while this ran (the backend job read the account
+      // minutes ago): the new one hasn't been tried, so nothing is paused and the next sync uses it.
+      if (!(await passwordStillSaved(user.googleId, universityId, creds.password).catch(() => true))) {
+        return { ok: false, code: 'failed', message: 'Your ERP password changed while this sync ran. The next sync uses the new one.', snapshot: prevView };
+      }
+      // A rejected password also invalidates the session we were reusing.
+      await clearErpSession(universityId);
+    }
     await recordSync(user.googleId, universityId, {
       ok: false,
       code,

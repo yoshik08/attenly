@@ -113,6 +113,20 @@ test('switching the one target changes the verdict, never the band', () => {
   assert.match(at75.verdict, /to spare\.$/);
 });
 
+test('a target under the condonation band is the line a course under it is told to reach', () => {
+  // 11 of 20 lectures = 55%. With a 60% target the card says "attend 2"; the verdict must agree,
+  // not count the 15 that 75% would take.
+  const subject = course('X', 'Low target', { L: [11, 20] });
+  for (const [target, n] of [[60, 2], [70, 10]] as const) {
+    const s = summarize(subject, { ...settings, target });
+    assert.equal(s.components[0].budget?.needed, n);
+    assert.equal(s.verdict, `Attend the next ${n} lectures to reach ${target}%.`);
+  }
+  // A target at the band itself reads the same as before; one above it still names the band.
+  assert.equal(summarize(subject, { ...settings, target: 75 }).verdict, 'Attend the next 15 lectures to reach 75%.');
+  assert.equal(summarize(subject, { ...settings, target: 85 }).verdict, 'Attend the next 15 lectures to climb back to 75%.');
+});
+
 test('a custom target and a course of its own: verdicts, budgets and skip calls all follow them', () => {
   const subject = course('C', 'Compilers', { L: [29, 38], T: [9, 11] }); // 78%
   const at80 = summarize(subject, { ...settings, target: 80 });

@@ -257,3 +257,41 @@ test('widget: settings missing or malformed become usable ones, never a crash', 
   assert.deepEqual(s.courseTargets, { C1: 100 });
   assert.equal(summarize(L('C1', 10, 9), cleanWidgetSettings(undefined)).pct, 90);
 });
+
+test('"yesterday" is the calendar day before, not anything in the last 48 hours', async () => {
+  const { ago } = await import('../lib/time');
+  const at = (day: number, h: number) => new Date(2026, 11, day, h, 0).toISOString();
+  const wed9 = new Date(2026, 11, 23, 9, 0).getTime();
+  assert.equal(ago(at(22, 20), wed9), '13 h ago');
+  assert.match(ago(at(22, 8), wed9), /^yesterday 8:00/, 'Tuesday morning');
+  assert.doesNotMatch(ago(at(21, 22), wed9), /yesterday/, 'Monday 10 pm is 35 hours back, and two days ago');
+});
+
+test('faculty: an initial in a shouted name stays a capital, the letter A too', async () => {
+  const { personName } = await import('../lib/faculty');
+  assert.equal(personName('LAKSHMI  KARTHEK A'), 'Lakshmi Karthek A');
+  assert.equal(personName('DR.K.V.D.KIRAN'), 'Dr.K.V.D.Kiran');
+  assert.equal(personName('Dr. Rao of Physics'), 'Dr. Rao of Physics', 'mixed case is left as written');
+});
+
+test('preferences: a pasted tab or line break is a space, not two words run together', async () => {
+  const { cleanHolidays } = await import('../lib/prefs');
+  const [h] = cleanHolidays([{ from: '2026-12-25', to: '2026-12-25', name: 'Winter\tBreak\nat home' }]);
+  assert.equal(h.name, 'Winter Break at home');
+});
+
+test('installed app: its scope holds the address it starts at', async () => {
+  // A scope that doesn't is ignored, and the app then claims every page of the domain.
+  const { default: manifest } = await import('../app/manifest');
+  const m = manifest();
+  assert.ok(m.start_url!.startsWith(m.scope!), `${m.start_url} is inside ${m.scope}`);
+});
+
+test('calendar file without Google: a missing day or period in the posted timetable is skipped, not a crash', async () => {
+  const { POST } = await import('../app/api/calendar/route');
+  const period = { period: 'P1', start: '09:00', end: '09:50', subjectCode: 'CS1', room: 'C-301', type: 'L' };
+  const data = { timetable: [null, { day: 'Mon', periods: [null, period] }], titles: { CS1: 'Networks' }, from: '2026-12-07', until: '2026-12-31' };
+  const res = await POST(new Request('http://localhost/attenly/api/calendar', { method: 'POST', body: new URLSearchParams({ data: JSON.stringify(data) }) }));
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /SUMMARY:Networks/);
+});

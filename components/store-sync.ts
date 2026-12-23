@@ -171,6 +171,9 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         const code = await run.done;
         if (termOf(stateRef.current) === run.term || syncing.current) return code;
         s = stateRef.current;
+        // Another account was picked while this waited: a sync of the old one would only leave the
+        // new one's status on "Syncing…".
+        if (s.active !== id) return code;
       }
       syncing.current = true;
       const quiet = s.local && mode === 'auto';

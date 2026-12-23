@@ -978,6 +978,51 @@ test('marks still come when the exam-room page fails', async () => {
   await resetKnobs();
 });
 
+test('a semester picked while another sync of the account runs is the one that ends up showing', async () => {
+  await resetKnobs();
+  await users.setAccountTerm(G, A, null);
+  // The backend job read the account before the pick, and the ERP is slow to answer it.
+  const stale = (await users.getUser(G))!;
+  await db.collection('erpSessions').deleteMany({ universityId: A });
+  await control({ knobs: { loginDelayMs: 1_500 } });
+  const job = sync.syncAccount({ user: stale, universityId: A, force: true });
+  await new Promise((r) => setTimeout(r, 400));
+  // Settings: the pick is saved, then Force sync waits for the running sync and takes its answer.
+  await users.setAccountTerm(G, A, { academicyear: '29', semesterid: '1' });
+  const pick = await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true, patient: true });
+  await job;
+  assert.equal(pick.code, 'synced');
+  assert.equal(pick.snapshot?.term.academicyear, '29', 'the answer is for the semester picked');
+  assert.equal((await latest(A))?.term.academicyear, '29', 'and so is the copy every screen opens on');
+  await resetKnobs();
+  await users.setAccountTerm(G, A, null);
+  assert.equal((await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true })).snapshot?.term.academicyear, '30');
+});
+
+test('a password entered while a sync with the old one runs is never paused by that sync', async () => {
+  await resetKnobs();
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
+  // The backend job read the user before the password changed: it still holds the old one.
+  const stale = (await users.getUser(G))!;
+  await control({ password: { id: A, value: 'new-on-erp' } });
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'new-on-erp' });
+  await db.collection('erpSessions').deleteMany({});
+  const r = await sync.syncAccount({ user: stale, universityId: A, force: true, reuseSession: true });
+  assert.notEqual(r.code, 'synced');
+  const view = users.viewAccounts((await users.getUser(G))!)[0];
+  assert.equal(view.needsPassword, false, 'the password just entered is not paused');
+  assert.notEqual(view.lastError?.code, 'bad_credentials');
+  // An on-demand read that started with the old password doesn't pause it either.
+  const { withErpSession } = await import('../lib/db/erp-session');
+  await assert.rejects(withErpSession(users.findAccount(stale, A)!, async () => 'read', G));
+  assert.equal(users.viewAccounts((await users.getUser(G))!)[0].needsPassword, false);
+  // And the next sync, with the new password, gets through.
+  assert.equal((await sync.syncAccount({ user: (await users.getUser(G))!, universityId: A, force: true })).code, 'synced');
+  await control({ password: { id: A, value: 'kl-test-pass' } });
+  await users.linkAccount({ googleId: G, email: 's@example.com', universityId: A, password: 'kl-test-pass' });
+  await db.collection('erpSessions').deleteMany({});
+});
+
 test('feedback: an answer the ERP filed differently is reported as failed, with what it filed', async () => {
   await resetKnobs();
   const { submitAllFeedback } = await import('../lib/erp/feedback');

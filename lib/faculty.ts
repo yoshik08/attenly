@@ -4,7 +4,6 @@
  * ever mapped to, so a course's faculty come from the synced term when the tab has
  * it, and otherwise from the newest term that lists the course.
  */
-import { courseTitle } from './insights';
 import type { ComponentKey } from './math';
 import type { CourseClass } from './erp/records-parse';
 import type { TimetableDay } from './erp/parsers';
@@ -27,9 +26,15 @@ function yearOf(label: string): number {
   return m ? Number(m[1]) : 0;
 }
 
-/** The ERP pads names with double spaces and sometimes shouts them. */
-export function facultyName(raw: string): string {
-  return courseTitle(raw.replace(/\s+/g, ' ').trim(), '');
+/**
+ * A person's name as the ERP has it: double spaces closed up, and a shouted one put in name
+ * case ("LAKSHMI K A" → "Lakshmi K A"). Not courseTitle, which sets a title's small words in
+ * lower case: in a name, A is an initial.
+ */
+export function personName(raw: string): string {
+  const name = raw.replace(/\s+/g, ' ').trim();
+  if (/[a-z]/.test(name) || !/[A-Z]{3}/.test(name)) return name;
+  return name.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
 /**
@@ -63,7 +68,7 @@ export function facultyOf(
     for (const r of pick) {
       const k = r.ltps.trim().toUpperCase() as ComponentKey;
       if (!KEYS.has(k)) continue;
-      const name = facultyName(r.faculty);
+      const name = personName(r.faculty);
       const list = (types[k] ??= []);
       if (!list.includes(name)) list.push(name);
     }
@@ -77,7 +82,7 @@ export function facultyOf(
     for (const p of day.periods) {
       if (!p.subjectCode || !p.type || !p.faculty?.trim()) continue;
       const row = (out[p.subjectCode] ??= {});
-      row[p.type] ??= facultyName(p.faculty);
+      row[p.type] ??= personName(p.faculty);
     }
   }
   return out;

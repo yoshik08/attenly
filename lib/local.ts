@@ -1,7 +1,9 @@
 /**
  * Signing in without Google (the /api/local/* routes). The browser keeps everything
- * (components/local.ts) and this server keeps nothing: no user, no snapshot, no ERP
- * session, nothing in the database. Nothing here imports it.
+ * (components/local.ts) and this server keeps no user, no snapshot and no ERP session.
+ * The one thing in the database is the sign-in log the privacy page discloses (University
+ * ID, and the name once Profile is read: lib/db/local-logins.ts), written by the routes;
+ * nothing here imports the database.
  *
  * What the server hands the browser is sealed with SESSION_SECRET (AES-256-GCM, the
  * same seal as the captcha tokens in lib/erp/client.ts). The browser holds its login

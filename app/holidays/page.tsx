@@ -55,6 +55,8 @@ function Holidays() {
     for (const d of snapshot?.timetable ?? []) m.set(d.day, d.periods.length);
     return m;
   }, [snapshot]);
+  /** Sundays are off, unless the timetable has classes on them (as on Forecast). */
+  const sundayOff = !perDay.get('Sun');
   const classesIn = (h: { from: string; to: string }) => {
     let n = 0;
     const end = dateOfKey(h.to);
@@ -152,7 +154,7 @@ function Holidays() {
               const key = dayOf(date);
               const h = holidayOn(holidays, key);
               const selected = !!from && key >= from && key <= (end || from);
-              const sunday = date.getDay() === 0;
+              const sunday = date.getDay() === 0 && sundayOff;
               const isToday = key === today;
               return (
                 <button
@@ -276,7 +278,8 @@ function Holidays() {
       </div>
 
       <Footnote>
-        Sundays are always off. {local ? 'Kept in this browser only.' : 'Saved to your account.'}
+        {sundayOff && 'Sundays are always off. '}
+        {local ? 'Kept in this browser only.' : 'Saved to your account.'}
       </Footnote>
     </div>
   );

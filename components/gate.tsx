@@ -154,8 +154,8 @@ export function SignIn() {
         {withoutGoogle && (
           <>
             <p className="mb-5 text-[14px] leading-relaxed text-fg-2 pretty">
-              Just your ERP login. Everything stays in this browser and nothing is kept on the server. It only syncs while a tab
-              is open.
+              Just your ERP login. Your password and data stay in this browser; the server keeps only a sign-in log (your
+              University ID, and your name once you open Profile). It only syncs while a tab is open.
             </p>
             <LinkForm
               mode="local"

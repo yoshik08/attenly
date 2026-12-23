@@ -94,12 +94,12 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max
 function cleanTimetable(v: unknown): TimetableDay[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 7).map((d) => {
-    const day = d as { day?: unknown; periods?: unknown };
+    const day = (d ?? {}) as { day?: unknown; periods?: unknown };
     const periods = Array.isArray(day.periods) ? day.periods.slice(0, 24) : [];
     return {
       day: str(day.day, 3),
       periods: periods.map((p): TimetablePeriod => {
-        const x = p as Record<string, unknown>;
+        const x = (p ?? {}) as Record<string, unknown>;
         const type = str(x.type, 1).toUpperCase();
         return {
           period: str(x.period, 8),

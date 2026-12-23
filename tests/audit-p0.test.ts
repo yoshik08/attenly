@@ -26,7 +26,7 @@ import { termIsRunning } from '../lib/terms';
 import { lastTeachingWeekday, teachingWeekdays, trimesterEnd } from '../lib/program';
 import { calendarClasses, timetableIcs } from '../lib/ics';
 import { keepFailed, olderSnapshot, snapshotFromPull } from '../lib/local-snapshot';
-import { serialSaves, type SaveAnswer } from '../lib/serial-saves';
+import { saveWatch, serialSaves, type SaveAnswer } from '../lib/serial-saves';
 import { orderStatus, paidOnline } from '../lib/fee-orders';
 import type { ClientSnapshot } from '../lib/db/snapshots';
 import type { FullSyncData } from '../lib/erp/full-sync';
@@ -582,6 +582,58 @@ test('P0-26: the newest save failing goes back to the last value the server conf
   queue.shift()!({ ok: false, error: 'nope' });
   await b;
   assert.equal(shown, 'A', 'back to A, which the server has; not to orig');
+});
+
+test('a read that was out while something was saved is made again, so its older answer never lands', async () => {
+  const watch = saveWatch();
+  let server = 'old';
+  const reads: string[] = [];
+  const out = deferred<void>();
+  const read = watch.read(async () => {
+    const answer = server;
+    reads.push(answer);
+    if (reads.length === 1) await out.promise;
+    return answer;
+  });
+  // A change is saved while the first answer, put together before it, is on its way.
+  await watch.save(async () => void (server = 'new'));
+  out.resolve();
+  assert.equal(await read, 'new');
+  assert.deepEqual(reads, ['old', 'new']);
+  assert.equal(await watch.read(async () => 'quiet'), 'quiet');
+});
+
+test('a read waits for the save that is still open, stops when a newer read took over, and gives up in the end', async () => {
+  const watch = saveWatch();
+  const saving = deferred<void>();
+  let server = 'old';
+  let n = 0;
+  const save = watch.save(async () => {
+    await saving.promise;
+    server = 'new';
+  });
+  const get = async () => (n++, server);
+  const read = watch.read(get);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(n, 1, 'asked once, then waits for the save');
+  saving.resolve();
+  await save;
+  assert.equal(await read, 'new');
+  // Nobody waits for it any more: not asked again.
+  const again = deferred<void>();
+  const open = watch.save(() => again.promise);
+  n = 0;
+  await watch.read(get, () => true);
+  assert.equal(n, 1);
+  again.resolve();
+  await open;
+  // Something saved during every single read (someone typing): the answer is taken in the end.
+  n = 0;
+  await watch.read(async () => {
+    n++;
+    await watch.save(async () => undefined);
+  });
+  assert.equal(n, 4);
 });
 
 /* ------------------------------------------------------------------ */

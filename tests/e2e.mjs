@@ -152,7 +152,9 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   await page.goto(st.app);
   await page.getByRole('button', { name: 'Sign in without Google' }).click();
   const sheet = page.getByRole('dialog', { name: 'Sign in without Google' });
-  await sheet.getByText('Attenly’s database keeps nothing').waitFor();
+  // The sign-in log the privacy page discloses is the one thing kept: the form says so too.
+  await sheet.getByText('Attenly’s database keeps only a sign-in log').waitFor();
+  await sheet.getByText('the server keeps only a sign-in log').waitFor();
   await linkVia(page, '9900000001', 'kl-test-pass');
   // The Attendance tab borrows the ERP's Courses tab for faculty names, read once through the sealed login.
   const facultyRead = page.waitForResponse((r) => r.url().endsWith('/api/local/records'));
@@ -521,6 +523,24 @@ test('timetable: a course’s next class opens its day; slots link back', async 
   await slot.click();
   await page.waitForURL(/#course-24MT2005/);
   await page.getByRole('article', { name: 'Probability and Statistics' }).waitFor();
+  await ctx.close();
+});
+
+test('Up next: the class’s name brings its course card into view with its plan open', async () => {
+  // A plain link to #course-… only changed the address: nothing moved and the plan stayed shut.
+  const { ctx, page } = await ctxFor('main', { viewport: { width: 1280, height: 640 } });
+  await page.goto(st.app);
+  const link = page.getByRole('region', { name: 'Up next' }).locator('a[href*="#course-"]').first();
+  const code = (await link.getAttribute('href')).split('#course-')[1];
+  const card = page.locator(`#course-${code}`);
+  await card.getByRole('button', { name: 'Plan', exact: true }).waitFor();
+  await link.click();
+  await page.waitForURL(new RegExp(`#course-${code}$`));
+  await card.getByRole('button', { name: 'Hide plan' }).waitFor();
+  await page.waitForFunction((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return r.top >= 0 && r.top < innerHeight;
+  }, `course-${code}`);
   await ctx.close();
 });
 
@@ -1569,6 +1589,42 @@ test('holidays and room changes are saved to the Google account and come back on
   doc = await users.findOne({ googleId: st.users.main.sub });
   assert.deepEqual(doc.holidays, []);
   assert.deepEqual(doc.roomChanges, []);
+  await ctx.close();
+});
+
+test('a holiday added while the page still loads isn’t undone by the older answer landing after it', async () => {
+  const { ctx, page } = await ctxFor('main');
+  await page.goto(`${st.app}/holidays`);
+  await page.getByRole('heading', { name: 'Holidays', exact: true }).waitFor();
+  // The next load's answer is read before the holiday is saved and arrives well after it.
+  let release;
+  const held = new Promise((r) => (release = r));
+  let landed = 0;
+  await page.route('**/api/data*', async (route) => {
+    const response = await route.fetch();
+    if (landed++ === 0) await held;
+    await route.fulfill({ response });
+  });
+  await page.reload({ waitUntil: 'commit' });
+  const now = new Date();
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 5);
+  await page.getByLabel('Name').fill('Late answer');
+  await page.getByLabel('First day').fill(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`);
+  const prefs = () => page.waitForResponse((r) => r.url().endsWith('/api/prefs') && r.request().method() === 'PATCH');
+  const saved = prefs();
+  await page.getByRole('button', { name: /^Add / }).click();
+  assert.equal((await saved).status(), 200);
+  const remove = page.getByRole('button', { name: /Remove Late answer/ });
+  await remove.waitFor();
+  const settled = page.waitForResponse((r) => r.url().includes('/api/data'));
+  release();
+  await settled;
+  await page.waitForTimeout(800);
+  assert.equal(await remove.count(), 1, 'still there');
+  assert.ok(landed >= 2, 'the answer from before the change was asked for again');
+  const removed = prefs();
+  await remove.click();
+  assert.equal((await removed).status(), 200);
   await ctx.close();
 });
 

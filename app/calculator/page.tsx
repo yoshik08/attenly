@@ -130,7 +130,7 @@ function SaveRow({ disabled, onSave }: { disabled: boolean; onSave: (name: strin
         </label>
         <input id="save-name" className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Course name" maxLength={40} />
       </div>
-      <button type="submit" className="btn btn-secondary press min-h-[48px]" disabled={disabled || !name.trim()}>
+      <button type="submit" className="btn btn-secondary press !min-h-[48px]" disabled={disabled || !name.trim()}>
         Save
       </button>
     </form>

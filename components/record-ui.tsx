@@ -7,7 +7,7 @@ import { cn } from './cn';
 import { ago, useNow } from '@/lib/time';
 import { courseTitle } from '@/lib/insights';
 
-/** Names and titles the ERP shouts, set in title case ("VINAY KUMAR" → "Vinay Kumar"). */
+/** Titles and places the ERP shouts, set in title case ("MOTI NAGAR" → "Moti Nagar"). People's names: lib/faculty.ts personName. */
 export const nameCase = (s: string) => courseTitle(s, '');
 
 const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });

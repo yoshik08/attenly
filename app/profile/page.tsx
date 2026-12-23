@@ -8,6 +8,7 @@ import { Empty, Footnote, PageHeader } from '@/components/page';
 import { useRecord } from '@/components/records';
 import { RecordLine, RecordProblem, RecordSkeleton, fmtDate, money, nameCase } from '@/components/record-ui';
 import { cn } from '@/components/cn';
+import { personName } from '@/lib/faculty';
 import type { BusSeat, CounsellingNote } from '@/lib/erp/records-parse';
 
 export default function ProfilePage() {
@@ -30,7 +31,7 @@ function Profile() {
   return (
     <div className="page-in">
       <PageHeader
-        title={p?.name ? nameCase(p.name) : 'Profile'}
+        title={p?.name ? personName(p.name) : 'Profile'}
         sub={
           <RecordLine fetchedAt={rec.fetchedAt} loading={rec.loading} onRefresh={rec.refresh}>
             <span className="mono">{p?.universityId || activeAccount?.universityId}</span>
@@ -75,7 +76,7 @@ function Profile() {
             Counselling diary{' '}
             {notes.length > 0 && <span className="font-sans text-[15px] font-medium tracking-normal text-fg-3 tnum">{notes.length}</span>}
           </h2>
-          {notes[0]?.counsellor && <p className="text-[13px] text-fg-2">Counsellor {nameCase(notes[0].counsellor)}</p>}
+          {notes[0]?.counsellor && <p className="text-[13px] text-fg-2">Counsellor {personName(notes[0].counsellor)}</p>}
         </div>
         {rec.data && notes.length === 0 ? (
           <Empty icon={ChatsCircle} title="Your counsellor hasn’t written anything yet." className="mt-0">

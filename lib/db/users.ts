@@ -107,6 +107,17 @@ export function resolvePassword(account: ErpAccount): { password: string; migrat
 }
 
 /**
+ * Whether `password` is still the one saved for the account. False once another was entered (or
+ * the account was unlinked) after a sync or a read picked it up: the ERP refusing that older
+ * password is then no reason to pause the account, whose new password hasn't been tried.
+ */
+export async function passwordStillSaved(googleId: string, universityId: string, password: string): Promise<boolean> {
+  const user = await getUser(googleId);
+  const account = user ? findAccount(user, universityId) : null;
+  return Boolean(account && resolvePassword(account)?.password === password);
+}
+
+/**
  * True when a password is saved but none of its seals opens on this server: it was saved on a
  * deployment whose SESSION_SECRET differs. That is this server's problem, not the account's,
  * so it is never written to the database as a pause; the view and the sync work it out here.

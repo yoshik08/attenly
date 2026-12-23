@@ -1,5 +1,5 @@
 import { getDb } from './mongo';
-import { passwordUnreadableHere, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type ErpAccount } from './users';
+import { passwordStillSaved, passwordUnreadableHere, pausedByUnreadableSeal, recordSync, resolvePassword, UNREADABLE_HERE, type ErpAccount } from './users';
 import { isSessionExpiredError, sealSession, unsealSession, type AuthedSession } from '../erp/client';
 import { autoLogin } from '../erp/full-sync';
 import { coded } from '../erp/errors';
@@ -96,6 +96,11 @@ export async function withErpSession<T>(account: ErpAccount, fn: (session: Authe
       return await autoLogin(account.universityId, password);
     } catch (e) {
       if ((e as { code?: string })?.code !== 'bad_credentials') throw e;
+      // Another password entered since this read began hasn't been tried: nothing is paused for it,
+      // and the session it may have saved is kept.
+      if (googleId && !(await passwordStillSaved(googleId, account.universityId, password).catch(() => true))) {
+        throw new Error('The ERP password was changed while this was read. Try again.');
+      }
       await clearErpSession(account.universityId);
       if (googleId) {
         const message = 'The ERP rejected the saved password. Enter your current ERP password.';

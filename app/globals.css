@@ -1096,7 +1096,12 @@ select optgroup {
   background: linear-gradient(90deg, var(--skel-a) 0%, var(--skel-b) 50%, var(--skel-a) 100%);
   background-size: 200% 100%;
   animation: skel 1.4s ease-in-out infinite;
-  border-radius: 10px;
+}
+/* In a layer, so the shape a placeholder stands in for wins (`rounded-full` for a ring). */
+@layer components {
+  .skel {
+    border-radius: 10px;
+  }
 }
 @keyframes skel {
   0% {

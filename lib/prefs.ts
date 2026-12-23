@@ -58,8 +58,9 @@ export function dayOf(d: Date): string {
 function cleanText(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
   return v
-    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    // Whitespace first: a pasted tab or line break is a space, not a control character to drop.
     .replace(/\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
     .trim()
     .slice(0, max);
 }

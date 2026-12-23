@@ -99,7 +99,7 @@ export function RoomChangesSection() {
           <p className="text-[15px] font-semibold">Reset rooms</p>
           <p className="mt-0.5 text-[13px] text-fg-2">Back to the rooms your timetable lists.</p>
         </div>
-        <button type="button" className="btn btn-sm press" disabled={roomChanges.length === 0 || busy !== null} onClick={() => void reset()}>
+        <button type="button" className="btn btn-secondary btn-sm press" disabled={roomChanges.length === 0 || busy !== null} onClick={() => void reset()}>
           {busy === 'reset' ? 'Resetting…' : 'Reset rooms'}
         </button>
       </div>

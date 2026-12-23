@@ -56,7 +56,7 @@ export function WidgetSection() {
     >
       <div className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
         <p className="text-[15px] font-semibold">Scriptable widget</p>
-        <button type="button" className="btn btn-sm press" disabled={!snapshot} onClick={() => void copy()}>
+        <button type="button" className="btn btn-secondary btn-sm press" disabled={!snapshot} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy script'}
         </button>
       </div>

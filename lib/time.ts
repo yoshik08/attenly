@@ -32,9 +32,11 @@ export function ago(iso: string | null | undefined, now: number): string {
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
-  if (h < 48) return `yesterday ${timeFmt.format(t)}`;
-  return dayFmt.format(t);
+  const d = new Date(now);
+  const midnight = (back: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+  if (h < 24 || t >= midnight(0)) return `${h} h ago`;
+  // The calendar day before, not the last 48 hours: read on Wednesday morning, Monday evening isn't yesterday.
+  return t >= midnight(1) ? `yesterday ${timeFmt.format(t)}` : dayFmt.format(t);
 }
 
 export function clock(iso: string): string {

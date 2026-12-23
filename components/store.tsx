@@ -8,7 +8,7 @@ import type { AccountView } from '@/lib/db/users';
 import { countsOf, type SeenCounts } from '@/lib/insights';
 import { FRESH_MS } from '@/lib/freshness';
 import { keepFailed, olderSnapshot } from '@/lib/local-snapshot';
-import { serialSaves, type SaveAnswer } from '@/lib/serial-saves';
+import { saveWatch, serialSaves, type SaveAnswer } from '@/lib/serial-saves';
 import { cleanHolidays, cleanRoomChanges, type Holiday, type RoomChange } from '@/lib/prefs';
 import { localAccountView, patchLocalAccount, readLocalAccount, writeLocalAccount, type LocalAccount } from './local';
 import { cleanLabel } from '@/lib/label';
@@ -93,6 +93,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   /** Each load's turn: an answer that arrives after a newer load started (another account picked) is dropped. */
   const loadSeq = useRef(0);
+  /** Every save of something /api/data answers (preferences, accounts), so a load never undoes one (lib/serial-saves.ts). */
+  const saves = useRef(saveWatch());
   useEffect(() => {
     stateRef.current = state;
   });
@@ -142,16 +144,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const mine = ++loadSeq.current;
       const current = () => mine === loadSeq.current;
       try {
-        // The response started before hydration if it is there; a failed early request is
-        // simply made again.
-        const early = takeEarlyData(wanted);
-        let got: Loaded | null = early ? await early.catch(() => null) : null;
-        if (!got) {
-          const r = await fetch(api(`/api/data${wanted ? `?account=${encodeURIComponent(wanted)}` : ''}`), { cache: 'no-store' });
-          got = { ok: r.ok, d: await r.json() };
-        }
+        const { ok, d } = await saves.current.read(
+          async (): Promise<Loaded> => {
+            // The response started before hydration if it is there; a failed early request is
+            // simply made again.
+            const early = takeEarlyData(wanted);
+            const got = early ? await early.catch(() => null) : null;
+            if (got) return got;
+            const r = await fetch(api(`/api/data${wanted ? `?account=${encodeURIComponent(wanted)}` : ''}`), { cache: 'no-store' });
+            return { ok: r.ok, d: await r.json() };
+          },
+          () => !current(),
+        );
         if (!current()) return;
-        const { ok, d } = got;
         if (!d.signedIn) {
           write(CACHE_KEY, null);
           setState((s) => ({ ...s, phase: 'signed-out', local: false, googleConfigured: d.googleConfigured !== false, user: null, accounts: [], active: null, snapshot: null, loadError: null }));
@@ -310,10 +315,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: true };
       }
       try {
-        const res = await fetch(api(`/api/erp/accounts?universityId=${encodeURIComponent(universityId)}`), { method: 'DELETE' });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: d.error ?? 'Could not remove that account.' };
+        const { ok, d } = await saves.current.save(async () => {
+          const res = await fetch(api(`/api/erp/accounts?universityId=${encodeURIComponent(universityId)}`), { method: 'DELETE' });
+          return { ok: res.ok, d: await res.json().catch(() => ({})) };
+        });
+        if (!ok) return { ok: false, error: d.error ?? 'Could not remove that account.' };
         cacheSnapshot(universityId, null);
+        // Its other copies on this device go with it: profile, marks, fees, Forecast's marks…
+        clearRecordCopies(universityId);
         const seen = read<Record<string, SeenCounts>>(SEEN_KEY) ?? {};
         delete seen[universityId];
         write(SEEN_KEY, seen);
@@ -332,7 +341,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (universityId: string) => {
       if (stateRef.current.local) return { ok: true }; // the only account is the primary one
       try {
-        const { ok, d } = await patchAccount({ universityId, primary: true });
+        const { ok, d } = await saves.current.save(() => patchAccount({ universityId, primary: true }));
         if (!ok) return { ok: false, error: d.error ?? 'Could not change the primary account.' };
         await load(stateRef.current.active);
         return { ok: true };
@@ -352,7 +361,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
     try {
-      const { ok, d } = await patchAccount({ universityId, label: clean || null });
+      const { ok, d } = await saves.current.save(() => patchAccount({ universityId, label: clean || null }));
       if (!ok) return { ok: false, error: d.error ?? 'Could not save the nickname.' };
       if (Array.isArray(d.accounts)) {
         const accounts = d.accounts;
@@ -388,7 +397,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return pickSynced(await runSync('patient'));
       }
       try {
-        const { ok, d } = await patchAccount({ universityId: id, term });
+        const { ok, d } = await saves.current.save(() => patchAccount({ universityId: id, term }));
         if (!ok) return { ok: false, error: d.error ?? 'Could not change the semester.' };
         if (Array.isArray(d.accounts)) {
           const accounts = d.accounts;
@@ -417,7 +426,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
     try {
-      const { ok, d } = await patchAccount({ universityId: id, timings: clean.length > 0 ? clean : null });
+      const { ok, d } = await saves.current.save(() => patchAccount({ universityId: id, timings: clean.length > 0 ? clean : null }));
       if (!ok) return { ok: false, error: d.error ?? 'Could not save the timings.' };
       if (Array.isArray(d.accounts)) {
         const accounts = d.accounts;
@@ -458,7 +467,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       put(prev);
       return { ok: false, error: 'This device couldn’t save that.' };
     }
-    const answer = await prefSaves.current(key, value, {
+    const answer = await saves.current.save(() => prefSaves.current(key, value, {
       current: () => stateRef.current[key],
       show: (v) => put(v as Prefs[K]),
       send: async (v): Promise<SaveAnswer<Prefs[keyof Prefs]>> => {
@@ -482,7 +491,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: 'You look offline. Try again.' };
         }
       },
-    });
+    }));
     return answer.ok ? { ok: true } : { ok: false, error: answer.error };
   }, []);
 

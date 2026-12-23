@@ -285,6 +285,22 @@ test('force submit files every pending feedback form with the answer picked, onc
   }
 });
 
+test('Sync now on a slow ERP answers within its five seconds, and says so', async () => {
+  const { MANUAL_SLOW_MESSAGE } = await import('../lib/sync-codes');
+  await control({ knobs: { loginDelayMs: 8_000 } });
+  const from = Date.now();
+  try {
+    // No ERP session to reuse: it has to log in, which the ERP is slow to answer.
+    const res = await sync.POST(json({ key, manual: true }));
+    const d = (await res.json()) as { ok: boolean; code: string; error: string };
+    assert.equal(d.code, 'erp_slow');
+    assert.equal(d.error, MANUAL_SLOW_MESSAGE, 'not the background sync’s words about minutes');
+    assert.ok(Date.now() - from < 6_500, `answered after ${Date.now() - from} ms`);
+  } finally {
+    await control({ knobs: { loginDelayMs: 0 } });
+  }
+});
+
 test('a failed dataset keeps the previous copy for the same term, never for another', () => {
   const next: ClientSnapshot = { ...first, syncedAt: new Date(Date.now() + 60_000).toISOString(), attendance: [], timetable: [], attendanceSyncedAt: null };
   const kept = snap.keepFailed(first, next, ['attendance']);

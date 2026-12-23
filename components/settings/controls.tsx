@@ -57,7 +57,7 @@ export function Select({
         {label}
       </label>
       <div className="relative">
-        <select id={id} className="field appearance-none pr-10" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} className="field appearance-none !pr-10" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}

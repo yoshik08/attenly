@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { MouseEvent } from 'react';
 import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, XCircle } from '@/components/icons';
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
@@ -84,6 +85,20 @@ function TimeFigure({ hhmm, className }: { hhmm: string; className?: string }) {
       {ap && <span className="ml-1.5 font-sans text-[0.36em] font-semibold uppercase tracking-[0.02em] text-fg-2">{ap}</span>}
     </span>
   );
+}
+
+/**
+ * The course is on this same screen, and Next.js changes the address without the browser's
+ * hashchange, which is what brings its card into view and opens its plan. So a plain click does
+ * both here (pushState is the router's own way to add to the address); a click for a new tab is
+ * left to the link, and that page reads the hash as it loads.
+ */
+function showCourse(e: MouseEvent<HTMLAnchorElement>, code: string) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const hash = `#course-${code}`;
+  if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 /**
@@ -182,7 +197,7 @@ export function UpNext({
               <span className="figure text-[44px]">{first.p.period.replace(/^P/, 'Period ')}</span>
             )}
           </div>
-          <Link href={`/#course-${first.p.subjectCode}`} className="group mt-3 block">
+          <Link href={`/#course-${first.p.subjectCode}`} onClick={(e) => showCourse(e, first.p.subjectCode)} className="group mt-3 block">
             <h2 className="text-[21px] font-semibold leading-snug tracking-[-0.015em] group-hover:underline group-hover:decoration-white/30 pretty">
               {first.title}
             </h2>
@@ -214,7 +229,7 @@ export function UpNext({
         </div>
 
         <div className="flex flex-col p-5 pt-0 lg:border-l lg:border-line lg:p-7">
-          <div className="flex items-baseline justify-between gap-3 hair-t pt-4 lg:pt-0 lg:shadow-none">
+          <div className="flex items-baseline justify-between gap-3 hair-t pt-4 lg:pt-0 lg:!shadow-none">
             <p className="text-[15px] font-semibold">
               {dayWord} <span className="font-normal text-fg-2">{(agenda.inDays > 1 ? plainDateFmt : dateFmt).format(agenda.date)}</span>
             </p>

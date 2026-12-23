@@ -77,3 +77,13 @@ test('consecutive period numbers of one class across a lunch break are two block
   // A timed period never runs on from an untimed one.
   assert.equal(blocksOf('Mon', [p(1, 'A'), p(2, 'A', { start: '09:00', end: '09:50' })]).length, 2);
 });
+
+test('on a Sunday the week ahead is shown, unless the timetable teaches on Sundays', async () => {
+  const { weekDates } = await import('../components/timetable-views');
+  const sunday = new Date(2026, 11, 20, 10);
+  assert.equal(weekDates(sunday).get('Mon')!.getDate(), 21, 'nothing today: next week');
+  const teaching = weekDates(sunday, true);
+  assert.equal(teaching.get('Sun')!.getDate(), 20, 'today keeps its own date');
+  assert.equal(teaching.get('Mon')!.getDate(), 14);
+  assert.equal(weekDates(new Date(2026, 11, 23), true).get('Sun')!.getDate(), 27);
+});

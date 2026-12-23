@@ -8,7 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Attenly',
     description: 'KL University attendance, synced for you, with how many classes you can still skip.',
     start_url: HOME,
-    scope: `${BASE_PATH}/`,
+    // Has to contain start_url, or browsers ignore it and the installed app claims all of yoshik.xyz.
+    scope: HOME,
     display: 'standalone',
     background_color: '#000000',
     theme_color: '#000000',

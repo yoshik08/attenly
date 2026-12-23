@@ -226,8 +226,10 @@ export function summarize(subj: SubjectAttendance, settings: SummarySettings, ti
     }
   } else {
     // Below the condonation line the message names the band, not the target, and counts
-    // the classes to get back to it: the count to the target is far longer.
-    const line = pct < STATUS_AT.condonation ? STATUS_AT.condonation : target;
+    // the classes to get back to it: the count to a target above it is far longer. A target
+    // at or under the band (any from 50 can be set) is the nearer line, so it stays the one named,
+    // agreeing with the card's own "attend N".
+    const line = pct < STATUS_AT.condonation && target > STATUS_AT.condonation ? STATUS_AT.condonation : target;
     const up = line === target ? bestCatchUp(components, 'needed') : catchUpTo(subj, weights, line, components, tcbr, strict);
     if (up) {
       verdict =

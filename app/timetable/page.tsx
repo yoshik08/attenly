@@ -84,7 +84,7 @@ function Timetable() {
   }, [days, timetable]);
 
   const today = WEEK[date.getDay()];
-  const dates = useMemo(() => weekDates(date), [date]);
+  const dates = useMemo(() => weekDates(date, days.includes('Sun')), [date, days]);
   const [picked, setPicked] = useState<string | null>(null);
   const day = picked && days.includes(picked) ? picked : defaultDayOf(days, date);
 

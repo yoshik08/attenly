@@ -155,6 +155,14 @@ test('clearing record copies also drops Feedback runs and Estimate CGPA copies, 
   assert.deepEqual([...storage.map.keys()].sort(), [...keep].sort());
 });
 
+test('removing one account drops that account’s copies and nobody else’s', () => {
+  const mine = ['attenly:rec:v1:9900000001:marks', 'attenly:forecast:9900000001:30:2', 'attenly:estimate:v1:9900000001', 'attenly:feedback:v1:9900000001'];
+  const theirs = ['attenly:rec:v1:99000000012:marks', 'attenly:estimate:v1:9900000002', 'attenly:theme'];
+  for (const k of [...mine, ...theirs]) storage.setItem(k, '1');
+  clearRecordCopies('9900000001');
+  assert.deepEqual([...storage.map.keys()].sort(), [...theirs].sort());
+});
+
 test('freshness: a partial sync is as old as its last read of attendance', () => {
   assert.equal(freshAt(snap()), Date.parse('2026-12-01T10:00:00.000Z'));
   assert.equal(freshAt(snap({ attendanceSyncedAt: '2026-11-30T09:00:00.000Z' })), Date.parse('2026-11-30T09:00:00.000Z'));

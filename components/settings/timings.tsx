@@ -131,7 +131,7 @@ export function TimingsSection() {
               {timings.known.length > 0 ? `Back to the ${timings.programme} bell schedule.` : 'Back to the times your ERP timetable prints, if any.'}
             </p>
           </div>
-          <button type="button" className="btn btn-sm press" disabled={busy !== null} onClick={() => void reset()}>
+          <button type="button" className="btn btn-secondary btn-sm press" disabled={busy !== null} onClick={() => void reset()}>
             {busy === 'reset' ? 'Resetting…' : 'Reset timings'}
           </button>
         </div>

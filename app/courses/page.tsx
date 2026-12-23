@@ -8,6 +8,7 @@ import { Empty, Footnote, PageHeader } from '@/components/page';
 import { Segmented } from '@/components/segmented';
 import { useRecord } from '@/components/records';
 import { RecordLine, RecordProblem, RecordSkeleton, nameCase } from '@/components/record-ui';
+import { personName } from '@/lib/faculty';
 import type { CourseClass } from '@/lib/erp/records-parse';
 
 export default function CoursesPage() {
@@ -298,7 +299,7 @@ function CourseCard({
               {c.section && <span className="mono truncate text-[12px] text-fg-3">{c.section}</span>}
             </span>
             <span className="min-w-0 truncate text-right text-fg-2" title={c.faculty || undefined}>
-              {c.faculty ? nameCase(c.faculty) : '—'}
+              {c.faculty ? personName(c.faculty) : '—'}
             </span>
           </li>
         ))}
