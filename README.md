@@ -1,14 +1,32 @@
-# Attenly
+<p align="center">
+  <a href="https://attenly-kl.vercel.app"><img src="docs/readme/hero.svg" width="100%" alt="Attenly answers one question: can I skip this class? Data Structures, 92%: skippable, miss it and you'd still show 90%. Operating Systems, 85%: go to this one, missing it drops you to 84%"></a>
+</p>
 
-KL University attendance without opening the ERP.
+<h1 align="center">Attenly</h1>
 
-You link your ERP account once. Attenly logs into newerp.kluniversity.in for you, keeps attendance, timetable and CGPA up to date, and tells you how many classes of each type you can still skip, or how many you need to attend to get back above your target.
+<p align="center">
+  <a href="https://attenly-kl.vercel.app"><b>Open Attenly</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/yoshik08/attenly/releases/tag/android-latest">Android app</a>
+  &nbsp;·&nbsp;
+  <a href="#what-it-does">What it does</a>
+  &nbsp;·&nbsp;
+  <a href="#your-password">Your password</a>
+  &nbsp;·&nbsp;
+  <a href="https://attenly-kl.vercel.app/privacy">Privacy</a>
+</p>
+
+**KL University attendance without opening the ERP.** You link your ERP account once. Attenly logs into newerp.kluniversity.in for you, keeps attendance, timetable and CGPA up to date, and tells you how many classes of each type you can still skip, or how many you need to attend to get back above your target.
 
 Use it at [attenly-kl.vercel.app](https://attenly-kl.vercel.app) (also [yoshik.xyz/attenly](https://yoshik.xyz/attenly)). There's an Android build too: `attenly.apk` on the [android-latest release](https://github.com/yoshik08/attenly/releases/tag/android-latest).
 
 It's a student project and has nothing to do with KL University officially.
 
 ## What it does
+
+<p align="center">
+  <img src="docs/readme/screens.svg" width="100%" alt="Attenly's screens with example data: Attendance with the next class and whether it can be skipped, Timetable, Plan the day, Forecast">
+</p>
 
 - Attendance per course: the same percentage the ERP gives each course (lecture 100, tutorial 100, practical 50, skilling 25, rounded up), checked course by course against the ERP's own figures.
 - How many lectures, tutorials, practicals or skilling sessions you can miss before dropping under your target (85% by default, or any number you set, per course if you want).
@@ -22,6 +40,10 @@ It's a student project and has nothing to do with KL University officially.
 - Exact percentages (Settings): the ERP's whole number, or one or two decimals, cut and never rounded.
 - Feedback: fills every pending feedback form with the answer you pick.
 - Dark, light and OLED themes (a light/dark switch at the top right), and an iOS widget through Scriptable.
+
+<p align="center">
+  <img src="docs/readme/captcha.svg" width="100%" alt="You never type the captcha: a small model on the server reads it, letter by letter">
+</p>
 
 The login captcha is read by a small model that runs on the server, so you never type it.
 
