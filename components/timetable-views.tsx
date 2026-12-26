@@ -435,9 +435,9 @@ export function DayAgenda({
                   <span className="min-w-0">
                     <span className="flex items-center gap-2">
                       <span className="hue-ink text-[15.5px] font-semibold leading-snug">{c?.title ?? b.code}</span>
-                      {live && <span className="shrink-0 rounded-full bg-fg px-2 py-0.5 text-[10.5px] font-bold text-black">Now</span>}
                     </span>
                     <span className="hue-meta mt-1 block text-[13px]">
+                      {live && <span className="mr-1.5 inline-block rounded-full bg-fg px-2 align-[1px] text-[10.5px] font-bold leading-[17px] text-black">Now</span>}
                       {typeLabel(b.type)}
                       {where.room ? (
                         <>

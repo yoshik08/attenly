@@ -1,8 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { WarningCircle, type Icon as PhosphorIcon } from '@/components/icons';
+import type { ComponentType, ReactNode } from 'react';
+import { WarningCircle } from '@/components/icons';
 import { cn } from './cn';
+import type { NavIconProps } from './nav-icons';
 import { TermChange } from './term-picker';
 
 /** One large title per screen, its context line, and the screen's own controls. */
@@ -91,7 +92,7 @@ export function Empty({
   action,
   className,
 }: {
-  icon?: PhosphorIcon;
+  icon?: ComponentType<NavIconProps>;
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
@@ -99,7 +100,7 @@ export function Empty({
 }) {
   return (
     <div className={cn('card mt-8 flex flex-col items-start p-6 lg:p-8', className)}>
-      {Icon && <Icon size={22} className="mb-3 text-fg-3" aria-hidden />}
+      {Icon && <Icon size={24} className="mb-3 text-fg-3" aria-hidden />}
       <p className="text-[17px] font-semibold">{title}</p>
       {children && <div className="mt-1.5 max-w-[56ch] text-[14px] leading-relaxed text-fg-2 pretty">{children}</div>}
       {action && <div className="mt-5">{action}</div>}

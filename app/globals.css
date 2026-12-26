@@ -217,6 +217,8 @@ body {
   font-size: 15px;
   font-weight: 430;
   font-kerning: normal;
+  /* Archivo kerns the space after P, F, K, Y, k and r down by up to a fifth: "ERP just" read as "ERPjust". */
+  word-spacing: 0.05em;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -252,6 +254,7 @@ a {
 }
 button {
   cursor: pointer;
+  word-spacing: inherit;
 }
 button:disabled {
   cursor: not-allowed;
@@ -294,6 +297,11 @@ button:disabled {
   letter-spacing: -0.025em;
   line-height: 0.92;
 }
+/* Tightened letters take the spaces with them. */
+.display,
+.h2 {
+  word-spacing: 0.09em;
+}
 .wordmark {
   font-family: var(--font-display);
   font-variation-settings: "wdth" 125;
@@ -305,6 +313,7 @@ button:disabled {
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  word-spacing: 0;
   letter-spacing: -0.01em;
 }
 .tnum {
@@ -562,7 +571,13 @@ button:disabled {
   opacity: 0.5;
   box-shadow: none;
 }
-.btn-primary {
+/* Waiting for something to save: quiet, not a grey slab brighter than everything around it. */
+.btn-primary:disabled {
+  opacity: 1;
+  background: rgb(var(--ink) / 0.07);
+  color: var(--color-fg-3);
+}
+.btn-primary:not(:disabled) {
   background: var(--color-fg);
   color: var(--bg);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.16), 0 2px 5px rgb(0 0 0 / 0.14);

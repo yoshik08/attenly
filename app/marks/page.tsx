@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CaretDown, Exam, MapPin, Notebook } from '@/components/icons';
+import { ArrowRight, CaretDown, MapPin } from '@/components/icons';
+import { BookletsIcon, MarksIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -87,7 +88,7 @@ function Marks() {
         sub={<RecordLine fetchedAt={rec.fetchedAt} loading={rec.loading} onRefresh={rec.refresh} />}
       />
       {years.length > 0 && selAy && (
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-6 flex flex-col items-start gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <Segmented
             label="Year"
             value={selAy}
@@ -118,7 +119,7 @@ function Marks() {
           <RecordSkeleton cards={4} tall />
         ) : courses.length === 0 ? (
           rec.data && (
-            <Empty icon={Notebook} title={`No internal marks on the ERP${term ? ` for ${termLabel(term)}` : ''} yet.`} className="mt-0">
+            <Empty icon={MarksIcon} title={`No internal marks on the ERP${term ? ` for ${termLabel(term)}` : ''} yet.`} className="mt-0">
               Marks appear here as faculty enter them. Pick another semester above to look back.
             </Empty>
           )
@@ -136,7 +137,7 @@ function Marks() {
         className="card press mt-10 flex items-center gap-4 p-5 hover:bg-raised"
       >
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-raised hair">
-          <Exam size={22} className="text-fg" aria-hidden />
+          <BookletsIcon size={24} className="text-fg" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-semibold">Mid-term booklets</span>
@@ -194,7 +195,7 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
   const head = (
     <>
       <span className="min-w-0">
-        <span className="block truncate text-fg-2" title={c.name}>
+        <span className="line-clamp-2 text-fg-2 pretty">
           {c.name}
         </span>
         {undeclared > 0 && (

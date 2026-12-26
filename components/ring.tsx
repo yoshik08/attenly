@@ -56,9 +56,10 @@ export function Ring({
   const cx = size / 2;
   const small = size < 64;
   const inner = size - 2 * (stroke + pad);
-  // Small rings drop the % sign under two decimals: "84.12" alone, the ring already says it's a share.
+  // A small ring's % sign would be 5px tall: it is left to screen readers, the ring already says it's a
+  // share, and the figure takes the room. With decimals it isn't there at all.
   const showSign = !decimals || !small;
-  const fontSize = fitFigure(value, decimals, inner, small, showSign);
+  const fontSize = fitFigure(value, decimals, inner, small, showSign && !small);
 
   // Notch: a short cut across the ring at the target, plus a tick just outside it.
   let notch: { x1: number; y1: number; x2: number; y2: number } | null = null;
@@ -98,7 +99,7 @@ export function Ring({
       <span className="figure relative flex items-start leading-none" style={{ fontSize }}>
         <Figure value={value} suffix="" countUp={countUp} decimals={decimals} fraction />
         {value != null && showSign && (
-          <span className="ml-[1px] mt-[0.08em] font-sans font-semibold text-fg-2" style={{ fontSize: Math.round(fontSize * 0.42) }}>
+          <span className={small ? 'sr-only' : 'ml-[1px] mt-[0.08em] font-sans font-semibold text-fg-2'} style={{ fontSize: Math.round(fontSize * 0.42) }}>
             %
           </span>
         )}
@@ -118,7 +119,7 @@ const FRACTION = 0.5;
  * % sign after it takes 0.41em of the figure plus its 1px gap.
  */
 function fitFigure(value: number | null, decimals: number, inner: number, small: boolean, sign: boolean): number {
-  const base = Math.max(12, Math.round(inner * (small ? 0.4 : 0.36)));
+  const base = Math.max(12, Math.round(inner * (small ? 0.45 : 0.36)));
   if (value == null || !Number.isFinite(value)) return base;
   const text = value.toFixed(decimals);
   const [whole, frac = ''] = text.split('.');

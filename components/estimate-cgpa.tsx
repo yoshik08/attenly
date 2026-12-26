@@ -218,7 +218,7 @@ export function EstimateCgpa({
       </div>
 
       {years.length > 0 && selAy && (
-        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-5 flex flex-col items-start gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <Segmented
             label="Estimate year"
             value={selAy}

@@ -3,7 +3,8 @@
 /** Who is signed in, the linked ERP accounts to switch between, and signing out. */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import { UserCircle, CaretUpDown, Check, IdentificationCard, GearSix, Plus, SignOut } from '@/components/icons';
+import { UserCircle, CaretUpDown, Check, Plus, SignOut } from '@/components/icons';
+import { ProfileIcon, SettingsIcon } from '@/components/nav-icons';
 import { useStoreData } from './store';
 import { Popover, Sheet } from './overlay';
 import { LinkForm } from './link-form';
@@ -62,7 +63,7 @@ export function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Account" placement={variant === 'side' ? 'up' : 'down'}>
         <div className="flex items-center gap-3 px-4 pb-3 pt-4">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-raised-2 to-raised text-[14px] font-bold hair">
-            {local ? <IdentificationCard size={20} aria-hidden /> : initials}
+            {local ? <ProfileIcon size={20} aria-hidden /> : initials}
           </span>
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold">{local ? 'Signed in without Google' : name}</p>
@@ -120,7 +121,7 @@ export function AccountMenu({ variant }: { variant: 'bar' | 'side' }) {
             onClick={() => setOpen(false)}
             className="press flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left text-[15px] hover:bg-white/[0.05]"
           >
-            <GearSix size={18} aria-hidden className="text-fg-2" /> Settings
+            <SettingsIcon size={20} aria-hidden className="text-fg-2" /> Settings
           </Link>
         </div>
         <div className="hair-t p-3">

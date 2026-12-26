@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowsClockwise, Books, ClockCounterClockwise } from '@/components/icons';
+import { ArrowsClockwise, ClockCounterClockwise } from '@/components/icons';
+import { CoursesIcon } from '@/components/nav-icons';
 import { useStoreData, useSyncStatus, type Linked } from '@/components/store';
 import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';
@@ -140,7 +141,7 @@ function Attendance() {
         {summaries.length === 0 ? (
           !snapshot.issues?.attendance && (
             <Empty
-              icon={Books}
+              icon={CoursesIcon}
               title={`The ERP shows no attendance for ${termLabel || 'this term'}.`}
               action={
                 <Link href="/settings#semester" className="btn btn-secondary btn-sm press">

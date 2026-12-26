@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarX, Plus, X } from '@/components/icons';
+import { Plus, X } from '@/components/icons';
+import { HolidaysIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { BootScreen, LoadError } from '@/components/states';
 import { FirstLink, SignIn } from '@/components/gate';
@@ -258,7 +259,7 @@ function Holidays() {
             {upcoming.length === 0 ? (
               <div className="card mt-4 flex items-center gap-3 p-4 sm:p-5">
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-raised hair">
-                  <CalendarX size={20} className="text-fg-2" aria-hidden />
+                  <HolidaysIcon size={24} className="text-fg-2" aria-hidden />
                 </span>
                 <p className="text-[14px] text-fg-2 pretty">No holidays coming up. Add the ones your college declares and the forecast stops counting them.</p>
               </div>
