@@ -7,7 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHandout, parseHandoutList } from '../lib/erp/records-parse';
-import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, pblPlan, project, projectedTotal, splitAnnounced, withPlan, type InternalLike } from '../lib/estimate';
+import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, project, projectedTotal, splitAnnounced, withPlan, type InternalLike } from '../lib/estimate';
+import { HANDOUT_PLANS, handoutPlansFor } from '../lib/handout-plans';
 import type { GradeRow } from '../lib/gpa';
 
 const field = (k: string, v: string) => `<tr><td><strong>${k}</strong></td><td><strong class="course-handout">: ${v}</strong></td></tr>`;
@@ -198,21 +199,24 @@ test('components without a weight on the ERP take it from the handout; the ERP�
   assert.deepEqual(withPlan([unlisted], plan), [unlisted]);
 });
 
-test('a trimester course without a handout takes KL’s one plan for all of them', () => {
-  const weights = (code: string, comps: { name: string; weight?: number | null }[]) => withPlan(comps, pblPlan(code, comps)).map((c) => c.weight ?? null);
-  const genAi = ['MOOCs Completion & Certification', 'In-Term Practical Examination', 'Mid-Term Examination (Descriptive)', 'AI-Enabled Adaptive Learning Engagement', 'Project Continuous Evaluation', 'Skilling Continuous Evaluation'].map((name) => ({ name }));
-  // 6 + 6 + 12 + 20 + 8 + 8 = 60.
-  const unmarked = (list: { name: string }[]) => list.map((c) => ({ ...c, marked: false }));
-  assert.deepEqual(weights('25CS2207E', unmarked(genAi)), [6, 6, 12, 20, 8, 8]);
-  // Two engagement components share the 20 in a way KL doesn't publish: no number for either, nor a guess for the rest.
-  const two = unmarked([...genAi, { name: 'Global Challenges - Participation' }]);
-  assert.deepEqual(weights('25CS2207E', two), [6, 6, 12, null, 8, null, null]);
-  // The weights already known (the ERP's, a handout's) stand; a course that comes to more than 60 isn't on this plan.
-  assert.deepEqual(weights('25CS2207E', [{ name: 'Mid-Term Examination (Descriptive)', weight: 20, marked: false } as { name: string; weight: number }, ...unmarked(genAi).slice(0, 1)]), [20, 6]);
-  assert.deepEqual(pblPlan('25CS2207E', [{ name: 'Lab', weight: 55 }, { name: 'MOOCs Evaluation' }]), []);
-  // Semester courses have their own plans.
-  assert.deepEqual(pblPlan('25UC0037', genAi), []);
-  // A mid-term still being marked is weighed by it too.
-  const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 12.5, max: 45, weight: null, weighted: null };
-  assert.equal(withPlan([mid], pblPlan('25CS2207E', [mid]))[0].weighted, 3.333);
+test('copied handout plans: each course’s internals come to 60, and the names are the ERP’s', () => {
+  for (const [code, plan] of Object.entries(HANDOUT_PLANS)) assert.equal(plan.reduce((a, p) => a + p.weight, 0), 60, code);
+  // Generative AI as the ERP lists it, its mid-term still being marked.
+  const names = ['MOOCs Completion & Certification', 'In-Term Practical Examination', 'Mid-Term Examination (Descriptive)', 'AI-Enabled Adaptive Learning Engagement', 'Project Continuous Evaluation', 'Skilling Continuous Evaluation'];
+  const comps = names.map((name) => ({ name, marked: false, ...(name.startsWith('Mid') && { marked: true, summed: true, total: 12.5, max: 45, weight: null, weighted: null }) }));
+  const out = withPlan(comps, HANDOUT_PLANS['25CS2207E']) as { weight?: number | null; weighted?: number | null }[];
+  assert.deepEqual(out.map((c) => c.weight), [6, 6, 12, 20, 8, 8]);
+  assert.equal(out[2].weighted, 3.333);
+});
+
+test('copied handout plans are for Y25 trimester students in Even Sem 2026-2027 only', () => {
+  const term = { yearLabel: '2026-2027', semester: 'Even Sem' };
+  const mine = ['25CS2205E', '25CS2206E', '25CS2207E', '25CS2208E', '25UC0032E', '25UC0037'];
+  assert.equal(handoutPlansFor(term, mine), HANDOUT_PLANS);
+  // Another term or year; another batch; a semester student, even with one trimester elective; no term.
+  assert.deepEqual(handoutPlansFor({ ...term, semester: 'Odd Sem' }, mine), {});
+  assert.deepEqual(handoutPlansFor({ ...term, yearLabel: '2027-2028' }, mine), {});
+  assert.deepEqual(handoutPlansFor(term, ['26CS1101E', '26CS1102E', '25CS2207E']), {});
+  assert.deepEqual(handoutPlansFor(term, ['25CS2207E', '25CS2210', '25MT2005', '25EC2101']), {});
+  assert.deepEqual(handoutPlansFor(null, mine), {});
 });
