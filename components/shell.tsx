@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStoreData } from './store';
+import { Haptics } from './haptics';
 import { useThemeSync } from './theme';
 import { ThemeToggle } from './theme-toggle';
 import { cn } from './cn';
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       {signedIn && <Dock />}
+      <Haptics />
     </div>
   );
 }

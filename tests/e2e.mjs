@@ -1800,9 +1800,9 @@ test('settings: Remove up next bar takes the bar off Attendance, on this device,
   await page.getByRole('region', { name: 'Up next' }).waitFor();
   await page.goto(`${st.app}/settings#up-next`);
   const sw = page.getByRole('switch', { name: 'Remove up next bar' });
-  assert.equal(await sw.getAttribute('aria-checked'), 'false');
+  assert.equal(await sw.isChecked(), false);
   await sw.click();
-  assert.equal(await sw.getAttribute('aria-checked'), 'true');
+  assert.equal(await sw.isChecked(), true);
   await page.goto(st.app);
   await page.getByRole('article', { name: 'Operating Systems' }).waitFor();
   assert.equal(await page.getByRole('region', { name: 'Up next' }).count(), 0, 'the bar is gone');
@@ -2014,12 +2014,43 @@ test('motion: a ring answers input in 300ms; the first-paint sweep keeps 800ms',
   await ctx.close();
 });
 
+test('vibration: a tap that changes something buzzes, others and the mouse do not, and Settings turns it off', async () => {
+  const { ctx, page } = await ctxFor('main', { hasTouch: true, isMobile: true });
+  await page.addInitScript(() => {
+    window.__buzz = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (p) => (window.__buzz.push(p), true) });
+  });
+  const buzzes = () => page.evaluate(() => window.__buzz.splice(0));
+  await page.goto(`${st.app}/calculator`);
+  const tab = (name) => page.getByRole('tab', { name });
+  await tab('By component').tap();
+  assert.deepEqual(await buzzes(), [10], 'another tab');
+  await tab('By component').tap();
+  await page.getByRole('heading', { name: 'Calculator', exact: true }).tap();
+  assert.deepEqual(await buzzes(), [], 'the tab already open, and plain text');
+  await tab('Attended / total').click();
+  assert.deepEqual(await buzzes(), [], 'a mouse');
+  await page.goto(`${st.app}/settings`);
+  const sw = page.getByRole('switch', { name: 'Vibrate on touch' });
+  await sw.tap();
+  assert.equal(await sw.isChecked(), false);
+  await buzzes();
+  await page.reload();
+  assert.equal(await sw.isChecked(), false, 'kept on this device');
+  await page.getByRole('tab', { name: '1 decimal' }).tap();
+  assert.deepEqual(await buzzes(), [], 'off');
+  await sw.tap();
+  await page.getByRole('tab', { name: 'Whole' }).tap();
+  assert.deepEqual(await buzzes(), [10], 'on again');
+  await ctx.close();
+});
+
 test('motion: the settings switch eases its press like every other control', async () => {
   const { ctx, page } = await ctxFor('main');
   await page.goto(`${st.app}/settings`);
   const sw = page.getByRole('switch', { name: 'Leave out classes held before I registered' });
   await sw.waitFor();
-  const t = await sw.evaluate((el) => {
+  const t = await sw.locator('..').evaluate((el) => {
     const cs = getComputedStyle(el);
     // Split on the commas between transitions, not the ones inside cubic-bezier(…).
     const list = (v) => v.split(/,(?![^(]*\))/).map((s) => s.trim());

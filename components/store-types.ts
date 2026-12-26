@@ -26,6 +26,8 @@ export interface Settings {
   tcbr: TcbrSettings;
   /** Settings → Up next: the Up next bar on Attendance is removed. */
   hideUpNext: boolean;
+  /** Settings → Vibration: a short buzz when a tap changes something (Android). On by default. */
+  haptics: boolean;
   /**
    * Settings → Exact percentages: figures to one or two decimals (cut, never rounded) instead of the
    * ERP's rounded-up whole number, and bands, budgets and verdicts go by the exact figure. Off by default.

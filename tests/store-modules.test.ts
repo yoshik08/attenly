@@ -89,6 +89,7 @@ test('settings: nothing saved is the defaults; saved values are read back and cl
   assert.deepEqual(s.courseTargets, { A: 90, C: 50 }, 'unreadable targets dropped, out-of-range ones clamped');
   assert.deepEqual(s.weights, { L: 100, T: DEFAULT_SETTINGS.weights.T, P: 50, S: 25 });
   assert.equal(s.hideUpNext, true);
+  assert.equal(s.haptics, true, 'on for settings saved before it existed');
   assert.deepEqual([s.exactPct, s.pctDecimals], [true, 1]);
 });
 

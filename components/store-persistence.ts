@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weights: DEFAULT_WEIGHTS,
   tcbr: DEFAULT_TCBR,
   hideUpNext: false,
+  haptics: true,
   exactPct: false,
   pctDecimals: 0,
 };
@@ -125,6 +126,7 @@ export function loadSettings(): Settings {
       perCourse: s.tcbr?.perCourse && typeof s.tcbr.perCourse === 'object' ? s.tcbr.perCourse : {},
     },
     hideUpNext: s.hideUpNext === true,
+    haptics: s.haptics !== false,
     // Before 1 and 2 decimals, Exact percentages was one switch that meant two.
     ...decimalsSetting(s.pctDecimals === 1 || s.pctDecimals === 2 || s.pctDecimals === 0 ? s.pctDecimals : s.exactPct === true ? 2 : 0),
   };

@@ -9,6 +9,8 @@ import { SignIn } from '@/components/gate';
 import { PageHeader } from '@/components/page';
 import { COMPONENT_LABELS, COMPONENT_ORDER, DEFAULT_TARGET, DEFAULT_WEIGHTS, TARGETS, pctText, type ComponentKey, type PctDecimals } from '@/lib/math';
 import { Segmented } from '@/components/segmented';
+import { Switch } from '@/components/switch';
+import { useCanBuzz } from '@/components/haptics';
 import { TargetStepper } from '@/components/target-stepper';
 import { courseTitle } from '@/lib/insights';
 import { ConfirmButton, NumberField, Section, targetNote } from '@/components/settings/controls';
@@ -31,6 +33,7 @@ function Settings() {
   const { settings, updateSettings, active, user, snapshot, local } = store;
   const { target, weights, tcbr, courseTargets } = settings;
   const [customOpen, setCustomOpen] = useState(false);
+  const canBuzz = useCanBuzz();
   const customTarget = customOpen || !TARGETS.includes(target);
   const setCourseTarget = (code: string, v: number | null) => {
     const next = { ...courseTargets };
@@ -67,14 +70,7 @@ function Settings() {
             <span id="hide-up-next-label" className="text-[15px] font-medium">
               Remove up next bar
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.hideUpNext}
-              aria-labelledby="hide-up-next-label"
-              onClick={() => updateSettings({ hideUpNext: !settings.hideUpNext })}
-              className="switch press"
-            />
+            <Switch checked={settings.hideUpNext} onChange={(hideUpNext) => updateSettings({ hideUpNext })} labelledBy="hide-up-next-label" />
           </div>
         </div>
         {settings.hideUpNext && (
@@ -87,6 +83,19 @@ function Settings() {
           </p>
         )}
       </Section>
+
+      {canBuzz && (
+        <Section title="Vibration" note="A short buzz when a tap changes something, and when a sync you started ends. On this device.">
+          <div className="grouped">
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+              <span id="haptics-label" className="text-[15px] font-medium">
+                Vibrate on touch
+              </span>
+              <Switch checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} labelledBy="haptics-label" />
+            </div>
+          </div>
+        </Section>
+      )}
 
       <Section
         id="exact"
@@ -237,14 +246,7 @@ function Settings() {
         <div className="grouped">
           <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
             <span id="tcbr-label" className="text-[15px] font-medium">Leave out classes held before I registered</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={tcbr.enabled}
-              aria-labelledby="tcbr-label"
-              onClick={() => updateSettings({ tcbr: { ...tcbr, enabled: !tcbr.enabled } })}
-              className="switch press"
-            />
+            <Switch checked={tcbr.enabled} onChange={(enabled) => updateSettings({ tcbr: { ...tcbr, enabled } })} labelledBy="tcbr-label" />
           </div>
           {tcbr.enabled && (snapshot?.attendance ?? []).length === 0 && (
             <p className="px-4 py-3.5 text-[14px] text-fg-2 sm:px-5">Courses appear here after your first sync.</p>

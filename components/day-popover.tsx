@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePresence } from './overlay';
+import { buzz } from './haptics';
 import { cn } from './cn';
 
 const PAD = 12;
@@ -204,7 +205,7 @@ export function useHold(onHold: (el: HTMLElement) => void, ms = 420) {
     (el: HTMLElement) => {
       cancel();
       fired.current = true;
-      navigator.vibrate?.(8);
+      buzz('hold');
       fire.current(el);
     },
     [cancel],
