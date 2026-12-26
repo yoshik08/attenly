@@ -1480,3 +1480,113 @@ select optgroup {
     animation: none !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Desktop monitors with few pixels per inch                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * On a 1x monitor a letter is only 6 to 9 pixels tall, and a size that puts its top between two
+ * pixels blurs every line: Archivo is at its softest at 12 to 12.5px and at 14 to 14.5px. Its small
+ * letters are 0.526 of the font size, so these sizes make them whole pixels: 6, 7, 8 and 9 tall.
+ * The text is also a little heavier and brighter, since thin grey strokes fade at one pixel.
+ * Phones and high-density screens keep the sizes the components ask for.
+ */
+@media (min-width: 1024px) and (max-resolution: 1.4dppx) {
+  :root {
+    --t-xs: 11.3px;
+    --t-sm: 13.2px;
+    --t-md: 15.2px;
+    --t-lg: 17.1px;
+  }
+  :root:not([data-theme="light"]) {
+    --fg-2: #c6c6ce;
+    --fg-3: #aaaab4;
+  }
+  body {
+    font-size: var(--t-md);
+    font-weight: 465;
+    letter-spacing: 0.004em;
+    /* macOS thins "antialiased" text, which only suits a Retina screen. */
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
+  .side-link {
+    font-size: var(--t-md);
+    font-weight: 540;
+  }
+  /* One unit of the drawing (components/nav-icons.tsx) to one pixel. */
+  .side-link svg {
+    width: 24px;
+    height: 24px;
+  }
+  .band,
+  .more-count {
+    font-size: var(--t-xs);
+  }
+  .chip,
+  .label {
+    font-size: var(--t-sm);
+  }
+  .btn,
+  .btn-sm,
+  .t-tab {
+    font-size: var(--t-md);
+  }
+  .btn-lg {
+    font-size: var(--t-lg);
+  }
+  /* Above the utilities, below the component classes, as those already are to each other. */
+  @layer low-density {
+    .text-\[10px\],
+    .text-\[10\.5px\],
+    .text-\[11px\],
+    .text-\[11\.5px\] {
+      font-size: var(--t-xs);
+    }
+    .text-\[12px\],
+    .text-\[12\.5px\],
+    .text-\[13px\],
+    .text-\[13\.5px\] {
+      font-size: var(--t-sm);
+    }
+    .text-\[14px\],
+    .text-\[14\.5px\],
+    .text-\[15px\] {
+      font-size: var(--t-md);
+    }
+    .text-\[16px\],
+    .text-\[17px\] {
+      font-size: var(--t-lg);
+    }
+  }
+}
+/* Windows at 125%: the same, for letters 8, 9, 10 and 11 pixels tall. */
+@media (min-width: 1024px) and (min-resolution: 1.2dppx) and (max-resolution: 1.3dppx) {
+  :root {
+    --t-xs: 12.1px;
+    --t-sm: 13.7px;
+    --t-md: 15.2px;
+    --t-lg: 16.7px;
+  }
+}
+/* A big 1x monitor is read from further away and has room to spare: every step is one pixel taller. */
+@media (min-width: 1600px) and (max-resolution: 1.15dppx) {
+  :root {
+    --t-xs: 13.2px;
+    --t-sm: 15.2px;
+    --t-md: 17.1px;
+    --t-lg: 19px;
+  }
+  .h2 {
+    font-size: 23px;
+  }
+  .side-link {
+    font-size: 16.6px;
+    min-height: clamp(26px, calc((100dvh - 312px) / 16), 38px);
+  }
+  /* "Term3 24–25" under its bar on CGPA. */
+  .sgpa-col {
+    max-width: 92px;
+  }
+}
