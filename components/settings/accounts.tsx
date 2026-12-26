@@ -2,7 +2,8 @@
 
 /** Settings → ERP accounts. */
 import { useState } from 'react';
-import { IdentificationCard, Lightning, PencilSimple, Plus, Stop } from '@/components/icons';
+import { Lightning, PencilSimple, Plus, Stop } from '@/components/icons';
+import { ProfileIcon } from '@/components/nav-icons';
 import { useStore, useStoreData } from '@/components/store';
 import type { AccountView } from '@/lib/db/users';
 import { Sheet } from '@/components/overlay';
@@ -100,7 +101,7 @@ export function AccountsSection() {
               <li key={a.universityId} className="card p-4 sm:p-5">
                 <div className="flex items-start gap-3.5">
                   <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-raised hair">
-                    <IdentificationCard size={22} className="text-fg-2" aria-hidden />
+                    <ProfileIcon size={24} className="text-fg-2" aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">
                     {naming === a.universityId ? (
@@ -121,7 +122,7 @@ export function AccountsSection() {
                           )}
                           <button
                             type="button"
-                            className="press -my-1 inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12.5px] font-medium text-fg-3 hover:bg-raised hover:text-fg"
+                            className="press -my-1 inline-flex h-7 items-center gap-1 rounded-full px-2 max-sm:-ml-2 text-[12.5px] font-medium text-fg-3 hover:bg-raised hover:text-fg"
                             onClick={() => setNaming(a.universityId)}
                             aria-label={a.label ? `Rename ${a.label} (${a.universityId})` : `Add nickname for ${a.universityId}`}
                           >

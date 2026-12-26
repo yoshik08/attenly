@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { GoogleLogo, IdentificationCard } from '@/components/icons';
+import { GoogleLogo } from '@/components/icons';
+import { ProfileIcon } from '@/components/nav-icons';
 import { CANONICAL_ORIGIN, HOME } from '@/lib/api';
 import { LinkForm } from './link-form';
 import { Sheet } from './overlay';
@@ -139,7 +140,7 @@ export function SignIn() {
             aria-haspopup="dialog"
             className="btn btn-secondary btn-lg press w-full"
           >
-            <IdentificationCard size={19} aria-hidden />
+            <ProfileIcon size={20} aria-hidden />
             Sign in without Google
           </button>
         </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Books } from '@/components/icons';
+import { CoursesIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -164,7 +164,7 @@ function Courses() {
       <RecordProblem error={rec.error} code={rec.code} hasData={Boolean(rec.data)} />
 
       {years.length > 0 && sel && (
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-6 flex flex-col items-start gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <Segmented
             label="Year"
             value={sel.year}
@@ -185,11 +185,11 @@ function Courses() {
       {!rec.data && rec.loading ? (
         <RecordSkeleton cards={4} />
       ) : !rec.data ? null : classes.length === 0 ? (
-        <Empty icon={Books} title="No courses on the ERP yet.">
+        <Empty icon={CoursesIcon} title="No courses on the ERP yet.">
           Your courses, with their sections and faculty, show up here once the ERP maps them to you.
         </Empty>
       ) : groups.length === 0 ? (
-        <Empty icon={Books} title="No courses on the ERP for this term." />
+        <Empty icon={CoursesIcon} title="No courses on the ERP for this term." />
       ) : (
         <>
           {yearInfo && sel && (

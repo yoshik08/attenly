@@ -1,7 +1,8 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Bus, ChatsCircle, IdentificationCard } from '@/components/icons';
+import { Bus, ChatsCircle } from '@/components/icons';
+import { ProfileIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -47,7 +48,7 @@ function Profile() {
           <div className="mt-7 grid items-start gap-3 md:grid-cols-2 lg:gap-4">
             <section className="card rise p-5 lg:p-6" aria-label="Academic" style={{ '--i': 0 } as CSSProperties}>
               <p className="flex items-center gap-2 text-[13px] font-semibold text-fg-2">
-                <IdentificationCard size={17} weight="fill" aria-hidden /> Academic
+                <ProfileIcon size={18} weight="fill" aria-hidden /> Academic
               </p>
               <dl className="mt-3">
                 {[

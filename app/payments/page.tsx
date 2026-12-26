@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleNotch, Printer, Receipt } from '@/components/icons';
+import { CircleNotch, Printer } from '@/components/icons';
+import { PaymentsIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Sheet } from '@/components/overlay';
@@ -106,7 +107,7 @@ function Payments() {
       {ledger.length > 0 && <FeeLedger ledger={ledger} />}
 
       {orders.length === 0 ? (
-        <Empty icon={Receipt} title="No online fee orders in the ERP yet.">
+        <Empty icon={PaymentsIcon} title="No online fee orders in the ERP yet.">
           Online payments come from the ERP&rsquo;s fee orders and are read on every sync.
         </Empty>
       ) : (
@@ -133,7 +134,7 @@ function Payments() {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="figure text-[22px]">{money(o.amount)}</p>
-                  <p className="mt-1 text-[12px] text-fg-3 tnum">{o.orderDate}</p>
+                  <p className="mt-1 text-[12px] text-fg-3 tnum">{fmtDate(o.orderDate)}</p>
                 </div>
               </div>
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 hair-t pt-3.5">

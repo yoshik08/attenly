@@ -1,7 +1,8 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { ArrowSquareOut, Megaphone } from '@/components/icons';
+import { ArrowSquareOut } from '@/components/icons';
+import { CircularsIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -59,7 +60,7 @@ function Circulars() {
         <RecordSkeleton cards={4} />
       ) : list.length === 0 ? (
         rec.data && (
-          <Empty icon={Megaphone} title="No circulars for you on the ERP.">
+          <Empty icon={CircularsIcon} title="No circulars for you on the ERP.">
             The registrar&rsquo;s circulars addressed to you show up here.
           </Empty>
         )

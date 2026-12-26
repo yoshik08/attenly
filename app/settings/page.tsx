@@ -123,7 +123,7 @@ function Settings() {
       <Section
         id="target"
         title="Target attendance"
-        note="Every budget, ring and verdict in the app aims at this. The college's bands (85, 75, 65) don't change."
+        note="Every budget, ring and verdict in the app aims at this. The college’s bands (85, 75, 65) don’t change."
       >
         <div className="card p-4 sm:p-5">
         <Segmented

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ChatCircleText, CheckCircle, CircleNotch, XCircle, ClockCounterClockwise } from '@/components/icons';
+import { CheckCircle, CircleNotch, XCircle } from '@/components/icons';
+import { FeedbackIcon, HistoryIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, Notice, PageHeader } from '@/components/page';
@@ -155,7 +156,7 @@ function Feedback() {
         }
         actions={
           <button type="button" className="btn btn-primary" onClick={force} disabled={busy || !active}>
-            {busy ? <CircleNotch size={18} className="spin" aria-hidden /> : <ChatCircleText size={18} weight="fill" aria-hidden />}
+            {busy ? <CircleNotch size={18} className="spin" aria-hidden /> : <FeedbackIcon size={20} weight="fill" aria-hidden />}
             {busy ? 'Submitting…' : 'Force submit'}
           </button>
         }
@@ -206,7 +207,7 @@ function Feedback() {
         {!busy && run && !failure && (
           <div className="mt-6">
             {results.length === 0 ? (
-              <Empty icon={ChatCircleText} title="No feedback forms are open on the ERP." className="mt-0">
+              <Empty icon={FeedbackIcon} title="No feedback forms are open on the ERP." className="mt-0">
                 When the university opens feedback for your courses, press Force submit again.
               </Empty>
             ) : allGood ? (
@@ -231,7 +232,7 @@ function Feedback() {
       {!busy && results.length > 0 && <ResultList results={results} />}
 
       {!run && !busy && !failure && (
-        <Empty icon={ClockCounterClockwise} title="Nothing submitted from this device yet.">
+        <Empty icon={HistoryIcon} title="Nothing submitted from this device yet.">
           Force submit files every pending form under Feedback → Submit with &ldquo;{answer}&rdquo; for each question. Forms already filed are skipped.
         </Empty>
       )}

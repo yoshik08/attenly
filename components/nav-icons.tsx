@@ -29,7 +29,7 @@ interface Drawing {
 
 export interface NavIconProps {
   size: number;
-  weight: 'regular' | 'fill';
+  weight?: 'regular' | 'fill';
   className?: string;
   'aria-hidden'?: boolean;
 }
@@ -38,7 +38,7 @@ const stroke = (d: string | undefined, width: number, color: string, cap: 'round
   d && <path d={d} fill="none" stroke={color} strokeWidth={width} strokeLinecap={cap} strokeLinejoin="round" />;
 
 function navIcon(d: Drawing) {
-  return function NavIcon({ size, weight, ...props }: NavIconProps) {
+  return function NavIcon({ size, weight = 'regular', ...props }: NavIconProps) {
     // The sidebar and the dock are both in the page: each copy's cut-outs need an id of their own.
     const id = useId();
     const ink = 'currentColor';

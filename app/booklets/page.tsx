@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState, type CSSProperties } from 'react';
-import { CaretDown, Exam, FilePdf } from '@/components/icons';
+import { CaretDown, FilePdf } from '@/components/icons';
+import { BookletsIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader } from '@/components/page';
@@ -60,7 +61,7 @@ function Booklets() {
         <RecordSkeleton cards={4} />
       ) : papers.length === 0 ? (
         rec.data && (
-          <Empty icon={Exam} title="No evaluated answer scripts on the ERP yet.">
+          <Empty icon={BookletsIcon} title="No evaluated answer scripts on the ERP yet.">
             Once a mid-term is evaluated, its scanned booklet and each question&rsquo;s marks show up here.
           </Empty>
         )

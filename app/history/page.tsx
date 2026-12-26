@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ClockCounterClockwise } from '@/components/icons';
+import { HistoryIcon } from '@/components/nav-icons';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Empty, Footnote, PageHeader, TermLine } from '@/components/page';
@@ -158,7 +158,7 @@ function History() {
     return (
       <section className="page-in">
         <PageHeader title="History" sub={<TermLine term={termText(snapshot?.term)} />} />
-        <Empty icon={ClockCounterClockwise} title="No day-by-day records yet.">
+        <Empty icon={HistoryIcon} title="No day-by-day records yet.">
           History is read from each course&rsquo;s attendance register in the ERP, one page per course, on every sync.
           It fills in once the ERP has recorded a class this semester.
         </Empty>
@@ -270,7 +270,7 @@ function History() {
                   <span className="flex min-w-0 items-center gap-3.5">
                     <span className="figure w-6 shrink-0 text-center text-[17px] text-fg-2">{r.period || '—'}</span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-semibold">{r.title}</span>
+                      <span className="line-clamp-2 text-[14px] font-semibold leading-snug">{r.title}</span>
                       <span className="block truncate text-[12px] text-fg-3">
                         <span className="mono">{r.code}</span>
                         {r.component ? ` · ${COMPONENT_LABELS[r.component as ComponentKey] ?? r.component}` : ''}

@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, CalendarBlank, Check, Minus, X } from '@/components/icons';
+import { ArrowCounterClockwise, ArrowRight, Check, Minus, X } from '@/components/icons';
+import { TimetableIcon } from '@/components/nav-icons';
 import { dayOf, holidayOn, roomOn } from '@/lib/prefs';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -157,7 +158,7 @@ function PlanTheDay() {
     return (
       <section className="page-in">
         <PageHeader title="Plan the day" sub={<TermLine term={term} />} />
-        <Empty icon={CalendarBlank} title="The ERP has no timetable for this semester.">
+        <Empty icon={TimetableIcon} title="The ERP has no timetable for this semester.">
           A day can be planned here once your department publishes the timetable.{' '}
           <Link href="/settings#semester" className="link">
             Look at another semester

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowsClockwise, Calculator, GraduationCap } from '@/components/icons';
+import { ArrowsClockwise } from '@/components/icons';
+import { CGPAIcon, CalculatorIcon } from '@/components/nav-icons';
 import { useStoreData, useSyncStatus } from '@/components/store';
 import { DataGate } from '@/components/states';
 import { Figure } from '@/components/motion';
@@ -73,7 +74,7 @@ function Cgpa() {
       aria-controls="estimate-cgpa"
       onClick={() => setEstimating((v) => !v)}
     >
-      <Calculator size={18} aria-hidden />
+      <CalculatorIcon size={20} aria-hidden />
       Estimate CGPA
     </button>
   );
@@ -94,7 +95,7 @@ function Cgpa() {
         <PageHeader title="CGPA" actions={estimateButton} />
         {estimate}
         <Empty
-          icon={GraduationCap}
+          icon={CGPAIcon}
           title="No graded semesters on the ERP yet."
           action={<CheckNow />}
         >
@@ -148,24 +149,25 @@ function Cgpa() {
                   key={t.key}
                   type="button"
                   onClick={() => jump(t.key)}
-                  className="press group flex h-full sgpa-col min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
+                  className="press sgpa-col group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
                     {t.semester} {t.academicYear}, SGPA{pending ? ', not final' : ''}
                   </span>
-                  <span data-tone={pending ? 'condonation' : undefined} className={cn('figure text-[15px]', pending ? 'text-tone' : 'text-fg')}>
+                  <span data-tone={pending ? 'condonation' : undefined} className={cn('figure shrink-0 text-[15px]', pending ? 'text-tone' : 'text-fg')}>
                     {sgpaText(gpa)}
                     {pending && <span aria-hidden>*</span>}
                   </span>
                   <span
                     className={cn(
-                      'w-full rounded-t-[10px] rounded-b-[4px] transition-colors',
+                      'w-full shrink-0 rounded-t-[10px] rounded-b-[4px] transition-colors',
                       t.gpa == null ? 'bg-white/[0.08]' : 'bg-fg/90 shadow-[0_0_24px_rgb(var(--ink)/0.18)] group-hover:bg-fg',
                     )}
-                    style={{ height: `${h}%`, '--i': i } as React.CSSProperties}
+                    // The figure above, the label below and the two gaps take 52px: 10 out of 10 fills the rest.
+                    style={{ height: `calc((100% - 52px) * ${h / 100})`, '--i': i } as React.CSSProperties}
                     data-grow
                   />
-                  <span className="max-w-full truncate text-[11.5px] font-semibold text-fg-2">{shortTerm(t.semester, t.academicYear)}</span>
+                  <span className="max-w-full shrink-0 truncate text-[11.5px] font-semibold text-fg-2">{shortTerm(t.semester, t.academicYear)}</span>
                 </button>
               );
             })}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarBlank } from '@/components/icons';
+import { TimetableIcon } from '@/components/nav-icons';
 import { dayOf, holidayOn } from '@/lib/prefs';
 import { useStoreData } from '@/components/store';
 import { DataGate } from '@/components/states';
@@ -124,7 +124,7 @@ function Timetable() {
     return (
       <section className="page-in">
         <PageHeader title="Timetable" sub={<TermLine term={term} />} />
-        <Empty icon={CalendarBlank} title="The ERP has no timetable for this semester.">
+        <Empty icon={TimetableIcon} title="The ERP has no timetable for this semester.">
           It shows up here after the next sync once your department publishes it.{' '}
           <Link href="/settings#semester" className="link">
             Look at another semester

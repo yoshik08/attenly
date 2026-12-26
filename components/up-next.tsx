@@ -240,7 +240,7 @@ export function UpNext({
               <li key={`${r.p.period}-${r.p.subjectCode}`} data-tone={r.call.tone} className={cn('flex items-center gap-3 py-2.5', i > 0 && 'hair-t')}>
                 <span className="clock w-[calc(62em/13)] shrink-0 whitespace-nowrap text-[13px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn('block truncate text-[14px] font-medium', i === 0 && 'text-fg')}>{r.title}</span>
+                  <span className={cn('line-clamp-2 text-[14px] font-medium leading-snug', i === 0 && 'text-fg')}>{r.title}</span>
                   <span className="block truncate text-[12px] text-fg-3">
                     {COMPONENT_LABELS[r.k]}
                     {r.where.room ? (
