@@ -17,6 +17,7 @@
  */
 import { computeCGPA, computeSGPA, gradePointOf, semesterKey, yearKey, type GradeRow } from './gpa';
 import type { Handout } from './erp/records-parse';
+import { pblBatch } from './program';
 
 /** The parts of an internal course this needs (lib/erp/records-parse.ts InternalCourse). */
 export interface InternalLike {
@@ -160,25 +161,64 @@ export function buildEstimates(internals: InternalLike[], handouts: Handout[], s
 }
 
 /**
- * A course's components with the maximum and weight its handout gives them, for those the ERP
- * has question marks for but no totals yet (`summed`): the weighted marks are then worked out
- * the way the ERP does it, total ÷ maximum × weight. The ERP's own figures are never replaced,
- * and a maximum smaller than the marks is another paper's.
+ * A course's components with the maximum and weight its handout gives them, where the ERP has
+ * none: what an unmarked component is worth, and, for one with question marks but no totals yet
+ * (`summed`), its weighted marks, worked out the way the ERP does it (total ÷ maximum × weight).
+ * The ERP's own figures are never replaced, and a maximum smaller than the marks is another paper's.
  */
-export function withPlan<C extends { name: string; summed?: boolean; total?: number | null; max?: number | null; weight?: number | null; weighted?: number | null }>(
+export function withPlan<C extends { name: string; marked?: boolean; summed?: boolean; total?: number | null; max?: number | null; weight?: number | null; weighted?: number | null }>(
   components: readonly C[],
-  plan: Handout['components'],
+  plan: readonly { name: string; weight: number; max: number | null }[],
 ): C[] {
   const keys = uniqueKeys(components.map((c) => c.name));
   const planKeys = uniqueKeys(plan.map((p) => p.name));
   return components.map((c, i) => {
-    if (!c.summed || c.total == null || c.weighted != null) return c;
     const p = plan[planKeys.indexOf(keys[i])];
     const max = c.max ?? p?.max ?? null;
     const weight = c.weight ?? p?.weight ?? null;
+    if (!c.marked) return weight == null ? c : { ...c, max, weight };
+    if (!c.summed || c.total == null || c.weighted != null) return c;
     if (!max || weight == null || c.total > max) return c;
     return { ...c, max, weight, weighted: Math.round((c.total / max) * weight * 1000) / 1000 };
   });
+}
+
+/** Internals are worth 60 of a trimester course's 100; the term-end exam and project the other 40. */
+const PBL_INTERNALS = 60;
+const PBL_WEIGHTS: readonly { is: RegExp; weight: number }[] = [
+  { is: /^mid[\s-]*term/i, weight: 12 },
+  { is: /^in[\s-]*term practical/i, weight: 6 },
+  { is: /^moocs?\b/i, weight: 6 },
+  { is: /^project continuous/i, weight: 8 },
+  { is: /^practical continuous/i, weight: 8 },
+];
+/** Components the plan prices only together, at 20: how a course with several of them splits it isn't published. */
+const PBL_ENGAGEMENT = /active learning|adaptive learning|global challenges|global certification/i;
+
+/**
+ * What a trimester (PBL) course's components are worth when its handout isn't on the ERP: KL gives
+ * every such course one evaluation plan, "regardless of L-T-P-S configuration" (y25btech.klef.in and
+ * y26btech.klef.in, Evaluation Plans, "Project-Based Learning · Universal"). Components it doesn't
+ * price are left out, and so is every course that isn't a trimester one (its code ends in E).
+ *
+ * Two are read into the plan only when the course then comes to exactly its 60: a lone engagement
+ * component is the whole 20, and a skill course's "Skilling Continuous Evaluation" is its practical one.
+ */
+export function pblPlan(code: string, components: readonly { name: string; weight?: number | null }[]): { name: string; weight: number; max: null }[] {
+  if (!pblBatch([code])) return [];
+  const listed = components.map((c) => c.weight ?? PBL_WEIGHTS.find((w) => w.is.test(c.name.trim()))?.weight ?? null);
+  const alone = (is: RegExp) => components.filter((c) => is.test(c.name)).length === 1;
+  const read = components.map((c, i) => {
+    if (listed[i] != null) return listed[i];
+    if (PBL_ENGAGEMENT.test(c.name) && alone(PBL_ENGAGEMENT)) return 20;
+    if (/^skill(ing)? continuous/i.test(c.name.trim()) && alone(/^\s*(skill(ing)?|practical) continuous/i)) return 8;
+    return null;
+  });
+  const sum = (ws: readonly (number | null)[]) => ws.reduce<number>((a, w) => a + (w ?? 0), 0);
+  const weights = read.every((w) => w != null) && sum(read) === PBL_INTERNALS ? read : listed;
+  // Past 60 the course isn't on this plan.
+  if (sum(weights) > PBL_INTERNALS) return [];
+  return components.flatMap((c, i) => (weights[i] == null ? [] : [{ name: c.name, weight: weights[i], max: null }]));
 }
 
 /** The student's own average so far (percent of the weight marked), as a starting guess. */

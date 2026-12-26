@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHandout, parseHandoutList } from '../lib/erp/records-parse';
-import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, project, projectedTotal, splitAnnounced, withPlan, type InternalLike } from '../lib/estimate';
+import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, pblPlan, project, projectedTotal, splitAnnounced, withPlan, type InternalLike } from '../lib/estimate';
 import type { GradeRow } from '../lib/gpa';
 
 const field = (k: string, v: string) => `<tr><td><strong>${k}</strong></td><td><strong class="course-handout">: ${v}</strong></td></tr>`;
@@ -180,7 +180,7 @@ test('estimate: a course with no handout takes its credits from the programme si
   assert.equal(c.credits, 4);
 });
 
-test('a mid-term out before its maximum and weight takes both from the handout; the ERP’s own figures stay', () => {
+test('components without a weight on the ERP take it from the handout; the ERP’s own figures stay', () => {
   const plan = parseHandout(HANDOUT).components;
   const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 12.5, max: null, weight: null, weighted: null };
   // 12.5 of 45, worth 12.
@@ -190,7 +190,29 @@ test('a mid-term out before its maximum and weight takes both from the handout; 
   assert.deepEqual(withPlan([{ ...mid, total: 50 }], plan), [{ ...mid, total: 50 }]);
   const own = { name: 'Mid-Term Examination (Descriptive)', marked: true, total: 28, max: 45, weight: 20, weighted: 12.444 };
   assert.deepEqual(withPlan([own], plan), [own]);
-  // Not marked at all: nothing to work out.
+  // Not marked yet: what it is worth, and still no marks.
   const none = { name: 'Hackathon', marked: false };
-  assert.deepEqual(withPlan([none], plan), [none]);
+  assert.deepEqual(withPlan([none], plan), [{ ...none, max: 150, weight: 12 }]);
+  assert.deepEqual(withPlan([{ ...none, weight: 10 }], plan), [{ ...none, max: 150, weight: 10 }]);
+  const unlisted = { name: 'Quiz', marked: false };
+  assert.deepEqual(withPlan([unlisted], plan), [unlisted]);
+});
+
+test('a trimester course without a handout takes KL’s one plan for all of them', () => {
+  const weights = (code: string, comps: { name: string; weight?: number | null }[]) => withPlan(comps, pblPlan(code, comps)).map((c) => c.weight ?? null);
+  const genAi = ['MOOCs Completion & Certification', 'In-Term Practical Examination', 'Mid-Term Examination (Descriptive)', 'AI-Enabled Adaptive Learning Engagement', 'Project Continuous Evaluation', 'Skilling Continuous Evaluation'].map((name) => ({ name }));
+  // 6 + 6 + 12 + 20 + 8 + 8 = 60.
+  const unmarked = (list: { name: string }[]) => list.map((c) => ({ ...c, marked: false }));
+  assert.deepEqual(weights('25CS2207E', unmarked(genAi)), [6, 6, 12, 20, 8, 8]);
+  // Two engagement components share the 20 in a way KL doesn't publish: no number for either, nor a guess for the rest.
+  const two = unmarked([...genAi, { name: 'Global Challenges - Participation' }]);
+  assert.deepEqual(weights('25CS2207E', two), [6, 6, 12, null, 8, null, null]);
+  // The weights already known (the ERP's, a handout's) stand; a course that comes to more than 60 isn't on this plan.
+  assert.deepEqual(weights('25CS2207E', [{ name: 'Mid-Term Examination (Descriptive)', weight: 20, marked: false } as { name: string; weight: number }, ...unmarked(genAi).slice(0, 1)]), [20, 6]);
+  assert.deepEqual(pblPlan('25CS2207E', [{ name: 'Lab', weight: 55 }, { name: 'MOOCs Evaluation' }]), []);
+  // Semester courses have their own plans.
+  assert.deepEqual(pblPlan('25UC0037', genAi), []);
+  // A mid-term still being marked is weighed by it too.
+  const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 12.5, max: 45, weight: null, weighted: null };
+  assert.equal(withPlan([mid], pblPlan('25CS2207E', [mid]))[0].weighted, 3.333);
 });

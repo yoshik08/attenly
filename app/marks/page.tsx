@@ -11,7 +11,7 @@ import { Meter, QuestionChip, RecordLine, RecordProblem, RecordSkeleton, fmtDate
 import { Segmented } from '@/components/segmented';
 import { cn } from '@/components/cn';
 import type { InternalComponent, InternalCourse } from '@/lib/erp/records-parse';
-import { handoutsForTerm, withPlan } from '@/lib/estimate';
+import { handoutsForTerm, pblPlan, withPlan } from '@/lib/estimate';
 
 export default function MarksPage() {
   return (
@@ -63,15 +63,18 @@ function Marks() {
     if (next) setPicked({ ay, sem: next.semesterid });
   };
 
-  // Question marks can be out before the ERP gives the exam's weight: the course's handout has
-  // it. Only read when a course needs it.
-  const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => x.summed && x.weighted == null));
+  // The ERP gives a component's weight only with its marks: until then the course's handout has
+  // it, or KL's plan for every trimester course. Not read for a term whose components are all in.
+  const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => x.weight == null));
   const handouts = useRecord('handouts', want, needPlan, { cacheFirst: true });
   const courses = useMemo(() => {
     const list = rec.data?.courses ?? [];
     if (!needPlan) return list;
     const plans = new Map(handoutsForTerm(rec.data?.term, handouts.data).map((h) => [h.code.trim().toUpperCase(), h.components]));
-    return list.map((c) => ({ ...c, components: withPlan(c.components, plans.get(c.code.trim().toUpperCase()) ?? []) }));
+    return list.map((c) => {
+      const components = withPlan(c.components, plans.get(c.code.trim().toUpperCase()) ?? []);
+      return { ...c, components: withPlan(components, pblPlan(c.code, components)) };
+    });
   }, [rec.data, handouts.data, needPlan]);
   const seating = rec.data?.seating ?? [];
 
@@ -141,7 +144,7 @@ function Marks() {
       </Link>
 
       <Footnote>
-        Weighted marks are what count toward the internal total.
+        Weighted marks are what count toward the internal total. A weight the ERP hasn’t declared yet comes from the course handout, or from KL’s evaluation plan for trimester courses.
       </Footnote>
     </div>
   );
@@ -220,7 +223,10 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
           )}
         </span>
       ) : (
-        <span className="shrink-0 text-[12px] text-fg-3">Not marked yet</span>
+        <span className="flex shrink-0 items-baseline gap-2.5 text-fg-3 tnum">
+          <span className="text-[12px]">Awaiting marks</span>
+          {c.weight != null && <span>—/{marks(c.weight)}</span>}
+        </span>
       )}
     </>
   );

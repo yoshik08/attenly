@@ -1163,11 +1163,13 @@ test('marks: internals by component, the exam room, and mid-term papers question
   await page.getByRole('heading', { name: 'Marks', exact: true }).waitFor();
   const daa = page.getByRole('article', { name: 'Design and Analysis of Algorithms' });
   await daa.waitFor();
-  // Mid-term 24/45 → 10.667 of 20; practical 93/100 → 13.95 of 15; MOOCs not marked yet.
+  // Mid-term 24/45 → 10.667 of 20; practical 93/100 → 13.95 of 15; MOOCs still to come, worth 20 on the handout.
   await daa.getByText('24.62', { exact: true }).waitFor();
   await daa.getByText('of 35 so far').waitFor();
   await daa.getByText('2 of 3 components marked').waitFor();
-  await daa.getByText('Not marked yet').waitFor();
+  const moocs = daa.getByRole('listitem').filter({ hasText: 'MOOCs Evaluation' });
+  await moocs.getByText('Awaiting marks').waitFor();
+  await moocs.getByText('—/20', { exact: true }).waitFor();
   // Question-wise marks: "1 C" (0) and "3 B" (-2 on the ERP) were both wrong.
   const midTerm = daa.getByRole('button', { name: /Mid-Term Examination/ });
   await midTerm.click();
