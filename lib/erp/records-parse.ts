@@ -422,19 +422,23 @@ export function parseInternalLinks(html: string): InternalCourseLinks[] {
 export interface ComponentPart {
   /** "1.A", "2", "CO3". */
   label: string;
-  /** Marks scored; null when the question wasn't written (or the cell is blank). 0 is a real 0. */
+  /** Marks scored, 0 when wrong; null while undeclared (or the cell is blank). */
   marks: number | null;
-  /** The ERP marks an unattempted question with a negative number. */
-  notWritten: boolean;
+  /** The ERP prints -1 for a question whose marks it hasn't declared. */
+  undeclared: boolean;
 }
 
 export interface ComponentMarks {
+  /** The ERP's total, or the questions added up while it has none (`summed`). */
   total: number | null;
+  /** Null while the ERP hasn't declared it (it prints -1). */
   max: number | null;
   weight: number | null;
   weighted: number | null;
-  /** Question-wise ("1 A", "2") or outcome-wise ("Co1") marks, as the ERP labels them. */
+  /** Question-wise ("1 A", "2") or outcome-wise ("Co1") marks, as the ERP labels them, in question order. */
   parts: ComponentPart[];
+  /** True when the ERP lists question marks but no total ("A"), so `total` is their sum. */
+  summed?: boolean;
   remarks: string;
 }
 
@@ -451,14 +455,31 @@ export function partLabel(header: string): string | null {
   return q[2] ? `${q[1]}.${q[2].toUpperCase()}` : q[1];
 }
 
-/** A question's cell: a negative number means not written; anything else is the score. */
-export function partMarks(cell: string): { marks: number | null; notWritten: boolean } {
+/** A question's cell: -1 is undeclared, 0 and -2 are both a wrong answer (0), a positive number is the score. */
+export function partMarks(cell: string): { marks: number | null; undeclared: boolean } {
   const n = numOrNull(cell);
-  return n != null && n < 0 ? { marks: null, notWritten: true } : { marks: n, notWritten: false };
+  if (n === -1) return { marks: null, undeclared: true };
+  return { marks: n == null ? null : Math.max(0, n), undeclared: false };
 }
 
-/** One component's marks page (summative "Qp Wise" or formative "Co wise"): a single row. */
-export function parseComponentMarks(html: string): ComponentMarks | null {
+/** A total, maximum or weight: the ERP prints -1 (or "A") until it declares one. */
+function declared(cell: string): number | null {
+  const n = numOrNull(cell);
+  return n != null && n < 0 ? null : n;
+}
+
+/** Every mid-term paper has these nine questions. */
+const MID_TERM_QUESTIONS = ['1.A', '1.B', '1.C', '2.A', '2.B', '2.C', '3.A', '3.B', '3.C'];
+
+/**
+ * One component's marks page (summative "Qp Wise" or formative "Co wise"): a single row.
+ *
+ * Question marks can be out before the rest of the row: Max Marks and Weight then read -1 and
+ * both totals "A". The declared questions are added up in that case. A row with none declared
+ * stays without a total. The ERP also leaves out the columns of questions still to come, so a
+ * mid-term (by `name`) lists the ones missing from its paper as undeclared.
+ */
+export function parseComponentMarks(html: string, name = ''): ComponentMarks | null {
   const g = gridWith(html, ['max marks'], ['weight']);
   if (!g || !g.rows[0]) return null;
   const r = g.rows[0];
@@ -467,12 +488,23 @@ export function parseComponentMarks(html: string): ComponentMarks | null {
     const label = partLabel(h);
     if (label) parts.push({ label, ...partMarks(at(r, i)) });
   });
+  const total = declared(at(r, col(g, 'total marks')));
+  const known = parts.flatMap((p) => p.marks ?? []);
+  const summed = total == null && known.length > 0;
+  if (/mid[\s-]*term/i.test(name) && parts.some((p) => MID_TERM_QUESTIONS.includes(p.label))) {
+    for (const label of MID_TERM_QUESTIONS) {
+      if (!parts.some((p) => p.label === label)) parts.push({ label, marks: null, undeclared: true });
+    }
+  }
+  // The ERP's columns come in no set order ("3 B", "2 A", "1 B").
+  parts.sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
   return {
-    total: numOrNull(at(r, col(g, 'total marks'))),
-    max: numOrNull(at(r, col(g, 'max marks'))),
-    weight: numOrNull(at(r, g.headers.findIndex((h) => lower(h) === 'weight'))),
-    weighted: numOrNull(at(r, col(g, 'weighted'))),
+    total: summed ? known.reduce((a, b) => a + b, 0) : total,
+    max: declared(at(r, col(g, 'max marks'))),
+    weight: declared(at(r, g.headers.findIndex((h) => lower(h) === 'weight'))),
+    weighted: declared(at(r, col(g, 'weighted'))),
     parts,
+    ...(summed && { summed }),
     remarks: at(r, col(g, 'remarks')),
   };
 }
@@ -517,10 +549,10 @@ export function parsePaperList(html: string): PaperRef[] {
 export interface PaperQuestion {
   question: string;
   max: number | null;
-  /** Marks scored; null when not written. 0 is a real 0. */
+  /** Marks scored, 0 when wrong; null while undeclared. */
   got: number | null;
-  /** The ERP marks an unattempted question with a negative number. */
-  notWritten: boolean;
+  /** The ERP prints -1 for a question whose marks it hasn't declared. */
+  undeclared: boolean;
 }
 
 /** One booklet: question-wise maximum and obtained marks. Evaluator names are left out. */
@@ -533,8 +565,8 @@ export function parsePaperQuestions(html: string): PaperQuestion[] {
   if (q < 0 || got < 0) return [];
   return b.rows
     .map((r) => {
-      const { marks, notWritten } = partMarks(r[got] ?? '');
-      return { question: r[q] ?? '', max: numOrNull(r[max]), got: marks, notWritten };
+      const { marks, undeclared } = partMarks(r[got] ?? '');
+      return { question: r[q] ?? '', max: numOrNull(r[max]), got: marks, undeclared };
     })
     .filter((x) => x.question)
     .sort((a, b) => a.question.localeCompare(b.question, 'en', { numeric: true }));

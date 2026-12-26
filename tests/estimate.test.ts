@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHandout, parseHandoutList } from '../lib/erp/records-parse';
-import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, project, projectedTotal, splitAnnounced, type InternalLike } from '../lib/estimate';
+import { averageSoFar, buildEstimates, gradeFor, olderPendingTerms, project, projectedTotal, splitAnnounced, withPlan, type InternalLike } from '../lib/estimate';
 import type { GradeRow } from '../lib/gpa';
 
 const field = (k: string, v: string) => `<tr><td><strong>${k}</strong></td><td><strong class="course-handout">: ${v}</strong></td></tr>`;
@@ -178,4 +178,19 @@ test('estimate: earlier terms with courses still to be declared, newest first, f
 test('estimate: a course with no handout takes its credits from the programme site', () => {
   const [c] = buildEstimates([{ code: '25cs2205e', title: 'AOOP', components: [] }], [], { '25CS2205E': 4 });
   assert.equal(c.credits, 4);
+});
+
+test('a mid-term out before its maximum and weight takes both from the handout; the ERP’s own figures stay', () => {
+  const plan = parseHandout(HANDOUT).components;
+  const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 12.5, max: null, weight: null, weighted: null };
+  // 12.5 of 45, worth 12.
+  assert.deepEqual(withPlan([mid], plan), [{ ...mid, max: 45, weight: 12, weighted: 3.333 }]);
+  // No plan, or a maximum the marks don't fit in: left as they are.
+  assert.deepEqual(withPlan([mid], []), [mid]);
+  assert.deepEqual(withPlan([{ ...mid, total: 50 }], plan), [{ ...mid, total: 50 }]);
+  const own = { name: 'Mid-Term Examination (Descriptive)', marked: true, total: 28, max: 45, weight: 20, weighted: 12.444 };
+  assert.deepEqual(withPlan([own], plan), [own]);
+  // Not marked at all: nothing to work out.
+  const none = { name: 'Hackathon', marked: false };
+  assert.deepEqual(withPlan([none], plan), [none]);
 });

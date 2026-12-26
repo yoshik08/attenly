@@ -11,6 +11,7 @@ import { Meter, QuestionChip, RecordLine, RecordProblem, RecordSkeleton, fmtDate
 import { Segmented } from '@/components/segmented';
 import { cn } from '@/components/cn';
 import type { InternalComponent, InternalCourse } from '@/lib/erp/records-parse';
+import { handoutsForTerm, withPlan } from '@/lib/estimate';
 
 export default function MarksPage() {
   return (
@@ -62,7 +63,16 @@ function Marks() {
     if (next) setPicked({ ay, sem: next.semesterid });
   };
 
-  const courses = rec.data?.courses ?? [];
+  // Question marks can be out before the ERP gives the exam's maximum and weight: the course's
+  // handout has both. Only read when a course needs it.
+  const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => x.summed && x.weighted == null));
+  const handouts = useRecord('handouts', want, needPlan, { cacheFirst: true });
+  const courses = useMemo(() => {
+    const list = rec.data?.courses ?? [];
+    if (!needPlan) return list;
+    const plans = new Map(handoutsForTerm(rec.data?.term, handouts.data).map((h) => [h.code.trim().toUpperCase(), h.components]));
+    return list.map((c) => ({ ...c, components: withPlan(c.components, plans.get(c.code.trim().toUpperCase()) ?? []) }));
+  }, [rec.data, handouts.data, needPlan]);
   const seating = rec.data?.seating ?? [];
 
   return (
@@ -139,8 +149,10 @@ function Marks() {
 
 function InternalCard({ course, index }: { course: InternalCourse; index: number }) {
   const marked = course.components.filter((c) => c.marked);
-  const got = marked.reduce((n, c) => n + (c.weighted ?? 0), 0);
-  const of = marked.reduce((n, c) => n + (c.weight ?? 0), 0);
+  // A component whose questions are out before its weight has nothing to add here yet.
+  const weighed = marked.filter((c) => c.weighted != null);
+  const got = weighed.reduce((n, c) => n + (c.weighted ?? 0), 0);
+  const of = weighed.reduce((n, c) => n + (c.weight ?? 0), 0);
   return (
     <article className="card rise p-5" style={{ '--i': index } as CSSProperties} aria-label={nameCase(course.title)}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">
@@ -153,7 +165,7 @@ function InternalCard({ course, index }: { course: InternalCourse; index: number
         </div>
         <div className="text-right">
           <p className="figure text-[34px] leading-none">{of ? marks(got) : '—'}</p>
-          <p className="mt-1.5 text-[12px] text-fg-3 tnum">{of ? `of ${marks(of)} so far` : 'nothing yet'}</p>
+          <p className="mt-1.5 text-[12px] text-fg-3 tnum">{of ? `of ${marks(of)} so far` : marked.length > 0 ? 'no weight yet' : 'nothing yet'}</p>
         </div>
       </div>
       <ul className="mt-4 flex flex-col gap-1" aria-label={`${nameCase(course.title)}: components`}>
@@ -169,21 +181,38 @@ function InternalCard({ course, index }: { course: InternalCourse; index: number
 function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
   const [open, setOpen] = useState(false);
   const parts = c.marked ? (c.parts ?? []) : [];
-  const unwritten = parts.filter((p) => p.notWritten).length;
+  const undeclared = parts.filter((p) => p.undeclared).length;
   const head = (
     <>
-      <span className="min-w-0 truncate text-fg-2" title={c.name}>
-        {c.name}
+      <span className="min-w-0">
+        <span className="block truncate text-fg-2" title={c.name}>
+          {c.name}
+        </span>
+        {undeclared > 0 && (
+          <span className="block text-[12px] text-fg-3">
+            Halfway through · {parts.length - undeclared} of {parts.length} {/^co/i.test(parts[0].label) ? 'outcomes' : 'questions'} in
+          </span>
+        )}
       </span>
       {c.marked ? (
         <span className="flex shrink-0 items-baseline gap-2.5 tnum">
-          <span className="text-[12px] text-fg-3">
-            {marks(c.total)}/{marks(c.max)}
-          </span>
-          <span className="font-semibold">
-            {marks(c.weighted)}
-            <span className="font-normal text-fg-3">/{marks(c.weight)}</span>
-          </span>
+          {c.weighted != null ? (
+            <>
+              <span className="text-[12px] text-fg-3">
+                {marks(c.total)}/{marks(c.max)}
+              </span>
+              <span className="font-semibold">
+                {marks(c.weighted)}
+                <span className="font-normal text-fg-3">/{marks(c.weight)}</span>
+              </span>
+            </>
+          ) : (
+            // Not weighted yet: the marks themselves, out of the maximum once there is one.
+            <span className="font-semibold">
+              {marks(c.total)}
+              <span className="font-normal text-fg-3">{c.max != null ? `/${marks(c.max)}` : ' marks'}</span>
+            </span>
+          )}
           {parts.length > 0 && (
             <span className="t-acc-chevron self-center text-fg-3" aria-hidden>
               <CaretDown size={11} weight="bold" />
@@ -210,7 +239,7 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
       ) : (
         <div className="flex items-center justify-between gap-3">{head}</div>
       )}
-      {c.marked && <Meter value={c.total} max={c.max} className="mt-1.5" />}
+      {c.marked && c.max != null && <Meter value={c.total} max={c.max} className="mt-1.5" />}
       {parts.length > 0 && (
         <div className="t-acc" data-open={open}>
           <div className="t-acc-panel" id={id}>
@@ -219,13 +248,11 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
                 <div className="pt-2.5">
                   <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                     {parts.map((p) => (
-                      <QuestionChip key={p.label} label={p.label} got={p.marks} notWritten={p.notWritten} />
+                      <QuestionChip key={p.label} label={p.label} got={p.marks} undeclared={p.undeclared} />
                     ))}
                   </div>
-                  {unwritten > 0 && (
-                    <p className="mt-2 text-[12px] text-fg-3">
-                      {unwritten} not written; counted as 0 in the total, as on the ERP.
-                    </p>
+                  {c.summed && (
+                    <p className="mt-2 text-[12px] text-fg-3">Added up from these questions; the ERP hasn’t declared the total yet.</p>
                   )}
                 </div>
               )}

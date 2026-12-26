@@ -159,6 +159,28 @@ export function buildEstimates(internals: InternalLike[], handouts: Handout[], s
   return out;
 }
 
+/**
+ * A course's components with the maximum and weight its handout gives them, for those the ERP
+ * has question marks for but no totals yet (`summed`): the weighted marks are then worked out
+ * the way the ERP does it, total ÷ maximum × weight. The ERP's own figures are never replaced,
+ * and a maximum smaller than the marks is another paper's.
+ */
+export function withPlan<C extends { name: string; summed?: boolean; total?: number | null; max?: number | null; weight?: number | null; weighted?: number | null }>(
+  components: readonly C[],
+  plan: Handout['components'],
+): C[] {
+  const keys = uniqueKeys(components.map((c) => c.name));
+  const planKeys = uniqueKeys(plan.map((p) => p.name));
+  return components.map((c, i) => {
+    if (!c.summed || c.total == null || c.weighted != null) return c;
+    const p = plan[planKeys.indexOf(keys[i])];
+    const max = c.max ?? p?.max ?? null;
+    const weight = c.weight ?? p?.weight ?? null;
+    if (!max || weight == null || c.total > max) return c;
+    return { ...c, max, weight, weighted: Math.round((c.total / max) * weight * 1000) / 1000 };
+  });
+}
+
 /** The student's own average so far (percent of the weight marked), as a starting guess. */
 export function averageSoFar(courses: CourseEstimate[]): number | null {
   let w = 0;

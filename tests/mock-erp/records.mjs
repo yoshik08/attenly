@@ -28,13 +28,19 @@ const NAMES = { '9900000001': 'TEST STUDENT ONE', '9900000002': 'TEST STUDENT TW
 /** Components per course: [name, kind, marks out of 100 or null for "not marked yet"]. */
 /**
  * Components per course: [name, kind, column labels, marks per column (null = not marked yet), max, weight].
- * Like the real ERP, a negative mark means the question wasn't written; 0 is a scored 0.
+ * As on the real ERP, -1 is a question not declared yet; 0 and -2 are both a wrong answer.
  */
 const COMPONENTS = [
   ['Mid-Term Examination (Descriptive)', 'summative', ['1 A', '1 B', '1 C', '2 A', '2 B', '2 C', '3 A', '3 B', '3 C'], [4, 5, 0, 3, 2, 1, 5, -2, 4], 45, 20],
   ['Practical Continuous Evaluation', 'formative', ['Co1', 'Co2', 'Co3', 'Co4', 'Co5', 'Co6'], [15, 16, 14, 17, 15, 16], 100, 15],
   ['MOOCs Evaluation (Certificate + Test)', 'summative', ['1', '2', '3', '4', '5', '6'], null, 100, 20],
 ];
+
+/**
+ * A mid-term released before its totals: the ERP prints the question marks (columns in no set
+ * order, some missing), -1 for the maximum and weight, and "A" for both totals.
+ */
+const UNDECLARED = { code: '24CS2203', component: 0, labels: ['3 B', '2 A', '1 B', '2 C', '2 B', '3 C', '1 C'], parts: [0, 2, 2, 3.5, 4, -2, 1] };
 
 function internalsForm(csrf, years, semesters) {
   return `<form id="acy_sem_form_stude" method="post"><input type="hidden" name="_csrf" value="${csrf}">
@@ -60,10 +66,14 @@ function internalsList(term, yearLabel, semLabel) {
 function componentPage(id, user) {
   const [code, k] = String(id).split('~');
   const [name, kind, labels, parts, max, weight] = COMPONENTS[Number(k)] ?? COMPONENTS[0];
-  const headers = ['Sno', 'Coursecode', 'Coursedesc', 'Remarks', 'Student Uniid', ...labels, 'Max Marks', 'Weight', 'Total Marks', 'Weighted Marks'];
+  const headersFor = (cols) => ['Sno', 'Coursecode', 'Coursedesc', 'Remarks', 'Student Uniid', ...cols, 'Max Marks', 'Weight', 'Total Marks', 'Weighted Marks'];
+  const headers = headersFor(labels);
   const title = `<h4>Student ${name} ${kind === 'summative' ? 'Qp Wise' : ''} Marks</h4>`;
+  if (code === UNDECLARED.code && Number(k) === UNDECLARED.component) {
+    return title + grid(headersFor(UNDECLARED.labels), [[1, code, 'COURSE', '', user, ...UNDECLARED.parts, -1, -1, 'A', 'A']]);
+  }
   if (!parts) return title + grid(headers, []);
-  // The ERP's total counts an unwritten (negative) question as 0.
+  // The ERP's total counts a negative question as 0.
   const total = parts.reduce((a, b) => a + Math.max(0, b), 0);
   return title + grid(headers, [[1, code, 'COURSE', '', user, ...parts, max, weight, total, ((total / max) * weight).toFixed(3)]]);
 }
@@ -138,8 +148,8 @@ function bookletPage(code) {
     ['1.A', 5, code === '24CS2201' ? 4 : 3],
     ['1.B', 7, 6.5],
     ['2.A', 5, 2.5],
-    // Operating Systems: 2.B not written (the ERP's negative mark).
-    ['2.B', 7, code === '24CS2203' ? -2 : 5],
+    // Operating Systems: 2.B not declared yet.
+    ['2.B', 7, code === '24CS2203' ? -1 : 5],
   ];
   // The real page loads the scan with pdf.js from this address; a paper without a scan has none.
   const scan =

@@ -136,7 +136,7 @@ function Booklet({ paper: p, index }: { paper: Paper; index: number }) {
             {open && (
               <div className="grid grid-cols-3 gap-1.5 pt-3.5 sm:grid-cols-4">
                 {p.questions.map((q) => (
-                  <QuestionChip key={q.question} label={q.question} got={q.got} max={q.max} notWritten={q.notWritten} />
+                  <QuestionChip key={q.question} label={q.question} got={q.got} max={q.max} undeclared={q.undeclared} />
                 ))}
               </div>
             )}

@@ -708,9 +708,10 @@ test('CGPA: Estimate CGPA reads internals and handouts and asks for the rest in 
   await page.goto(`${st.app}/cgpa`);
   await page.getByRole('button', { name: 'Estimate CGPA' }).click();
   const est = page.getByRole('region', { name: 'Estimate CGPA' });
-  // Marked so far: mid-term 24/45 of 20 and practicals 93/100 of 15 → 24.62 of 35, a 70% average.
+  // Marked so far: mid-term 24/45 of 20 and practicals 93/100 of 15 → 24.62 of 35 in five courses;
+  // Operating Systems' mid-term is still halfway through, so only its 13.95 of 15 counts → 72%.
   const all = est.getByLabel('Everything not marked yet');
-  await est.getByText('Your internals so far average 70%').waitFor();
+  await est.getByText('Your internals so far average 72%').waitFor();
   const cards = est.locator('article');
   await cards.first().waitFor();
   const n = await cards.count();
@@ -1167,14 +1168,29 @@ test('marks: internals by component, the exam room, and mid-term papers question
   await daa.getByText('of 35 so far').waitFor();
   await daa.getByText('2 of 3 components marked').waitFor();
   await daa.getByText('Not marked yet').waitFor();
-  // Question-wise marks: "1 C" scored 0, "3 B" (a negative mark on the ERP) was not written.
+  // Question-wise marks: "1 C" (0) and "3 B" (-2 on the ERP) were both wrong.
   const midTerm = daa.getByRole('button', { name: /Mid-Term Examination/ });
   await midTerm.click();
   assert.equal(await midTerm.getAttribute('aria-expanded'), 'true');
   const q = (label) => daa.getByText(label, { exact: true }).locator('..');
   await q('Q1.C').getByText('0', { exact: true }).waitFor();
-  await q('Q3.B').getByText('Not written').waitFor();
-  await daa.getByText('1 not written; counted as 0 in the total, as on the ERP.').waitFor();
+  await q('Q3.B').getByText('0', { exact: true }).waitFor();
+  // Question marks out before the maximum, weight and totals (-1 and "A" on the ERP) are added up.
+  const os = page.getByRole('article', { name: 'Operating Systems' });
+  await os.getByText('2 of 3 components marked').waitFor();
+  const early = os.getByRole('button', { name: /Mid-Term Examination/ });
+  // The maximum (45) and weight (20) come from the course's handout: 12.5/45 → 5.556 of 20.
+  await early.getByText('12.5/45').waitFor();
+  await early.getByText('5.56/20').waitFor();
+  await early.getByText('Halfway through · 7 of 9 questions in').waitFor();
+  await early.click();
+  // The whole paper is listed, the two questions the ERP has no column for included.
+  assert.deepEqual(await os.getByText(/^Q\d/).allInnerTexts(), ['Q1.A', 'Q1.B', 'Q1.C', 'Q2.A', 'Q2.B', 'Q2.C', 'Q3.A', 'Q3.B', 'Q3.C']);
+  // 0 and -2 both score 0.
+  for (const [label, shown] of [['Q3.B', '0'], ['Q3.C', '0'], ['Q1.A', 'Undeclared'], ['Q3.A', 'Undeclared']]) {
+    await os.getByText(label, { exact: true }).locator('..').getByText(shown, { exact: true }).waitFor();
+  }
+  await os.getByText('Added up from these questions; the ERP hasn’t declared the total yet.').waitFor();
   const rooms = page.getByRole('region', { name: 'Exam rooms' });
   await rooms.getByText('C-204').waitFor();
   // Another semester has no internals.
@@ -1204,11 +1220,11 @@ test('booklets: marks question by question, and the scan read from the ERP', asy
   assert.equal(res.status(), 200);
   assert.equal(res.headers()['content-type'], 'application/pdf');
   assert.equal((await res.body()).subarray(0, 4).toString(), '%PDF');
-  // A paper the ERP has no scan for says so; its questions still list, including an unwritten one.
+  // A paper the ERP has no scan for says so; its questions still list, including an undeclared one.
   const os = card('Operating Systems');
   await os.getByText('No scan on the ERP').waitFor();
   await os.getByRole('button', { name: '4 questions' }).click();
-  await os.getByText('Not written').waitFor();
+  await os.getByText('Undeclared').waitFor();
   await ctx.close();
 });
 

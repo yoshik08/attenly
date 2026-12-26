@@ -162,7 +162,7 @@ async function readMarks(session: AuthedSession, want: { ay?: string; sem?: stri
   const flat = links.flatMap((c, ci) => c.components.map((comp) => ({ ci, comp })));
   // Credits for the estimate, read alongside the marks; never in the way of them.
   const credits = creditsReader({ waitMs: 4_000 })(links.map((c) => c.code)).catch(() => ({}) as Record<string, number>);
-  const marks = await pool(flat, 6, async ({ comp }) => parseComponentMarks((await erpPage(session, comp.href)).html));
+  const marks = await pool(flat, 6, async ({ comp }) => parseComponentMarks((await erpPage(session, comp.href)).html, comp.name));
   const courses: InternalCourse[] = links.map((c) => ({ code: c.code, title: c.title, components: [] }));
   flat.forEach(({ ci, comp }, i) => {
     const m = marks[i];

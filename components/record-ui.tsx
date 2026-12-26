@@ -122,20 +122,20 @@ export function Meter({ value, max, className }: { value: number | null | undefi
 export const questionLabel = (label: string) => (/^co/i.test(label) ? label.toUpperCase() : `Q${label}`);
 
 /**
- * One question's (or outcome's) marks. A question the student didn't write is shown as
- * such, dashed and dim, so it never reads as a scored 0.
+ * One question's (or outcome's) marks. One the ERP hasn't declared is shown as such,
+ * dashed and dim, so it never reads as a scored 0.
  */
-export function QuestionChip({ label, got, max, notWritten }: { label: string; got: number | null; max?: number | null; notWritten: boolean }) {
+export function QuestionChip({ label, got, max, undeclared }: { label: string; got: number | null; max?: number | null; undeclared: boolean }) {
   return (
     <span
       className={cn(
         'rounded-[10px] px-2.5 py-2 text-center',
-        notWritten ? 'border border-dashed border-white/15' : 'bg-white/[0.04] hair',
+        undeclared ? 'border border-dashed border-white/15' : 'bg-white/[0.04] hair',
       )}
     >
       <span className="block text-[11.5px] text-fg-3">{questionLabel(label)}</span>
-      {notWritten ? (
-        <span className="block whitespace-nowrap text-[12px] font-medium leading-[21px] text-fg-3">Not written</span>
+      {undeclared ? (
+        <span className="block whitespace-nowrap text-[12px] font-medium leading-[21px] text-fg-3">Undeclared</span>
       ) : (
         <span className="block text-[14px] font-semibold tnum">
           {marks(got)}

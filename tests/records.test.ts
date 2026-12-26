@@ -148,7 +148,7 @@ test('internals: component links per course, then each component\'s marks', () =
 
   const head = (parts: string[]) => ['Sno', 'Coursecode', 'Coursedesc', 'Remarks', 'Student Uniid', ...parts, 'Max Marks', 'Weight', 'Total Marks', 'Weighted Marks'];
   const summative = parseComponentMarks(grid(head(['1', '2']), [[1, 'x', 'y', '', 'z', 12, 13, 100, 20, 82, 16.4]]));
-  assert.deepEqual(summative, { total: 82, max: 100, weight: 20, weighted: 16.4, parts: [{ label: '1', marks: 12, notWritten: false }, { label: '2', marks: 13, notWritten: false }], remarks: '' });
+  assert.deepEqual(summative, { total: 82, max: 100, weight: 20, weighted: 16.4, parts: [{ label: '1', marks: 12, undeclared: false }, { label: '2', marks: 13, undeclared: false }], remarks: '' });
   const formative = parseComponentMarks(grid(head(['Co1']), [[1, 'x', 'y', '', 'z', 13, 100, 20, 84, 16.8]]));
   assert.equal(formative?.parts[0].label, 'CO1');
   assert.equal(parseComponentMarks(grid(head(['1']), [])), null);
@@ -214,29 +214,56 @@ test('question columns: "1 A", "1A", "1.A", "2", "Co1" — and nothing else', ()
   for (const h of ['Max Marks', 'Weight', 'Total Marks', 'Student Uniid', 'Sno', '#', '1 AB']) assert.equal(partLabel(h), null, h);
 });
 
-test('a negative mark means not written; 0 is a scored 0', () => {
-  assert.deepEqual(partMarks('-2'), { marks: null, notWritten: true });
-  assert.deepEqual(partMarks('0'), { marks: 0, notWritten: false });
-  assert.deepEqual(partMarks('2.5'), { marks: 2.5, notWritten: false });
-  assert.deepEqual(partMarks(''), { marks: null, notWritten: false });
+test('-1 is undeclared; 0 and -2 are a wrong answer', () => {
+  assert.deepEqual(partMarks('-1'), { marks: null, undeclared: true });
+  assert.deepEqual(partMarks('-2'), { marks: 0, undeclared: false });
+  assert.deepEqual(partMarks('0'), { marks: 0, undeclared: false });
+  assert.deepEqual(partMarks('2.5'), { marks: 2.5, undeclared: false });
+  assert.deepEqual(partMarks(''), { marks: null, undeclared: false });
 });
 
-test('component marks with lettered questions and an unwritten one (as the ERP totals them)', () => {
+test('component marks with lettered questions and a -2 (as the ERP totals them)', () => {
   const head = ['Sno', 'Coursecode', 'Coursedesc', 'Remarks', 'Student Uniid', '1 A', '1 B', '1 C', '2 A', '2 B', '2 C', '3 A', '3 B', '3 C', 'Max Marks', 'Weight', 'Total Marks', 'Weighted Marks'];
   const m = parseComponentMarks(grid(head, [[1, 'x', 'y', '', 'z', 2, 3, 2, 3, 1, 1, 2, -2, 1, 45, 20, 15, 6.667]]));
   assert.equal(m?.parts.length, 9);
-  assert.deepEqual(m?.parts[7], { label: '3.B', marks: null, notWritten: true });
-  assert.deepEqual(m?.parts[0], { label: '1.A', marks: 2, notWritten: false });
+  assert.deepEqual(m?.parts[7], { label: '3.B', marks: 0, undeclared: false });
+  assert.deepEqual(m?.parts[0], { label: '1.A', marks: 2, undeclared: false });
   assert.equal(m?.total, 15);
   assert.equal(m?.max, 45);
   assert.equal(m?.weighted, 6.667);
 });
 
-test('a booklet question marked negative is not written', () => {
-  const html = `<table><thead><tr><th>Question No's</th><th>Max. Marks</th><th>Obtained Marks</th></tr></thead><tbody><tr><td>1.A</td><td>5</td><td>0</td></tr><tr><td>1.B</td><td>7</td><td>-2</td></tr></tbody></table>`;
+test('question marks released before the maximum, weight and totals (-1 and "A") are added up', () => {
+  const head = (...parts: string[]) => ['Sno', 'Coursecode', 'Coursedesc', 'Remarks', 'Student Uniid', ...parts, 'Max Marks', 'Weight', 'Total Marks', 'Weighted Marks'];
+  const cols = head('3 B', '2 A', '1 B', '2 C', '2 B', '3 C', '1 C');
+  const row = [1, 'x', 'y', '', 'z', 0, 2, 2, 3.5, 4, -2, 1];
+  const MID = 'Mid-Term Examination (Descriptive)';
+  const m = parseComponentMarks(grid(cols, [[...row, -1, -1, 'A', 'A']]), MID);
+  assert.equal(m?.total, 12.5);
+  assert.equal(m?.summed, true);
+  assert.deepEqual([m?.max, m?.weight, m?.weighted], [null, null, null]);
+  // The whole mid-term paper in order; 1.A and 3.A have no column on the ERP yet.
+  assert.deepEqual(
+    m?.parts.map((p) => [p.label, p.undeclared ? 'undeclared' : p.marks]),
+    [['1.A', 'undeclared'], ['1.B', 2], ['1.C', 1], ['2.A', 2], ['2.B', 4], ['2.C', 3.5], ['3.A', 'undeclared'], ['3.B', 0], ['3.C', 0]],
+  );
+  // Only a mid-term has that paper; one with its totals declared keeps them.
+  assert.equal(parseComponentMarks(grid(cols, [[...row, -1, -1, 'A', 'A']]), 'Skilling Continuous Evaluation')?.parts.length, 7);
+  const totalled = parseComponentMarks(grid(cols, [[...row, 45, 20, 12.5, 5.556]]), MID);
+  assert.deepEqual([totalled?.parts.length, totalled?.total, totalled?.weighted, totalled?.summed], [9, 12.5, 5.556, undefined]);
+  // A -1 in place of the total is no total either; one the ERP did declare is kept as it is.
+  assert.equal(parseComponentMarks(grid(cols, [[...row, -1, -1, -1, -1]]), MID)?.total, 12.5);
+  const own = parseComponentMarks(grid(head('1', '2'), [[1, 'x', 'y', '', 'z', 4, 5, 45, 20, 10, 4.444]]));
+  assert.deepEqual([own?.total, own?.summed], [10, undefined]);
+  // No question declared: still not marked.
+  assert.equal(parseComponentMarks(grid(head('1', '2'), [[1, 'x', 'y', '', 'z', -1, -1, -1, -1, 'A', 'A']]))?.total, null);
+});
+
+test('a booklet question marked -1 is undeclared', () => {
+  const html = `<table><thead><tr><th>Question No's</th><th>Max. Marks</th><th>Obtained Marks</th></tr></thead><tbody><tr><td>1.A</td><td>5</td><td>0</td></tr><tr><td>1.B</td><td>7</td><td>-1</td></tr></tbody></table>`;
   assert.deepEqual(parsePaperQuestions(html), [
-    { question: '1.A', max: 5, got: 0, notWritten: false },
-    { question: '1.B', max: 7, got: null, notWritten: true },
+    { question: '1.A', max: 5, got: 0, undeclared: false },
+    { question: '1.B', max: 7, got: null, undeclared: true },
   ]);
 });
 
