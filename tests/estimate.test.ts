@@ -183,18 +183,20 @@ test('estimate: a course with no handout takes its credits from the programme si
 
 test('components without a weight on the ERP take it from the handout; the ERP’s own figures stay', () => {
   const plan = parseHandout(HANDOUT).components;
-  const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 12.5, max: null, weight: null, weighted: null };
-  // 12.5 of 45, worth 12.
-  assert.deepEqual(withPlan([mid], plan), [{ ...mid, max: 45, weight: 12, weighted: 3.333 }]);
+  const mid = { name: 'Mid-Term Examination (Descriptive)', marked: true, summed: true, total: 20.5, max: null, weight: null, weighted: null };
+  // 20.5 of 45, worth 12.
+  assert.deepEqual(withPlan([mid], plan), [{ ...mid, max: 45, weight: 12, weighted: 5.467 }]);
   // No plan, or a maximum the marks don't fit in: left as they are.
   assert.deepEqual(withPlan([mid], []), [mid]);
   assert.deepEqual(withPlan([{ ...mid, total: 50 }], plan), [{ ...mid, total: 50 }]);
-  const own = { name: 'Mid-Term Examination (Descriptive)', marked: true, total: 28, max: 45, weight: 20, weighted: 12.444 };
+  const own = { name: 'Mid-Term Examination (Descriptive)', marked: true, total: 30, max: 45, weight: 20, weighted: 13.333 };
   assert.deepEqual(withPlan([own], plan), [own]);
   // Not marked yet: what it is worth, and still no marks.
   const none = { name: 'Hackathon', marked: false };
   assert.deepEqual(withPlan([none], plan), [{ ...none, max: 150, weight: 12 }]);
   assert.deepEqual(withPlan([{ ...none, weight: 10 }], plan), [{ ...none, max: 150, weight: 10 }]);
+  // The -1 an older cached copy kept is no weight.
+  assert.deepEqual(withPlan([{ ...none, max: -1, weight: -1 }], plan), [{ ...none, max: 150, weight: 12 }]);
   const unlisted = { name: 'Quiz', marked: false };
   assert.deepEqual(withPlan([unlisted], plan), [unlisted]);
 });
@@ -203,10 +205,10 @@ test('copied handout plans: each course’s internals come to 60, and the names 
   for (const [code, plan] of Object.entries(HANDOUT_PLANS)) assert.equal(plan.reduce((a, p) => a + p.weight, 0), 60, code);
   // Generative AI as the ERP lists it, its mid-term still being marked.
   const names = ['MOOCs Completion & Certification', 'In-Term Practical Examination', 'Mid-Term Examination (Descriptive)', 'AI-Enabled Adaptive Learning Engagement', 'Project Continuous Evaluation', 'Skilling Continuous Evaluation'];
-  const comps = names.map((name) => ({ name, marked: false, ...(name.startsWith('Mid') && { marked: true, summed: true, total: 12.5, max: 45, weight: null, weighted: null }) }));
+  const comps = names.map((name) => ({ name, marked: false, ...(name.startsWith('Mid') && { marked: true, summed: true, total: 20.5, max: 45, weight: null, weighted: null }) }));
   const out = withPlan(comps, HANDOUT_PLANS['25CS2207E']) as { weight?: number | null; weighted?: number | null }[];
   assert.deepEqual(out.map((c) => c.weight), [6, 6, 12, 20, 8, 8]);
-  assert.equal(out[2].weighted, 3.333);
+  assert.equal(out[2].weighted, 5.467);
 });
 
 test('copied handout plans are for Y25 trimester students in Even Sem 2026-2027 only', () => {

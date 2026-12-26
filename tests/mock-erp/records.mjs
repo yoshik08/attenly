@@ -40,7 +40,7 @@ const COMPONENTS = [
  * A mid-term released before its totals: the ERP prints the question marks (columns in no set
  * order, some missing), -1 for the maximum and weight, and "A" for both totals.
  */
-const UNDECLARED = { code: '24CS2203', component: 0, labels: ['3 B', '2 A', '1 B', '2 C', '2 B', '3 C', '1 C'], parts: [0, 2, 2, 3.5, 4, -2, 1] };
+const UNDECLARED = { code: '24CS2203', component: 0, labels: ['2 C', '1 B', '3 A', '1 A', '2 B', '3 B', '1 C'], parts: [0, 6, 2.5, 4, -2, 5, 3] };
 
 function internalsForm(csrf, years, semesters) {
   return `<form id="acy_sem_form_stude" method="post"><input type="hidden" name="_csrf" value="${csrf}">

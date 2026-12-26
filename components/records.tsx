@@ -69,10 +69,10 @@ export function useRecord<S extends RecordSet>(
 
   const load = useCallback(
     async (fresh: boolean) => {
-      if (!active || !enabled) return;
       // A newer load (another term, another account) takes over even when it answers from
-      // this device's copy: an older request still out must not paint over it.
+      // this device's copy, or has nothing to read: an older request still out must not paint over it.
       const mine = ++seq.current;
+      if (!active || !enabled) return;
       if ((local || cacheFirst) && !fresh) {
         const copy = readLocal<T>(key);
         if (copy && Date.now() - Date.parse(copy.fetchedAt) < RECORD_MAX_AGE[set]) return;

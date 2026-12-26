@@ -470,8 +470,9 @@ function declared(cell: string): number | null {
 }
 
 /**
- * Every mid-term paper has these nine questions and is out of 45: 15 for each of 1, 2 and 3,
- * split among A, B and C differently from paper to paper.
+ * A mid-term paper has these nine questions and is out of 45: 15 for each of 1, 2 and 3, split
+ * among A, B and C differently from paper to paper. Only stands in for what the ERP hasn't said:
+ * a paper with other questions, or more than 45 marks, is some other format.
  */
 const MID_TERM_MAX = 45;
 const MID_TERM_QUESTIONS = ['1.A', '1.B', '1.C', '2.A', '2.B', '2.C', '3.A', '3.B', '3.C'];
@@ -482,8 +483,9 @@ const MID_TERM_QUESTIONS = ['1.A', '1.B', '1.C', '2.A', '2.B', '2.C', '3.A', '3.
  * Question marks can be out before the rest of the row: Max Marks and Weight then read -1 and
  * both totals "A". The declared questions are added up in that case. A row with none declared
  * stays without a total. The ERP also leaves out the columns of questions still to come, so a
- * mid-term (by `name`) lists the ones missing from its paper as undeclared. Its maximum is known
- * without the ERP; its weight, which differs by course, isn't.
+ * mid-term (by `name`) being added up lists the ones missing from its paper as undeclared. Its
+ * maximum is known without the ERP; its weight, which differs by course, isn't. Once the ERP has
+ * its total the marks are final: its own questions are all there are, and none is still to come.
  */
 export function parseComponentMarks(html: string, name = ''): ComponentMarks | null {
   const g = gridWith(html, ['max marks'], ['weight']);
@@ -496,8 +498,10 @@ export function parseComponentMarks(html: string, name = ''): ComponentMarks | n
   });
   const total = declared(at(r, col(g, 'total marks')));
   const known = parts.flatMap((p) => p.marks ?? []);
+  const sum = known.reduce((a, b) => a + b, 0);
   const summed = total == null && known.length > 0;
-  const midTerm = isMidTerm(name) && parts.some((p) => MID_TERM_QUESTIONS.includes(p.label));
+  if (total != null) for (const p of parts) p.undeclared = false;
+  const midTerm = summed && isMidTerm(name) && sum <= MID_TERM_MAX && parts.every((p) => MID_TERM_QUESTIONS.includes(p.label));
   if (midTerm) {
     for (const label of MID_TERM_QUESTIONS) {
       if (!parts.some((p) => p.label === label)) parts.push({ label, marks: null, undeclared: true });
@@ -506,7 +510,7 @@ export function parseComponentMarks(html: string, name = ''): ComponentMarks | n
   // The ERP's columns come in no set order ("3 B", "2 A", "1 B").
   parts.sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
   return {
-    total: summed ? known.reduce((a, b) => a + b, 0) : total,
+    total: summed ? sum : total,
     max: declared(at(r, col(g, 'max marks'))) ?? (midTerm ? MID_TERM_MAX : null),
     weight: declared(at(r, g.headers.findIndex((h) => lower(h) === 'weight'))),
     weighted: declared(at(r, col(g, 'weighted'))),

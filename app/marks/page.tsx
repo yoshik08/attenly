@@ -66,7 +66,7 @@ function Marks() {
 
   // The ERP gives a component's weight only with its marks: until then the course's handout has
   // it (lib/handout-plans.ts for the few the ERP lacks). Not read for a term that is all in.
-  const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => x.weight == null));
+  const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => (x.weight ?? -1) < 0));
   const handouts = useRecord('handouts', want, needPlan, { cacheFirst: true });
   const courses = useMemo(() => {
     const list = rec.data?.courses ?? [];
@@ -223,7 +223,7 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
       ) : (
         <span className="flex shrink-0 items-baseline gap-2.5 text-fg-3 tnum">
           <span className="text-[12px]">Awaiting marks</span>
-          {c.weight != null && <span>—/{marks(c.weight)}</span>}
+          {(c.weight ?? 0) > 0 && <span>—/{marks(c.weight)}</span>}
         </span>
       )}
     </>

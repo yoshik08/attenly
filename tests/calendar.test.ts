@@ -51,7 +51,7 @@ test('ics: weekly series in India time from the first matching day, through the 
     from: '2026-11-30',
     until: '2027-04-10',
     name: 'KL timetable (Attenly)',
-    seed: 'g|2520030574',
+    seed: 'g|9900000001',
     now: new Date('2026-11-30T06:00:00Z'),
     refreshHours: 6,
   });
@@ -156,7 +156,7 @@ test('ics: saved holidays are left out of each series; a changed room is the LOC
     from: '2026-11-30',
     until: '2026-12-31',
     name: 'KL timetable (Attenly)',
-    seed: 'g|2520030574',
+    seed: 'g|9900000001',
     now: new Date('2026-11-30T06:00:00Z'),
     holidays: [{ id: 'h', from: '2026-12-07', to: '2026-12-09', name: 'Break' }],
     roomChanges: [{ current: 'c-301, block 2', updated: 'C-999' }],

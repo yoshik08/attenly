@@ -174,10 +174,12 @@ export function withPlan<C extends { name: string; marked?: boolean; summed?: bo
 ): C[] {
   const keys = uniqueKeys(components.map((c) => c.name));
   const planKeys = uniqueKeys(plan.map((p) => p.name));
+  // A copy read before Attenly knew -1 as "undeclared" can still hold one.
+  const declared = (n: number | null | undefined) => (n != null && n >= 0 ? n : null);
   return components.map((c, i) => {
     const p = plan[planKeys.indexOf(keys[i])];
-    const max = c.max ?? p?.max ?? null;
-    const weight = c.weight ?? p?.weight ?? null;
+    const max = declared(c.max) ?? p?.max ?? null;
+    const weight = declared(c.weight) ?? p?.weight ?? null;
     if (!c.marked) return weight == null ? c : { ...c, max, weight };
     if (!c.summed || c.total == null || c.weighted != null) return c;
     if (!max || weight == null || c.total > max) return c;
