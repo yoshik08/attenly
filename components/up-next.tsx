@@ -169,7 +169,7 @@ export function UpNext({
       data-tone={first.call.tone}
       className="card rise mt-7 lg:mt-9"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="p-5 lg:p-7">
           <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold text-fg-2">
             <span className="text-fg">Up next</span>
@@ -237,10 +237,10 @@ export function UpNext({
           </div>
           <ol className="mt-2 flex-1">
             {[first, ...rest].map((r, i) => (
-              <li key={`${r.p.period}-${r.p.subjectCode}`} data-tone={r.call.tone} className={cn('flex items-center gap-3 py-2.5', i > 0 && 'hair-t')}>
+              <li key={`${r.p.period}-${r.p.subjectCode}`} data-tone={r.call.tone} className={cn('flex items-center gap-3 py-2.5 lg:py-1.5', i > 0 && 'hair-t')}>
                 <span className="clock w-[calc(62em/13)] shrink-0 whitespace-nowrap text-[13px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn('line-clamp-2 text-[14px] font-medium leading-snug', i === 0 && 'text-fg')}>{r.title}</span>
+                  <span className={cn('block truncate text-[14px] font-medium leading-snug', i === 0 && 'text-fg')}>{r.title}</span>
                   <span className="block truncate text-[12px] text-fg-3">
                     {COMPONENT_LABELS[r.k]}
                     {r.where.room ? (

@@ -1585,23 +1585,3 @@ select optgroup {
     --t-lg: 16.7px;
   }
 }
-/* A big 1x monitor is read from further away and has room to spare: every step is one pixel taller. */
-@media (min-width: 1600px) and (max-resolution: 1.15dppx) {
-  :root {
-    --t-xs: 13.2px;
-    --t-sm: 15.2px;
-    --t-md: 17.1px;
-    --t-lg: 19px;
-  }
-  .h2 {
-    font-size: 23px;
-  }
-  .side-link {
-    font-size: 16.6px;
-    min-height: clamp(26px, calc((100dvh - 312px) / 16), 38px);
-  }
-  /* "Term3 24–25" under its bar on CGPA. */
-  .sgpa-col {
-    max-width: 92px;
-  }
-}

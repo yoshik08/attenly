@@ -149,7 +149,7 @@ function Cgpa() {
                   key={t.key}
                   type="button"
                   onClick={() => jump(t.key)}
-                  className="press sgpa-col group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
+                  className="press group flex h-full min-w-0 max-w-[72px] flex-1 flex-col items-center justify-end gap-2"
                 >
                   <span className="sr-only">
                     {t.semester} {t.academicYear}, SGPA{pending ? ', not final' : ''}
