@@ -3,27 +3,27 @@
 /** The sections of the app: the desktop sidebar and the phone dock with its More sheet. */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type CSSProperties, useState } from 'react';
+import { type ComponentType, type CSSProperties, useState } from 'react';
 import {
-  BookOpenText,
-  Books,
-  Calculator,
-  CalendarBlank,
-  ClipboardText,
-  CalendarX,
-  ChartLineUp,
-  ChatCircleText,
-  ClockCounterClockwise,
-  Exam,
-  IdentificationCard,
-  Megaphone,
-  DotsThreeCircle,
-  GearSix,
-  GraduationCap,
-  Receipt,
-  ChartDonut,
-  type Icon,
-} from '@/components/icons';
+  AttendanceIcon,
+  BookletsIcon,
+  CalculatorIcon,
+  CGPAIcon,
+  CircularsIcon,
+  CoursesIcon,
+  FeedbackIcon,
+  ForecastIcon,
+  HistoryIcon,
+  HolidaysIcon,
+  MarksIcon,
+  MoreIcon,
+  PaymentsIcon,
+  PlanIcon,
+  ProfileIcon,
+  SettingsIcon,
+  TimetableIcon,
+  type NavIconProps,
+} from './nav-icons';
 import { useStoreData } from './store';
 import { Sheet } from './overlay';
 import { cn } from './cn';
@@ -36,31 +36,31 @@ interface Section {
   label: string;
   /** The phone dock's shorter label. */
   short?: string;
-  Icon: Icon;
+  Icon: ComponentType<NavIconProps>;
   /** One line for the phone's More sheet. */
   blurb?: string;
 }
 
 const MAIN: Section[] = [
-  { href: '/', label: 'Attendance', Icon: ChartDonut },
-  { href: '/timetable', label: 'Timetable', Icon: CalendarBlank },
-  { href: '/plan', label: 'Plan the day', short: 'Plan', Icon: ClipboardText },
-  { href: '/forecast', label: 'Forecast', Icon: ChartLineUp },
-  { href: '/holidays', label: 'Holidays', Icon: CalendarX, blurb: 'Days off, left out of the forecast' },
-  { href: '/history', label: 'History', Icon: ClockCounterClockwise, blurb: 'Every class, day by day' },
+  { href: '/', label: 'Attendance', Icon: AttendanceIcon },
+  { href: '/timetable', label: 'Timetable', Icon: TimetableIcon },
+  { href: '/plan', label: 'Plan the day', short: 'Plan', Icon: PlanIcon },
+  { href: '/forecast', label: 'Forecast', Icon: ForecastIcon },
+  { href: '/holidays', label: 'Holidays', Icon: HolidaysIcon, blurb: 'Days off, left out of the forecast' },
+  { href: '/history', label: 'History', Icon: HistoryIcon, blurb: 'Every class, day by day' },
 ];
 const RECORDS: Section[] = [
-  { href: '/marks', label: 'Marks', Icon: Exam, blurb: 'Internals and exam rooms' },
-  { href: '/booklets', label: 'Booklets', Icon: BookOpenText, blurb: 'Scanned answer scripts' },
-  { href: '/courses', label: 'Courses', Icon: Books, blurb: 'Faculty and sections by term' },
-  { href: '/cgpa', label: 'CGPA', Icon: GraduationCap, blurb: 'Grades and SGPA by semester' },
-  { href: '/payments', label: 'Payments', Icon: Receipt, blurb: 'Semester fees and receipts' },
-  { href: '/circulars', label: 'Circulars', Icon: Megaphone, blurb: 'From the registrar' },
-  { href: '/feedback', label: 'Feedback', Icon: ChatCircleText, blurb: 'File every faculty form at once' },
-  { href: '/calculator', label: 'Calculator', Icon: Calculator, blurb: 'Numbers you have in your head' },
+  { href: '/marks', label: 'Marks', Icon: MarksIcon, blurb: 'Internals and exam rooms' },
+  { href: '/booklets', label: 'Booklets', Icon: BookletsIcon, blurb: 'Scanned answer scripts' },
+  { href: '/courses', label: 'Courses', Icon: CoursesIcon, blurb: 'Faculty and sections by term' },
+  { href: '/cgpa', label: 'CGPA', Icon: CGPAIcon, blurb: 'Grades and SGPA by semester' },
+  { href: '/payments', label: 'Payments', Icon: PaymentsIcon, blurb: 'Semester fees and receipts' },
+  { href: '/circulars', label: 'Circulars', Icon: CircularsIcon, blurb: 'From the registrar' },
+  { href: '/feedback', label: 'Feedback', Icon: FeedbackIcon, blurb: 'File every faculty form at once' },
+  { href: '/calculator', label: 'Calculator', Icon: CalculatorIcon, blurb: 'Numbers you have in your head' },
 ];
-const PROFILE: Section = { href: '/profile', label: 'Profile', Icon: IdentificationCard, blurb: 'Bus, counselling diary' };
-const SETTINGS: Section = { href: '/settings', label: 'Settings', Icon: GearSix, blurb: 'Accounts, theme, target' };
+const PROFILE: Section = { href: '/profile', label: 'Profile', Icon: ProfileIcon, blurb: 'Bus, counselling diary' };
+const SETTINGS: Section = { href: '/settings', label: 'Settings', Icon: SettingsIcon, blurb: 'Accounts, theme, target' };
 
 /** Four sections keep a slot in the phone dock; the rest live under More. */
 const DOCK = MAIN.slice(0, 4);
@@ -147,7 +147,7 @@ export function Dock() {
             })}
             <li className="min-w-0" data-active={moreActive}>
               <button type="button" onClick={() => setMore(true)} aria-expanded={more} aria-haspopup="dialog" data-on={moreActive} className="dock-link press">
-                <DotsThreeCircle size={28} weight="fill" aria-hidden />
+                <MoreIcon size={28} weight="fill" aria-hidden />
                 More
               </button>
             </li>

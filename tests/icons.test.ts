@@ -6,6 +6,7 @@ import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as phosphor from '@phosphor-icons/react';
 import * as ours from '../components/icons';
+import * as nav from '../components/nav-icons';
 import { generate, WEIGHTS } from '../scripts/gen-icons.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -55,4 +56,21 @@ test('icons come from @/components/icons, and only in the weights it carries', (
       for (const w of m[1].matchAll(/['"](\w+)['"]/g)) assert.ok(WEIGHTS.includes(w[1]), `${f}: weight ${w[1]} is not in components/icons.tsx`);
     }
   }
+});
+
+test('navigation icons: a line and a solid drawing each, inside the grid, and no two copies share a cut-out', () => {
+  const all = Object.entries(nav).filter(([k]) => k.endsWith('Icon')) as [string, ComponentType<nav.NavIconProps>][];
+  assert.equal(all.length, 17);
+  const draw = (I: ComponentType<nav.NavIconProps>, weight: 'regular' | 'fill') => createElement(I, { size: 24, weight, 'aria-hidden': true });
+  for (const [name, I] of all) {
+    const line = renderToStaticMarkup(draw(I, 'regular'));
+    assert.match(line, /^<svg [^>]*viewBox="0 0 24 24"[^>]*aria-hidden="true"/, name);
+    assert.doesNotMatch(line, /<mask|NaN|undefined/, name);
+    assert.match(line, /stroke="currentColor"/, name);
+    assert.match(renderToStaticMarkup(draw(I, 'fill')), /<mask id="([^"]+)".*mask="url\(#\1\)"/, name);
+  }
+  // The sidebar and the dock are in the page together.
+  const page = renderToStaticMarkup(createElement('div', null, ...all.map(([k, I]) => createElement(I, { key: k, size: 19, weight: 'fill' })), createElement(nav.MarksIcon, { size: 28, weight: 'fill' })));
+  const ids = [...page.matchAll(/<mask id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, all.length + 1);
 });
