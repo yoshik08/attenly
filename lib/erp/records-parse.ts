@@ -9,6 +9,7 @@
  */
 import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
+import { isMidTerm } from '../estimate';
 import { parseBookletMarks, parseResults } from './parsers';
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -496,7 +497,7 @@ export function parseComponentMarks(html: string, name = ''): ComponentMarks | n
   const total = declared(at(r, col(g, 'total marks')));
   const known = parts.flatMap((p) => p.marks ?? []);
   const summed = total == null && known.length > 0;
-  const midTerm = /mid[\s-]*term/i.test(name) && parts.some((p) => MID_TERM_QUESTIONS.includes(p.label));
+  const midTerm = isMidTerm(name) && parts.some((p) => MID_TERM_QUESTIONS.includes(p.label));
   if (midTerm) {
     for (const label of MID_TERM_QUESTIONS) {
       if (!parts.some((p) => p.label === label)) parts.push({ label, marks: null, undeclared: true });

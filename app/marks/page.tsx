@@ -11,7 +11,7 @@ import { Meter, QuestionChip, RecordLine, RecordProblem, RecordSkeleton, fmtDate
 import { Segmented } from '@/components/segmented';
 import { cn } from '@/components/cn';
 import type { InternalComponent, InternalCourse } from '@/lib/erp/records-parse';
-import { handoutsForTerm, withPlan } from '@/lib/estimate';
+import { handoutsForTerm, isMidTerm, withPlan } from '@/lib/estimate';
 import { handoutPlansFor } from '@/lib/handout-plans';
 
 export default function MarksPage() {
@@ -187,6 +187,10 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
   const [open, setOpen] = useState(false);
   const parts = c.marked ? (c.parts ?? []) : [];
   const undeclared = parts.filter((p) => p.undeclared).length;
+  // The weighted mark leads, since it is what counts; a mid-term is opened for its marks out of 45, so those lead there.
+  const raw = { got: c.total, of: c.max };
+  const weighed = { got: c.weighted, of: c.weight };
+  const [aside, lead] = c.weighted == null ? [null, raw] : isMidTerm(c.name) && c.total != null ? [weighed, raw] : [raw, weighed];
   const head = (
     <>
       <span className="min-w-0">
@@ -201,23 +205,15 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
       </span>
       {c.marked ? (
         <span className="flex shrink-0 items-baseline gap-2.5 tnum">
-          {c.weighted != null ? (
-            <>
-              <span className="text-[12px] text-fg-3">
-                {marks(c.total)}/{marks(c.max)}
-              </span>
-              <span className="font-semibold">
-                {marks(c.weighted)}
-                <span className="font-normal text-fg-3">/{marks(c.weight)}</span>
-              </span>
-            </>
-          ) : (
-            // Not weighted yet: the marks themselves, out of the maximum once there is one.
-            <span className="font-semibold">
-              {marks(c.total)}
-              <span className="font-normal text-fg-3">{c.max != null ? `/${marks(c.max)}` : ' marks'}</span>
+          {aside && (
+            <span className="text-[12px] text-fg-3">
+              {marks(aside.got)}/{marks(aside.of)}
             </span>
           )}
+          <span className="font-semibold">
+            {marks(lead.got)}
+            <span className="font-normal text-fg-3">{lead.of == null && !aside ? ' marks' : `/${marks(lead.of)}`}</span>
+          </span>
           {parts.length > 0 && (
             <span className="t-acc-chevron self-center text-fg-3" aria-hidden>
               <CaretDown size={11} weight="bold" />

@@ -1184,6 +1184,10 @@ test('marks: internals by component, the exam room, and mid-term papers question
   // A mid-term is out of 45; its weight (20) comes from the course's handout: 12.5/45 → 5.556 of 20.
   await early.getByText('12.5/45').waitFor();
   await early.getByText('5.56/20').waitFor();
+  // A mid-term leads with its marks out of 45, the weighted ones small beside them; other components the other way round.
+  const bold = (row) => row.locator('.font-semibold').innerText();
+  assert.equal(await bold(early), '12.5/45');
+  assert.equal(await bold(os.getByRole('button', { name: /Practical Continuous Evaluation/ })), '13.95/15');
   await early.getByText('Halfway through · 7 of 9').waitFor();
   await early.click();
   // The whole paper is listed, the two questions the ERP has no column for included.

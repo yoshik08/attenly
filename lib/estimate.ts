@@ -75,6 +75,9 @@ export function gradeFor(total: number): { grade: string; point: number } {
 /** "Mid-Term Examination (Descriptive)" → "midtermexaminationdescriptive". */
 export const componentKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
+/** "Mid-Term Examination (Descriptive)": the 45-mark written paper. */
+export const isMidTerm = (name: string) => /mid[\s-]*term/i.test(name);
+
 /**
  * Keys for a list of components, in order: componentKey, and for a second (third, …) one
  * under the same key, that key with "#2" ("#3", …). Two components that read alike ("Lab
