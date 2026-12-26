@@ -241,14 +241,16 @@ test('question marks released before the maximum, weight and totals (-1 and "A")
   const m = parseComponentMarks(grid(cols, [[...row, -1, -1, 'A', 'A']]), MID);
   assert.equal(m?.total, 12.5);
   assert.equal(m?.summed, true);
-  assert.deepEqual([m?.max, m?.weight, m?.weighted], [null, null, null]);
+  // A mid-term is always out of 45; its weight is the course's own, so it stays unknown here.
+  assert.deepEqual([m?.max, m?.weight, m?.weighted], [45, null, null]);
   // The whole mid-term paper in order; 1.A and 3.A have no column on the ERP yet.
   assert.deepEqual(
     m?.parts.map((p) => [p.label, p.undeclared ? 'undeclared' : p.marks]),
     [['1.A', 'undeclared'], ['1.B', 2], ['1.C', 1], ['2.A', 2], ['2.B', 4], ['2.C', 3.5], ['3.A', 'undeclared'], ['3.B', 0], ['3.C', 0]],
   );
   // Only a mid-term has that paper; one with its totals declared keeps them.
-  assert.equal(parseComponentMarks(grid(cols, [[...row, -1, -1, 'A', 'A']]), 'Skilling Continuous Evaluation')?.parts.length, 7);
+  const other = parseComponentMarks(grid(cols, [[...row, -1, -1, 'A', 'A']]), 'Skilling Continuous Evaluation');
+  assert.deepEqual([other?.parts.length, other?.total, other?.max], [7, 12.5, null]);
   const totalled = parseComponentMarks(grid(cols, [[...row, 45, 20, 12.5, 5.556]]), MID);
   assert.deepEqual([totalled?.parts.length, totalled?.total, totalled?.weighted, totalled?.summed], [9, 12.5, 5.556, undefined]);
   // A -1 in place of the total is no total either; one the ERP did declare is kept as it is.

@@ -63,8 +63,8 @@ function Marks() {
     if (next) setPicked({ ay, sem: next.semesterid });
   };
 
-  // Question marks can be out before the ERP gives the exam's maximum and weight: the course's
-  // handout has both. Only read when a course needs it.
+  // Question marks can be out before the ERP gives the exam's weight: the course's handout has
+  // it. Only read when a course needs it.
   const needPlan = (rec.data?.courses ?? []).some((c) => c.components.some((x) => x.summed && x.weighted == null));
   const handouts = useRecord('handouts', want, needPlan, { cacheFirst: true });
   const courses = useMemo(() => {
@@ -190,7 +190,7 @@ function ComponentRow({ c, id }: { c: InternalComponent; id: string }) {
         </span>
         {undeclared > 0 && (
           <span className="block text-[12px] text-fg-3">
-            Halfway through · {parts.length - undeclared} of {parts.length} {/^co/i.test(parts[0].label) ? 'outcomes' : 'questions'} in
+            Halfway through · {parts.length - undeclared} of {parts.length}
           </span>
         )}
       </span>

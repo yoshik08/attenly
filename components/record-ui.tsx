@@ -135,7 +135,7 @@ export function QuestionChip({ label, got, max, undeclared }: { label: string; g
     >
       <span className="block text-[11.5px] text-fg-3">{questionLabel(label)}</span>
       {undeclared ? (
-        <span className="block whitespace-nowrap text-[12px] font-medium leading-[21px] text-fg-3">Undeclared</span>
+        <span className="-mx-2 block whitespace-nowrap text-[12px] font-medium leading-[21px] text-fg-3">Pending</span>
       ) : (
         <span className="block text-[14px] font-semibold tnum">
           {marks(got)}

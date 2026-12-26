@@ -1179,15 +1179,15 @@ test('marks: internals by component, the exam room, and mid-term papers question
   const os = page.getByRole('article', { name: 'Operating Systems' });
   await os.getByText('2 of 3 components marked').waitFor();
   const early = os.getByRole('button', { name: /Mid-Term Examination/ });
-  // The maximum (45) and weight (20) come from the course's handout: 12.5/45 → 5.556 of 20.
+  // A mid-term is out of 45; its weight (20) comes from the course's handout: 12.5/45 → 5.556 of 20.
   await early.getByText('12.5/45').waitFor();
   await early.getByText('5.56/20').waitFor();
-  await early.getByText('Halfway through · 7 of 9 questions in').waitFor();
+  await early.getByText('Halfway through · 7 of 9').waitFor();
   await early.click();
   // The whole paper is listed, the two questions the ERP has no column for included.
   assert.deepEqual(await os.getByText(/^Q\d/).allInnerTexts(), ['Q1.A', 'Q1.B', 'Q1.C', 'Q2.A', 'Q2.B', 'Q2.C', 'Q3.A', 'Q3.B', 'Q3.C']);
   // 0 and -2 both score 0.
-  for (const [label, shown] of [['Q3.B', '0'], ['Q3.C', '0'], ['Q1.A', 'Undeclared'], ['Q3.A', 'Undeclared']]) {
+  for (const [label, shown] of [['Q3.B', '0'], ['Q3.C', '0'], ['Q1.A', 'Pending'], ['Q3.A', 'Pending']]) {
     await os.getByText(label, { exact: true }).locator('..').getByText(shown, { exact: true }).waitFor();
   }
   await os.getByText('Added up from these questions; the ERP hasn’t declared the total yet.').waitFor();
@@ -1224,7 +1224,7 @@ test('booklets: marks question by question, and the scan read from the ERP', asy
   const os = card('Operating Systems');
   await os.getByText('No scan on the ERP').waitFor();
   await os.getByRole('button', { name: '4 questions' }).click();
-  await os.getByText('Undeclared').waitFor();
+  await os.getByText('Pending').waitFor();
   await ctx.close();
 });
 
