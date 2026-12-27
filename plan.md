@@ -1,6 +1,6 @@
 # Plan: background sync every 10 minutes from a Cloudflare Worker
 
-> **Built** in `workers/cron` (see README, *Background sync*). Four things differ from the plan below: it runs every 15 minutes in the daytime, to stay inside Vercel Hobby's 4 CPU-hours a month; it calls attenly-kl directly, because the yoshik.xyz rewrite gives up after 120 seconds; it has no public URL, so it needs no `fetch` handler; and the GitHub job runs every 6 hours, not hourly.
+> **Built** in `workers/cron` (see README, *Background sync*). Four things differ from the plan below: it runs every hour in the daytime, to stay inside Vercel Hobby's 4 CPU-hours a month; it calls attenly-kl directly, because the yoshik.xyz rewrite gives up after 120 seconds; it has no public URL, so it needs no `fetch` handler; and the GitHub job runs every 6 hours, not hourly.
 
 ## Why
 

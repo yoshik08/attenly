@@ -126,7 +126,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
         </p>
       ) : (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Syncs every {minutes} minutes while the app is open, and about every 15 in the background during the day.
+          Syncs every {minutes} minutes while the app is open, and about every hour in the background during the day.
         </p>
       )}
       {failed && !needsPassword && (

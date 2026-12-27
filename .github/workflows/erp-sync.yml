@@ -2,11 +2,11 @@ name: ERP backend sync
 
 # Pulls every signed-in user's ERP data (attendance, timetable, internals,
 # results, CGPA) every 6 hours, as a fallback: the Cloudflare Worker in
-# workers/cron is what syncs every 15 minutes in the daytime. This also covers the
+# workers/cron is what syncs every hour in the daytime. This also covers the
 # night, and checks that both deployments share the password key (below).
 on:
   schedule:
-    # UTC: 05:53, 11:53, 17:53 and 23:53 in India, clear of the Worker's quarter hours.
+    # UTC: 05:53, 11:53, 17:53 and 23:53 in India, clear of the Worker's runs.
     - cron: '23 */6 * * *'
   workflow_dispatch: {}
 
