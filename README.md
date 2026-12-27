@@ -75,11 +75,15 @@ Checks:
 ```bash
 npm run typecheck
 npm run lint
+npm run quality:deadcode
 npm test
+npm run test:quality
 npm run test:e2e
 ```
 
 `npm test` covers the parsers, maths, captcha reader and a full sync against the mock ERP. `npm run test:e2e` drives every screen in headless Chromium on its own stack.
+
+`npm run quality:deadcode` finds unused files and dependencies, and `npm run test:quality` checks that tests stay off the network and that upgrades keep working. GitHub runs these on every pull request and every push to `main` (`.github/workflows/quality.yml`).
 
 ## Notes for maintainers
 
