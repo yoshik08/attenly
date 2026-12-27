@@ -22,6 +22,10 @@ npm-debug.log*
 # typescript
 *.tsbuildinfo
 
+# cloudflare worker
+.wrangler/
+.dev.vars*
+
 # local test stack
 tests/.stack.json
 

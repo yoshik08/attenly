@@ -1,0 +1,21 @@
+{
+  // The clock behind the background sync. Deploy from this folder: npx wrangler@4 deploy
+  "name": "attenly-cron",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Only the schedule runs it: no public URL.
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    // UTC. Every 15 minutes from 06:30 to 23:15 in India. Nights are left out to stay inside
+    // Vercel Hobby's CPU allowance (README, Background sync).
+    "crons": ["*/15 1-17 * * *"],
+  },
+  "vars": {
+    // Straight to this deployment: yoshik.xyz/attenly is a rewrite, which gives up after 120
+    // seconds, and a sync behind a slow ERP takes up to 285.
+    "SYNC_URL": "https://attenly-kl.vercel.app/api/cron/sync",
+  },
+  // CRON_SECRET is a secret, never written here: npx wrangler@4 secret put CRON_SECRET
+  "observability": { "enabled": true },
+}

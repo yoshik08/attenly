@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Wrangler's own build output (workers/cron).
+    "**/.wrangler/**",
   ]),
 ]);
 

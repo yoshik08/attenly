@@ -1,5 +1,7 @@
 # Plan: background sync every 10 minutes from a Cloudflare Worker
 
+> **Built** in `workers/cron` (see README, *Background sync*). Three things differ from the plan below: it runs every 15 minutes in the daytime, to stay inside Vercel Hobby's 4 CPU-hours a month; it calls attenly-kl directly, because the yoshik.xyz rewrite gives up after 120 seconds; and it has no public URL, so it needs no `fetch` handler.
+
 ## Why
 
 The background sync (`POST /attenly/api/cron/sync`) is started by `.github/workflows/erp-sync.yml` on `*/10 * * * *`. GitHub doesn't promise that timing:
