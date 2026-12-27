@@ -1,12 +1,13 @@
 name: ERP backend sync
 
 # Pulls every signed-in user's ERP data (attendance, timetable, internals,
-# results, CGPA) every 10 minutes so the app always shows fresh data without
-# anyone having to log in again. Vercel Hobby crons are daily-only, so the
-# schedule lives here instead.
+# results, CGPA) every 6 hours, as a fallback: the Cloudflare Worker in
+# workers/cron is what syncs every 15 minutes in the daytime. This also covers the
+# night, and checks that both deployments share the password key (below).
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # UTC: 05:53, 11:53, 17:53 and 23:53 in India, clear of the Worker's quarter hours.
+    - cron: '23 */6 * * *'
   workflow_dispatch: {}
 
 # The sync endpoint verifies this job via GitHub OIDC (no shared secret to
