@@ -61,7 +61,7 @@ There's a [privacy page](https://attenly-kl.vercel.app/privacy) in the app as we
 
 ## Running it locally
 
-Copy `.env.example` to `.env.local` and fill it in (Google OAuth, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `MONGODB_URI`, `SESSION_SECRET`, `CRON_SECRET`, optionally `ERP_BASE`).
+You need Node.js 22, the version the checks on GitHub use. Copy `.env.example` to `.env.local` and fill it in (Google OAuth, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `MONGODB_URI`, `SESSION_SECRET`, `CRON_SECRET`, optionally `ERP_BASE`).
 
 ```bash
 npm install
