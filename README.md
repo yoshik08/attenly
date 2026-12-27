@@ -49,7 +49,7 @@ The login captcha is read by a small model that runs on the server, so you never
 
 ## Sync
 
-The background job syncs every account about every 15 minutes from 06:30 to 23:15 (India). When you open the app and your data is more than 3 minutes old, it syncs again. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
+While you're signed in, the background job syncs your accounts about every 15 minutes from 06:30 to 23:15 (India). It stops when you sign out, or when your Google sign-in ends 30 days after you signed in, and starts again when you sign back in. When you open the app and your data is more than 3 minutes old, it syncs again. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
 
 If a page fails, the last good copy stays. If the ERP rejects your password, syncing pauses until you enter the new one.
 
@@ -85,6 +85,7 @@ npm run test:e2e
 
 - **Deploys.** attenly-kl.vercel.app and yoshik.xyz/attenly are two Vercel projects built from `main`. They share the database, Google client and secrets; only `NEXTAUTH_URL` differs, and it decides the base path (`lib/site.ts`).
 - **Background sync.** A Cloudflare Worker (`workers/cron`) calls `/api/cron/sync` on attenly-kl every 15 minutes from 06:30 to 23:15 in India, with `CRON_SECRET`. The sync itself runs on Vercel, three accounts at a time, and logs in again once a login is half an hour old, which is how a changed password gets noticed. The Worker only calls and logs the counts; a failed call shows as a failed run in Cloudflare.
+  - **Signed-in people only.** `signedInUntil` on the user (`lib/db/sign-ins.ts`) is when their newest sign-in ends, saved when the app is opened and cleared on sign-out. Users from before it existed get 30 days from the first run. The widget and the calendar feed work without a sign-in, but show the last sync once it ends.
   - **Deploy it** from `workers/cron`: `npx wrangler@4 login`, `npx wrangler@4 deploy`, then `npx wrangler@4 secret put CRON_SECRET` with the value attenly-kl has on Vercel. A new schedule can take 15 minutes to start. `npx wrangler@4 tail` shows runs as they happen.
   - **Why not more often.** Vercel Hobby includes 4 CPU-hours a month and can pause a team that goes over. Measured on the mock ERP (0.21 s of CPU per account with a login, 0.07 s without), 30 accounts come to roughly 2.8 hours on this schedule, 4 at every 15 minutes all day and 5 at every 10. More accounts need more room: check Usage on Vercel before changing `crons`.
   - **GitHub Actions** (`.github/workflows/erp-sync.yml`) stays as a fallback with its own OIDC token. It asks for every 10 minutes, but GitHub starts it every 3 to 7 hours.

@@ -465,6 +465,47 @@ test('backend sync: unauthorized callers are refused; results mask account ids',
   assert.ok(!JSON.stringify(body).includes(A));
 });
 
+test('backend sync: only people signed in to Attenly are synced', async () => {
+  const signIns = await import('../lib/db/sign-ins');
+  const { authOptions } = await import('../lib/auth');
+  const run = async () => {
+    await db.collection('snapshots').updateMany({}, { $set: { syncedAt: new Date(Date.now() - 3_600_000) } });
+    const res = await cron.POST(new Request('http://x/api/cron/sync', { method: 'POST', headers: { Authorization: 'Bearer cron-test-secret' } }));
+    const { synced, signedOut } = (await res.json()) as { synced: number; signedOut: number };
+    return { synced, signedOut };
+  };
+  const day = 86_400_000;
+  const updatedAt = async () => (await userDoc())?.updatedAt.getTime();
+
+  // Saved before sign-ins were kept: counts as signed in, for 30 days at most.
+  await db.collection('users').updateOne({ googleId: G }, { $unset: { signedInUntil: '' } });
+  assert.deepEqual(await run(), { synced: 1, signedOut: 0 });
+  const assumed = (await userDoc())?.signedInUntil.getTime();
+  assert.ok(assumed > Date.now() + 29 * day && assumed <= Date.now() + 30 * day);
+
+  // Signing out stops it, without touching the linked account or its password.
+  const before = await userDoc();
+  await authOptions.events!.signOut!({ token: { sub: G }, session: {} as never });
+  const after = await userDoc();
+  assert.equal(after?.signedInUntil, null);
+  assert.deepEqual({ ...after, signedInUntil: 0 }, { ...before, signedInUntil: 0 });
+  const logins = (await counters()).logins;
+  assert.deepEqual(await run(), { synced: 0, signedOut: 1 });
+  assert.equal((await userDoc())?.signedInUntil, null, 'a signed-out user is not assumed signed in again');
+  assert.equal((await counters()).logins, logins);
+
+  // A sign-in that has ended doesn't count; a live one does, and an older device never shortens it.
+  await signIns.markSignedIn(G, new Date(Date.now() - 1000));
+  assert.deepEqual(await run(), { synced: 0, signedOut: 1 });
+  const stamp = await updatedAt();
+  const until = new Date(Date.now() + 20 * day);
+  await signIns.markSignedIn(G, until);
+  await signIns.markSignedIn(G, new Date(Date.now() + 5 * day));
+  assert.equal((await userDoc())?.signedInUntil.getTime(), until.getTime());
+  assert.equal(await updatedAt(), stamp);
+  assert.deepEqual(await run(), { synced: 1, signedOut: 0 });
+});
+
 test('a manual sync reuses the saved ERP session: the second click logs in again only if it must', async () => {
   await resetKnobs();
   const user = (await users.getUser(G))!;

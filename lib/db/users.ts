@@ -61,6 +61,8 @@ export interface UserDoc {
   holidays?: Holiday[];
   /** Courses moved to another room for a while (Settings → Room changes). */
   roomChanges?: RoomChange[];
+  /** When their newest Google sign-in ends; null once signed out (lib/db/sign-ins.ts). */
+  signedInUntil?: Date | null;
   createdAt?: Date;
   updatedAt: Date;
 }

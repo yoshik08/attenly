@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { assumeSignedIn, isSignedIn } from '@/lib/db/sign-ins';
 import { accountsOf, sealPlaintextPasswords, usersWithAccounts } from '@/lib/db/users';
 import { syncAccount, type SyncCode } from '@/lib/sync';
 
@@ -7,15 +8,16 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * POST /api/cron/sync — the backend sync, triggered by GitHub Actions.
- * Syncs every linked ERP account whose data is older than three minutes,
+ * POST /api/cron/sync — the backend sync, started by the Cloudflare Worker in
+ * workers/cron, with GitHub Actions as a fallback.
+ * Syncs the linked ERP accounts of everyone signed in whose data is older than three minutes,
  * skipping accounts that are waiting for a new password. A few accounts sync at
  * once, so one stuck behind a slow ERP doesn't hold back everyone after it, and a
  * login under half an hour old is reused (an older one is renewed, which is what
  * notices a password changed on the ERP).
  *
  * Auth: a GitHub Actions OIDC token (audience "attenly-cron", repository
- * yoshik08/attenly), or CRON_SECRET as a manual fallback.
+ * yoshik08/attenly), or CRON_SECRET (the Worker, and manual runs).
  *
  * The response is printed in a public Actions log, so account ids are masked.
  */
@@ -64,6 +66,7 @@ export async function POST(req: Request) {
 
   let users;
   try {
+    await assumeSignedIn();
     users = await usersWithAccounts();
   } catch (e) {
     console.error('[api/cron/sync] users', e instanceof Error ? e.message : e);
@@ -72,7 +75,8 @@ export async function POST(req: Request) {
 
   // The longest-waiting accounts first: a run that runs out of time leaves the freshest ones
   // for the next run, so no account sits at the back of the queue run after run.
-  const jobs = users
+  const signedIn = users.filter((user) => isSignedIn(user));
+  const jobs = signedIn
     .flatMap((user) => accountsOf(user).map((account) => ({ user, universityId: account.universityId, last: account.lastSyncAt ? new Date(account.lastSyncAt).getTime() : 0 })))
     .sort((a, b) => a.last - b.last);
   const results: { account: string; code: SyncCode | 'skipped_budget' }[] = new Array(jobs.length);
@@ -102,6 +106,8 @@ export async function POST(req: Request) {
     fresh: count(['fresh']),
     waiting: count(['needs_password', 'skipped_budget', 'busy']),
     failed: results.length - count(['synced', 'fresh', 'needs_password', 'skipped_budget', 'busy']),
+    /** People left out because they signed out or their sign-in ended. */
+    signedOut: users.length - signedIn.length,
     results,
   });
 }

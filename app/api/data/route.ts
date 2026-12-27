@@ -1,5 +1,6 @@
 import { getGoogleUser, isGoogleConfigured } from '@/lib/auth';
 import { getUser, liftOldBuildPauses, prefsOf, viewAccounts } from '@/lib/db/users';
+import { markSignedIn } from '@/lib/db/sign-ins';
 import { getLatestSnapshot, toClientSnapshot } from '@/lib/db/snapshots';
 import { FRESH_MS } from '@/lib/sync';
 import { ownerTag, OWNER_COOKIE } from '@/lib/owner';
@@ -41,6 +42,10 @@ export async function GET(req: Request) {
     ]);
     // An account the previous build paused only because it couldn't read the new encryption.
     const user = found && (await liftOldBuildPauses(found).catch(() => false)) ? await getUser(me.googleId) : found;
+    // Once per sign-in: the backend sync only syncs people who are signed in.
+    if (user && me.signedInUntil && !(user.signedInUntil && new Date(user.signedInUntil) >= me.signedInUntil)) {
+      await markSignedIn(me.googleId, me.signedInUntil).catch(() => undefined);
+    }
     const accounts = user ? viewAccounts(user) : [];
     const active = accounts.find((a) => a.universityId === requested) ?? accounts[0] ?? null;
     // Snapshots are keyed by the Google user, so a guess for an account that is no longer linked

@@ -21,6 +21,10 @@ export default function PrivacyPage() {
           open it.
         </li>
         <li>What each sync pulls from the ERP: attendance counts, timetable, internal marks, results and grades.</li>
+        <li>
+          When your Google sign-in ends. Attenly syncs in the background only while you’re signed in: it stops when you sign
+          out, or 30 days after you last signed in.
+        </li>
         <li>Your holidays, room changes and class timings, so every device you sign in on sees them.</li>
         <li>
           For trimester (PBL) students: which trimester your courses are in. Attenly’s server reads KL’s public

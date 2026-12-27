@@ -22,8 +22,8 @@ export async function startSync(env: Env): Promise<void> {
     signal: AbortSignal.timeout(WAIT_MS),
   });
   if (res.status !== 200) throw new Error(`The sync answered HTTP ${res.status}.`);
-  const { synced, fresh, waiting, failed } = (await res.json()) as Record<string, unknown>;
-  console.log(JSON.stringify({ synced, fresh, waiting, failed }));
+  const { synced, fresh, waiting, failed, signedOut } = (await res.json()) as Record<string, unknown>;
+  console.log(JSON.stringify({ synced, fresh, waiting, failed, signedOut }));
 }
 
 const worker = {

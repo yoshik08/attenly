@@ -21,7 +21,7 @@ function answer(res: Response) {
 }
 
 test('the cron Worker posts the secret to the sync route and logs only the counts', async () => {
-  const calls = answer(Response.json({ ok: true, synced: 2, fresh: 1, waiting: 0, failed: 0, results: [{ account: '…001', code: 'synced' }] }));
+  const calls = answer(Response.json({ ok: true, synced: 2, fresh: 1, waiting: 0, failed: 0, signedOut: 3, results: [{ account: '…001', code: 'synced' }] }));
   const lines: string[] = [];
   console.log = (line: string) => void lines.push(line);
   await worker.scheduled({}, env);
@@ -30,7 +30,7 @@ test('the cron Worker posts the secret to the sync route and logs only the count
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer worker-test-secret');
   assert.equal(calls[0].init.redirect, 'manual', 'the secret never follows a redirect');
-  assert.deepEqual(lines, ['{"synced":2,"fresh":1,"waiting":0,"failed":0}']);
+  assert.deepEqual(lines, ['{"synced":2,"fresh":1,"waiting":0,"failed":0,"signedOut":3}']);
 });
 
 test('a sync that did not run fails the cron run', async () => {

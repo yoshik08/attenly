@@ -1,6 +1,6 @@
 name: ERP backend sync
 
-# Pulls every linked user's ERP data (attendance, timetable, internals,
+# Pulls every signed-in user's ERP data (attendance, timetable, internals,
 # results, CGPA) every 10 minutes so the app always shows fresh data without
 # anyone having to log in again. Vercel Hobby crons are daily-only, so the
 # schedule lives here instead.
