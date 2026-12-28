@@ -70,12 +70,16 @@ function TeacherCard({ name }: { name: string }) {
 
 /** Each teacher in a "Ravi Kumar, Sita Lakshmi" list, with their photo on hover. */
 export function Teachers({ names }: { names: string }) {
-  return names.split(', ').map((name, i) => (
+  return names.split(', ').map((name, i, all) => (
     <Fragment key={name}>
-      {i > 0 && ', '}
-      <HoverCard label={name} card={<TeacherCard name={name} />}>
-        {name}
-      </HoverCard>
+      {i > 0 && ' '}
+      {/* A list too long for its line breaks between names (or inside a very long one), never before a comma. */}
+      <span className="whitespace-nowrap">
+        <HoverCard label={name} card={<TeacherCard name={name} />} className="whitespace-normal">
+          {name}
+        </HoverCard>
+        {i < all.length - 1 && ','}
+      </span>
     </Fragment>
   ));
 }

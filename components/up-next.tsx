@@ -240,28 +240,29 @@ export function UpNext({
           </div>
           <ol className="mt-2 flex-1">
             {[first, ...rest].map((r, i) => (
-              <li key={`${r.p.period}-${r.p.subjectCode}`} data-tone={r.call.tone} className={cn('flex items-center gap-3 py-2.5 lg:py-1.5', i > 0 && 'hair-t')}>
-                <span className="clock w-[calc(62em/13)] shrink-0 whitespace-nowrap text-[13px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
-                <span className="min-w-0 flex-1">
-                  <span className={cn('block truncate text-[14px] font-medium leading-snug', i === 0 && 'text-fg')}>{r.title}</span>
-                  <span className="block truncate text-[12px] text-fg-3">
-                    {COMPONENT_LABELS[r.k]}
-                    {r.where.room ? (
-                      <>
-                        {' · '}
-                        <span className={r.where.moved ? 'moved' : undefined}>{r.where.room}</span>
-                      </>
-                    ) : null}
-                    {r.who ? (
-                      <>
-                        {' · '}
-                        <Teachers names={r.who} />
-                      </>
-                    ) : null}
-                  </span>
-                </span>
-                <span className="chip shrink-0">
-                  {r.call.chip}
+              // The chip shares the title's line only, so the room and teacher get the full width under both.
+              <li
+                key={`${r.p.period}-${r.p.subjectCode}`}
+                data-tone={r.call.tone}
+                className={cn('grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 lg:py-1.5', i > 0 && 'hair-t')}
+              >
+                <span className="clock row-span-2 w-[calc(62em/13)] whitespace-nowrap text-[13px] text-fg-2">{clockOf(startOf(r.p)) || r.p.period}</span>
+                <span className={cn('truncate text-[14px] font-medium leading-snug', i === 0 && 'text-fg')}>{r.title}</span>
+                <span className="chip">{r.call.chip}</span>
+                <span className="col-span-2 text-[12px] text-fg-3">
+                  {COMPONENT_LABELS[r.k]}
+                  {r.where.room ? (
+                    <>
+                      {' · '}
+                      <span className={r.where.moved ? 'moved' : undefined}>{r.where.room}</span>
+                    </>
+                  ) : null}
+                  {r.who ? (
+                    <>
+                      {' · '}
+                      <Teachers names={r.who} />
+                    </>
+                  ) : null}
                 </span>
               </li>
             ))}

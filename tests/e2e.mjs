@@ -570,6 +570,42 @@ test('timetable: a course’s next class opens its day; slots link back', async 
   await ctx.close();
 });
 
+test('Up next: teachers’ names show in full in the day’s list, however long', async () => {
+  // On a phone the whole name was cut to "…", with empty room under the Skippable chip.
+  const now = new Date('2026-11-15T10:30:00+05:30').getTime();
+  const data = planLtpsData(now);
+  const names = ['Bhargav Ram Prasad', 'Venkata Subrahmanya Prasad Kolluri', 'Ravi Kumar, Sita Lakshmi, Kiran Babu'];
+  // One teacher (or list) per course: a course's first name stands for all its classes of that type.
+  for (const p of data.snapshot.timetable[0].periods) p.faculty = names[['AOOP', 'CN', 'GL'].indexOf(p.subjectCode)];
+  for (const width of [320, 390, 1024]) {
+    const { ctx, page } = await ctxFor(null, { timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce', viewport: { width, height: 844 } });
+    try {
+      await page.clock.install({ time: now });
+      await page.route('**/api/data**', (route) => route.fulfill({ json: data }));
+      await page.goto(st.app);
+      const list = page.getByRole('region', { name: 'Up next' }).getByRole('list');
+      for (const name of names.flatMap((n) => n.split(', '))) {
+        const word = list.getByRole('button', { name, exact: true }).first();
+        await word.waitFor();
+        // Neither past the edge of its row, nor clipped by anything between the two.
+        const cut = await word.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          for (let up = el.parentElement; up; up = up.parentElement) {
+            const box = up.getBoundingClientRect();
+            const row = up.tagName === 'LI';
+            if ((row || getComputedStyle(up).overflowX !== 'visible') && (r.left < box.left - 1 || r.right > box.right + 1)) return true;
+            if (row) return false;
+          }
+          return true;
+        });
+        assert.equal(cut, false, `${name} fits at ${width}px`);
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
 test('Up next: the class’s name brings its course card into view with its plan open', async () => {
   // A plain link to #course-… only changed the address: nothing moved and the plan stayed shut.
   const { ctx, page } = await ctxFor('main', { viewport: { width: 1280, height: 640 } });
