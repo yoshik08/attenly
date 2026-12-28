@@ -473,6 +473,13 @@ const server = http.createServer(async (req, res) => {
     if (programPage[1] !== '25') return send(res, 404, 'Not Found');
     return send(res, 200, readFileSync(fileURLToPath(new URL('../fixtures/program-y25.html', import.meta.url)), 'utf8'), { 'Content-Type': 'text/html' });
   }
+  // KL's staff page (lib/staff-photos.ts, STAFF_PHOTOS_URL): one of the mock's teachers has a photo.
+  if (url.pathname === '/__staff/') {
+    return send(res, 200, '<div class="mega_team_case"><div class="member-image"><img src="photo.svg"></div><div class="member-name"> Dr.LAKSHMI SITA <span>Professor</span></div></div>');
+  }
+  if (url.pathname === '/__staff/photo.svg') {
+    return send(res, 200, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="96"><rect width="80" height="96" fill="#7a9"/></svg>', { 'Content-Type': 'image/svg+xml' });
+  }
   if (url.pathname === '/__mock/state') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ knobs, counters }));

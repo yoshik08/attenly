@@ -32,6 +32,11 @@ export default function PrivacyPage() {
           nothing about you is sent to it. The same page gives each course’s credits, which the ERP’s grade list shows as
           0 for a failed course: Attenly keeps the page’s credit list (courses and credits only, nothing about anyone).
         </li>
+        <li>
+          Teachers’ photos: Attenly’s server reads KL’s public staff pages (klh.edu.in, kluniversity.in) about once a week and
+          keeps names and photo addresses. Your browser loads a photo from KL’s site when you open a teacher’s card. Google is
+          only involved if you press the link to search for them.
+        </li>
         <li>In your browser: a copy of the last sync, your settings, theme and saved calculator results.</li>
       </ul>
 

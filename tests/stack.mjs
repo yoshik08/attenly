@@ -37,6 +37,7 @@ const env = {
   ERP_BASE: `http://localhost:${MOCK_PORT}`,
   // KL's programme-structure sites, served by the mock: the stack never reaches klef.in.
   PROGRAM_SITE_URL: `http://localhost:${MOCK_PORT}/__program/y{batch}btech/`,
+  STAFF_PHOTOS_URL: `http://localhost:${MOCK_PORT}/__staff/`,
   NEXTAUTH_URL: `http://localhost:${APP_PORT}/attenly/api/auth`,
   GOOGLE_CLIENT_ID: 'local-test-client.apps.googleusercontent.com',
   GOOGLE_CLIENT_SECRET: 'local-test-secret',

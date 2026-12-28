@@ -89,6 +89,7 @@ const env = {
   MONGODB_URI: mongoUri,
   ERP_BASE: `http://localhost:${PROXY_PORT}`,
   PROGRAM_SITE_URL: `http://localhost:${PROXY_PORT}/__program/y{batch}btech/`,
+  STAFF_PHOTOS_URL: `http://localhost:${PROXY_PORT}/__staff/`,
   NEXTAUTH_URL: `${APP}/api/auth`,
   GOOGLE_CLIENT_ID: 'local-test-client.apps.googleusercontent.com',
   GOOGLE_CLIENT_SECRET: 'local-test-secret',

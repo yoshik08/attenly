@@ -6,6 +6,7 @@ import { ArrowRight, CalendarX, ChalkboardTeacher, CheckCircle, Clock, MapPin, X
 import { cn } from './cn';
 import { FULL_DAY } from './day-strip';
 import type { Settings } from './store';
+import { Teachers } from './teacher-card';
 import { COMPONENT_LABELS, countOf, pctText, statusOf, targetOf, type ComponentKey, type PctDecimals, type Status, type SubjectAttendance } from '@/lib/math';
 import { agendaOf, clockOf, courseTitle, endOf, localDayKey, minutesOf, skipCall, startOf, type CourseSummary, type DayOff, type Marked, type SkipCall } from '@/lib/insights';
 import { roomOn, type Holiday, type RoomChange } from '@/lib/prefs';
@@ -113,6 +114,7 @@ export function UpNext({
   settings,
   now,
   faculty,
+  photos,
   off,
   todayHoliday,
   roomChanges,
@@ -127,6 +129,8 @@ export function UpNext({
   now: number;
   /** Who teaches each course and class type, when known. */
   faculty?: FacultyMap;
+  /** KL's staff photos, by teacher. */
+  photos?: Record<string, string>;
   /** Saved holidays: those days are skipped. */
   off?: DayOff;
   /** Today's holiday, said in a line of its own. */
@@ -215,7 +219,9 @@ export function UpNext({
               <span className="inline-flex min-w-0 items-center gap-1">
                 <ChalkboardTeacher size={14} aria-hidden className="shrink-0" />
                 <span className="sr-only">with </span>
-                {first.who}
+                <span className="min-w-0">
+                  <Teachers names={first.who} photos={photos} />
+                </span>
               </span>
             )}
           </p>
@@ -249,7 +255,12 @@ export function UpNext({
                         <span className={r.where.moved ? 'moved' : undefined}>{r.where.room}</span>
                       </>
                     ) : null}
-                    {r.who ? ` · ${r.who}` : ''}
+                    {r.who ? (
+                      <>
+                        {' · '}
+                        <Teachers names={r.who} photos={photos} />
+                      </>
+                    ) : null}
                   </span>
                 </span>
                 <span className="chip shrink-0">

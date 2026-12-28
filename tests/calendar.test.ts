@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, calendarClasses, defaultUntil, feedSpan, isDay, istToday, timetableIcs } from '../lib/ics';
+import { courseFacts } from '../lib/course-facts';
 import { courseFaculty, facultyOf } from '../lib/faculty';
 import type { TimetableDay, TimetablePeriod } from '../lib/erp/parsers';
 import type { CourseClass } from '../lib/erp/records-parse';
@@ -173,4 +174,19 @@ test('ics: saved holidays are left out of each series; a changed room is the LOC
   assert.match(unfolded, /LOCATION:Room Lab-4/);
   assert.doesNotMatch(unfolded, /RECURRENCE-ID/, 'no per-day overrides');
   for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75, `folded: ${line}`);
+});
+
+test('course facts: the synced term’s sections, and credits from the site, then results, then weekly hours', () => {
+  const at = (ltps: string, section: string, over = {}) => ({ ...C('2', '2026-2027', 'Even Sem', '25CS2205E', ltps, ''), section, ...over });
+  const classes = [at('S', 'S-7-B'), at('L', 'S-7'), at('L', 'S-7'), at('L', 'S-1', { academicYear: '2025-2026' })];
+  const term = { yearLabel: '2026-2027', semester: 'Even Sem' };
+  const timetable = [{ day: 'Tue', periods: [P(1, '25CS2205E', 'L'), P(2, '25CS2205E', 'L'), P(3, '25CS2205E', 'P')] }];
+  const results = [{ courseCode: '25CS2205E', credits: 3 }];
+  const site = courseFacts('25CS2205E', { classes, term, timetable, results, credits: { '25CS2205E': 4 } });
+  // A class with no teacher yet still has its section.
+  assert.deepEqual(site, { sections: [{ k: 'L', section: 'S-7' }, { k: 'S', section: 'S-7-B' }], credits: 4, approx: false });
+  assert.deepEqual(courseFacts('25CS2205E', { classes, term, timetable, results }).credits, 3);
+  const worked = courseFacts('25CS2205E', { timetable, results: [{ courseCode: '25CS2205E', credits: 0 }] });
+  assert.deepEqual(worked, { sections: [], credits: 2.5, approx: true });
+  assert.deepEqual(courseFacts('X', {}), { sections: [], credits: null, approx: false });
 });

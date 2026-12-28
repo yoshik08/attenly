@@ -963,6 +963,27 @@ select optgroup {
   pointer-events: none;
   transition: transform 140ms var(--ease-smooth), opacity 120ms var(--ease-smooth), filter 140ms var(--ease-smooth);
 }
+/* A word with a card on hover (a teacher, a course code): dotted under, so it can be found. */
+.hover-word {
+  text-align: inherit;
+  text-decoration: underline dotted rgb(var(--ink) / 0.3);
+  text-underline-offset: 3px;
+}
+.hover-word:hover {
+  color: var(--color-fg);
+}
+.t-hovercard {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition: transform 120ms var(--ease-smooth), opacity 100ms var(--ease-smooth);
+}
+.t-hovercard.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: transform 220ms var(--ease-out), opacity 140ms var(--ease-smooth);
+}
 /* Aimed at another day while open: it glides across instead of jumping. */
 .t-daypop.is-open[data-glide] {
   transition: left 300ms var(--ease-smooth), top 300ms var(--ease-smooth), transform 320ms var(--ease-out),
@@ -1166,6 +1187,7 @@ select optgroup {
   /* Popovers and sheets fade in place: no scale, no slide from the edge. */
   .t-dropdown,
   .t-modal,
+  .t-hovercard,
   .t-daypop {
     transform: none !important;
     filter: none !important;

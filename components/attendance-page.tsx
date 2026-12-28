@@ -8,7 +8,7 @@ import { useStoreData, useSyncStatus, type Linked } from '@/components/store';
 import { SignIn, FirstLink } from '@/components/gate';
 import { CourseRow } from '@/components/course';
 import { UpNext } from '@/components/up-next';
-import { useFaculty } from '@/components/faculty';
+import { useCourseInfo } from '@/components/faculty';
 import { useIntro } from '@/components/motion';
 import { Sheet } from '@/components/overlay';
 import { LinkForm } from '@/components/link-form';
@@ -47,7 +47,7 @@ function Attendance() {
   const byCode = useMemo(() => new Map<string, CourseSummary>(summaries.map((s) => [s.code, s])), [summaries]);
   const ownTargets = summaries.filter((s) => s.target !== settings.target || settings.courseTargets[s.code] != null).length;
   const onSeen = useCallback((code: string) => markSeen(code), [markSeen]);
-  const faculty = useFaculty();
+  const { faculty, factsOf, photos } = useCourseInfo();
   /** The last instruction day in use (picked on Forecast, or a trimester's estimate): no classes after it. */
   const todayKey = dayOf(new Date(now));
   const lastDay = useMemo(
@@ -131,6 +131,7 @@ function Attendance() {
           settings={settings}
           now={now}
           faculty={faculty}
+          photos={photos}
           off={off}
           todayHoliday={todayHoliday}
           roomChanges={roomChanges}
@@ -183,6 +184,8 @@ function Attendance() {
                   countUp={intro}
                   index={i}
                   faculty={faculty[s.code]}
+                  facts={factsOf(s.code)}
+                  photos={photos}
                 />
                 );
               })}

@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CaretDown, Clock, Minus, Plus } from '@/components/icons';
 import { BubbleSheet, type Future } from './bubbles';
 import { Figure } from './motion';
+import { CourseCode } from './course-code';
 import { Ring } from './ring';
+import { Teachers } from './teacher-card';
 import { cn } from './cn';
 import {
   courseTcbr,
@@ -23,6 +25,7 @@ import {
   type SubjectAttendance,
 } from '@/lib/math';
 import { whenLabel, type ComponentSummary, type CourseDelta, type CourseSummary, type NextClass } from '@/lib/insights';
+import type { CourseFacts } from '@/lib/course-facts';
 import type { Settings } from './store';
 
 /** The college's band, in its exact words. Detained is the one that shouts. */
@@ -100,6 +103,8 @@ export function CourseRow({
   countUp,
   index = 0,
   faculty,
+  facts,
+  photos,
 }: {
   subject: SubjectAttendance;
   summary: CourseSummary;
@@ -111,6 +116,10 @@ export function CourseRow({
   index?: number;
   /** Who teaches each class type (from the ERP's Courses tab), when known. */
   faculty?: Partial<Record<ComponentKey, string>>;
+  /** Section and credits, shown when the course code is hovered. */
+  facts: CourseFacts;
+  /** KL's staff photos, by teacher. */
+  photos?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   // The plan (bubble sheets, steppers) is most of a card's DOM and stays closed on most visits:
@@ -196,7 +205,7 @@ export function CourseRow({
       >
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="mono text-[12px] text-fg-3">{subject.code}</span>
+            <CourseCode code={subject.code} facts={facts} />
             <Band status={status} />
             {target !== settings.target && <span className="text-[12px] text-fg-3 tnum">aims at {target}%</span>}
           </p>
@@ -213,9 +222,9 @@ export function CourseRow({
               <span className="min-w-0">
                 <span className="block text-fg-2">{c.label}</span>
                 {faculty?.[c.k] && (
-                  <span className="block truncate text-[12px] leading-snug text-fg-3" title={faculty[c.k]}>
+                  <span className="block truncate text-[12px] leading-snug text-fg-3">
                     <span className="sr-only">with </span>
-                    {faculty[c.k]}
+                    <Teachers names={faculty[c.k]!} photos={photos} />
                   </span>
                 )}
               </span>

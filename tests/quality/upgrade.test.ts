@@ -31,6 +31,7 @@ before(async () => {
   process.env.MONGODB_URI = mongo.getUri();
   process.env.ERP_BASE = MOCK;
   process.env.PROGRAM_SITE_URL = `${MOCK}/__program/y{batch}btech/`;
+  process.env.STAFF_PHOTOS_URL = `${MOCK}/__staff/`;
   mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
   await once(mock.stdout!, 'data');
   client = await MongoClient.connect(mongo.getUri());

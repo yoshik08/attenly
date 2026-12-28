@@ -37,6 +37,15 @@ export function personName(raw: string): string {
   return name.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
+/** One course's classes in the synced term, or in the newest term that lists it when the synced one doesn't. */
+export function classesInTerm(rows: readonly CourseClass[], term?: { yearLabel?: string; semester?: string } | null): CourseClass[] {
+  const inTerm = term?.yearLabel && term.semester ? rows.filter((r) => r.academicYear === term.yearLabel && r.semester === term.semester) : [];
+  if (inTerm.length > 0) return inTerm;
+  const rank = (r: CourseClass) => yearOf(r.academicYear) * 10 + termRank(r.semester);
+  const newest = Math.max(...rows.map(rank));
+  return rows.filter((r) => rank(r) === newest);
+}
+
 /**
  * Faculty per course and class type. `term` is the synced term (its year label and
  * semester name, as the Courses tab prints them); `timetable` fills in a class whose
@@ -56,14 +65,7 @@ export function facultyOf(
 
   const out: FacultyMap = {};
   for (const [code, rows] of byCode) {
-    const inTerm = term?.yearLabel && term.semester ? rows.filter((r) => r.academicYear === term.yearLabel && r.semester === term.semester) : [];
-    let pick = inTerm;
-    if (pick.length === 0) {
-      // The newest term that lists this course.
-      const rank = (r: CourseClass) => yearOf(r.academicYear) * 10 + termRank(r.semester);
-      const newest = Math.max(...rows.map(rank));
-      pick = rows.filter((r) => rank(r) === newest);
-    }
+    const pick = classesInTerm(rows, term);
     const types: Partial<Record<ComponentKey, string[]>> = {};
     for (const r of pick) {
       const k = r.ltps.trim().toUpperCase() as ComponentKey;

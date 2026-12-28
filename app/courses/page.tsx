@@ -8,6 +8,8 @@ import { Empty, Footnote, PageHeader } from '@/components/page';
 import { Segmented } from '@/components/segmented';
 import { useRecord } from '@/components/records';
 import { RecordLine, RecordProblem, RecordSkeleton, nameCase } from '@/components/record-ui';
+import { Teachers } from '@/components/teacher-card';
+import { creditsFrom, fmtCredits } from '@/lib/course-facts';
 import { personName } from '@/lib/faculty';
 import type { CourseClass } from '@/lib/erp/records-parse';
 
@@ -114,12 +116,12 @@ function Courses() {
     return m;
   }, [isSynced, snapshot]);
 
-  // Credits the CGPA grid prints for courses with a result.
+  // Credits the CGPA grid prints for courses with a result; else the batch's programme site's.
   const credits = useMemo(() => {
-    const m = new Map<string, number>();
+    const m = new Map<string, number>(Object.entries(rec.data?.credits ?? {}));
     for (const r of snapshot?.cgpaRows ?? []) if (r.courseCode && r.credits > 0) m.set(r.courseCode.trim(), r.credits);
     return m;
-  }, [snapshot]);
+  }, [rec.data, snapshot]);
 
   // The term's total credits: results where they're out, else worked out from the weekly hours.
   const termCredits = useMemo(() => {
@@ -217,7 +219,7 @@ function Courses() {
           )}
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)] items-start gap-3 md:grid-cols-2 lg:gap-4">
             {groups.map((g, i) => (
-              <CourseCard key={g.code} group={g} index={i} weekly={weekly.get(g.code)} credits={credits.get(g.code)} />
+              <CourseCard key={g.code} group={g} index={i} weekly={weekly.get(g.code)} credits={credits.get(g.code)} photos={rec.data?.photos} />
             ))}
           </div>
         </>
@@ -228,25 +230,19 @@ function Courses() {
   );
 }
 
-/** Credits from the weekly hours, KL style: a credit per lecture or tutorial hour, per 2 practical hours, per 4 skilling hours. */
-function creditsFrom(weekly: Map<string, number>): number {
-  const h = (t: string) => weekly.get(t) ?? 0;
-  return h('L') + h('T') + h('P') / 2 + h('S') / 4;
-}
-
-const fmtCredits = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, ''));
-
 function CourseCard({
   group,
   index,
   weekly,
   credits,
+  photos,
 }: {
   group: CourseGroup;
   index: number;
   weekly?: Map<string, number>;
-  /** From the CGPA grid, once the course has a result. */
+  /** From the CGPA grid or the batch's programme site, when either has it. */
   credits?: number;
+  photos?: Record<string, string>;
 }) {
   const title = nameCase(group.title);
   const hours = weekly ? TYPE_ORDER.map((t) => weekly.get(t) ?? 0) : null;
@@ -277,7 +273,7 @@ function CourseCard({
           {shownCredits != null && (
             <div
               className="flex items-baseline gap-1 rounded-full bg-white/[0.06] px-2.5 py-1"
-              title={credits != null ? 'From your results' : 'Worked out from the weekly hours: L + T + P/2 + S/4'}
+              title={credits != null ? 'From your results or KL’s programme structure' : 'Worked out from the weekly hours: L + T + P/2 + S/4'}
             >
               <dd className="tnum font-semibold text-fg">
                 {credits == null && '≈'}
@@ -298,8 +294,8 @@ function CourseCard({
               <span className="font-semibold text-fg">{TYPE_LABEL[c.ltps] ?? c.ltps}</span>
               {c.section && <span className="mono truncate text-[12px] text-fg-3">{c.section}</span>}
             </span>
-            <span className="min-w-0 truncate text-right text-fg-2" title={c.faculty || undefined}>
-              {c.faculty ? personName(c.faculty) : '—'}
+            <span className="min-w-0 truncate text-right text-fg-2">
+              {c.faculty ? <Teachers names={personName(c.faculty)} photos={photos} /> : '—'}
             </span>
           </li>
         ))}

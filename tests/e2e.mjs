@@ -346,6 +346,48 @@ test('attendance: each class type names its faculty, from the ERP’s Courses ta
   await ctx.close();
 });
 
+test('attendance: a teacher and a course code open a card on hover, and on a tap', async () => {
+  const { ctx, page } = await ctxFor('main', { viewport: { width: 1280, height: 900 } });
+  await page.goto(st.app);
+  const daa = page.getByRole('article', { name: 'Design and Analysis of Algorithms' });
+  await daa.getByRole('button', { name: '24CS2201' }).hover();
+  const facts = page.getByRole('group', { name: '24CS2201: section and credits' });
+  await facts.getByText('S-12-A').waitFor();
+  await facts.getByText('Credits', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await facts.waitFor({ state: 'detached' });
+  const teacher = daa.getByRole('link', { name: 'Sita Lakshmi' });
+  await teacher.hover();
+  const card = page.getByRole('group', { name: 'Sita Lakshmi' });
+  const google = card.getByRole('link', { name: 'Photos on Google' });
+  const photo = card.getByRole('img', { name: 'Sita Lakshmi, from KL’s staff page' });
+  await photo.waitFor();
+  assert.ok(await photo.evaluate((el) => el.decode().then(() => el.naturalWidth > 0)), 'the photo loads');
+  // The pointer can move onto the card without closing it.
+  await google.hover();
+  await page.waitForTimeout(400);
+  assert.match(await google.getAttribute('href'), /^https:\/\/www\.google\.com\/search\?tbm=isch&q=Sita\+Lakshmi/);
+  await page.mouse.move(2, 2);
+  await card.waitFor({ state: 'detached' });
+  // A teacher KL has no photo of: initials.
+  await daa.getByRole('link', { name: 'Ravi Kumar' }).first().hover();
+  const plain = page.getByRole('group', { name: 'Ravi Kumar' });
+  await plain.getByText('RK', { exact: true }).waitFor();
+  assert.equal(await plain.getByRole('img').count(), 0);
+  await ctx.close();
+
+  const phone = await ctxFor('main', { hasTouch: true, isMobile: true });
+  await phone.page.goto(st.app);
+  const tapped = phone.page.getByRole('article', { name: 'Design and Analysis of Algorithms' });
+  await tapped.getByRole('link', { name: 'Sita Lakshmi' }).tap();
+  await phone.page.getByRole('group', { name: 'Sita Lakshmi' }).waitFor();
+  assert.equal(phone.ctx.pages().length, 1, 'a tap opens the card, not Google');
+  await tapped.getByRole('button', { name: '24CS2201' }).tap();
+  await phone.page.getByRole('group', { name: '24CS2201: section and credits' }).waitFor();
+  assert.equal(await tapped.getByRole('button', { name: 'Plan' }).getAttribute('aria-expanded'), 'false', 'the course card stays shut');
+  await phone.ctx.close();
+});
+
 test('attendance: timetable-only lectures have 0/0 rows and working Attend / Skip steppers', async () => {
   const { ctx, page } = await ctxFor(null, { timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' });
   try {
