@@ -34,8 +34,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           Teachers’ photos: Attenly’s server reads KL’s public staff pages (klh.edu.in, kluniversity.in) about once a week and
-          keeps names and photo addresses. Your browser loads a photo from KL’s site when you open a teacher’s card. Google is
-          only involved if you press the link to search for them.
+          keeps names and photo addresses. Your browser loads a photo from KL’s site when you
+          open a teacher’s card.
         </li>
         <li>In your browser: a copy of the last sync, your settings, theme and saved calculator results.</li>
       </ul>

@@ -33,7 +33,7 @@ It's a student project and has nothing to do with KL University officially.
 - Up next: your next class and whether you can skip it.
 - Timetable, also as a calendar feed for Apple or Google Calendar.
 - Plan the day, Forecast up to the last instruction day, and Estimate bunk days: give it a target and it picks the days you can take off. On Forecast, right-click a day (press and hold on a phone) to mark its classes present or absent one by one.
-- Hover (or tap) a teacher's name for their photo from KL's staff pages, when the full name matches one person there, and a link to look them up on Google. Hover a course code for your section and the course's credits.
+- Hover (or tap) a teacher's name to see their photo from KL's staff pages, when the name fits one person there. Hover a course code for your section and the course's credits.
 - History of every class, holidays, room changes and class timings.
 - Marks, answer booklets, courses, CGPA, fee payments, circulars and your profile.
 - CGPA as the ERP has it: each course's internal, external and total marks (from its View page on My CGPA, every field a tap away), and the ERP's own credit totals, CGPA and the courses it hasn't declared yet.

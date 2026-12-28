@@ -10,9 +10,7 @@
  */
 import { erpDocument, erpPage, erpSearch, erpStream, ErpRateLimited, fetchCgpaHtml, isSessionExpiredError, type AuthedSession } from './client';
 import type { RecordSet } from '../record-sets';
-import { personName } from '../faculty';
 import { creditsReader } from '../klef';
-import { staffPhotos } from '../staff-photos';
 import {
   circularDocumentHref,
   feeLedgerHref,
@@ -99,8 +97,6 @@ export interface CoursesData {
   classes: CourseClass[];
   /** Each course's credits from its batch's programme site (lib/klef.ts), by course code. Only the codes a site lists; missing on older copies. */
   credits?: Record<string, number>;
-  /** KL's own staff photos (lib/staff-photos.ts), by teacher as personName writes them. Only sure matches; missing on older copies. */
-  photos?: Record<string, string>;
 }
 export interface HandoutsData {
   terms: FormTerm[];
@@ -247,12 +243,8 @@ async function readCourses(session: AuthedSession): Promise<CoursesData> {
     async (n) => parseCourseClasses((await erpPage(session, `${route}&page=${n}`)).html).classes,
   );
   const classes = [...first.classes, ...rest.flat()];
-  // Extras for the cards on Attendance: neither may hold up the classes for long, or fail them.
-  const [credits, photos] = await Promise.all([
-    creditsReader({ waitMs: 4_000 })(classes.map((c) => c.code)).catch(() => ({}) as Record<string, number>),
-    staffPhotos(classes.map((c) => personName(c.faculty)).filter(Boolean), { waitMs: 8_000 }),
-  ]);
-  return { classes, credits, photos };
+  const credits = await creditsReader({ waitMs: 4_000 })(classes.map((c) => c.code)).catch(() => ({}) as Record<string, number>);
+  return { classes, credits };
 }
 
 /** My CGPA: its totals, and the marks behind every grade (one View page per course, a few at a time). */

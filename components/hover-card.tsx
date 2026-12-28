@@ -14,14 +14,13 @@ const CLOSE_MS = 180;
 /**
  * A small card for a word on the page: it opens when a mouse rests on the word or the keyboard
  * reaches it, and on a tap. The pointer can move onto the card; Escape, a tap elsewhere or a
- * scroll closes it. With `href` the word is also a link: a mouse click or Enter follows it,
- * while a tap opens the card first (the card repeats the link).
+ * scroll closes it.
  */
-export function HoverCard({ card, label, href, className, children }: { card: ReactNode; label: string; href?: string; className?: string; children: ReactNode }) {
+export function HoverCard({ card, label, className, children }: { card: ReactNode; label: string; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { mounted, shown, closing } = usePresence(open, 140);
   const [place, setPlace] = useState<{ left: number; top: number; up: boolean } | null>(null);
-  const word = useRef<HTMLElement | null>(null);
+  const word = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
   const touch = useRef(false);
@@ -85,8 +84,6 @@ export function HoverCard({ card, label, href, className, children }: { card: Re
     onClick: (e: React.MouseEvent) => {
       // The word can sit in something clickable (a course card's head): that stays put.
       e.stopPropagation();
-      if (href && !touch.current) return;
-      if (href) e.preventDefault();
       now(touch.current ? !open : true);
       touch.current = false;
     },
@@ -96,15 +93,9 @@ export function HoverCard({ card, label, href, className, children }: { card: Re
 
   return (
     <>
-      {href ? (
-        <a ref={(el) => void (word.current = el)} href={href} target="_blank" rel="noreferrer" {...handlers}>
-          {children}
-        </a>
-      ) : (
-        <button ref={(el) => void (word.current = el)} type="button" {...handlers}>
-          {children}
-        </button>
-      )}
+      <button ref={word} type="button" {...handlers}>
+        {children}
+      </button>
       {mounted &&
         createPortal(
           <div

@@ -475,7 +475,7 @@ const server = http.createServer(async (req, res) => {
   }
   // KL's staff page (lib/staff-photos.ts, STAFF_PHOTOS_URL): one of the mock's teachers has a photo.
   if (url.pathname === '/__staff/') {
-    return send(res, 200, '<div class="mega_team_case"><div class="member-image"><img src="photo.svg"></div><div class="member-name"> Dr.LAKSHMI SITA <span>Professor</span></div></div>');
+    return send(res, 200, '<div class="mega_team_case"><div class="member-image"><img src="photo.svg"></div><div class="member-name"> Dr.S LAKSHMI <span>Professor</span></div></div>');
   }
   if (url.pathname === '/__staff/photo.svg') {
     return send(res, 200, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="96"><rect width="80" height="96" fill="#7a9"/></svg>', { 'Content-Type': 'image/svg+xml' });

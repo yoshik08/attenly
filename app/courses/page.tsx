@@ -219,7 +219,7 @@ function Courses() {
           )}
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)] items-start gap-3 md:grid-cols-2 lg:gap-4">
             {groups.map((g, i) => (
-              <CourseCard key={g.code} group={g} index={i} weekly={weekly.get(g.code)} credits={credits.get(g.code)} photos={rec.data?.photos} />
+              <CourseCard key={g.code} group={g} index={i} weekly={weekly.get(g.code)} credits={credits.get(g.code)} />
             ))}
           </div>
         </>
@@ -235,14 +235,12 @@ function CourseCard({
   index,
   weekly,
   credits,
-  photos,
 }: {
   group: CourseGroup;
   index: number;
   weekly?: Map<string, number>;
   /** From the CGPA grid or the batch's programme site, when either has it. */
   credits?: number;
-  photos?: Record<string, string>;
 }) {
   const title = nameCase(group.title);
   const hours = weekly ? TYPE_ORDER.map((t) => weekly.get(t) ?? 0) : null;
@@ -295,7 +293,7 @@ function CourseCard({
               {c.section && <span className="mono truncate text-[12px] text-fg-3">{c.section}</span>}
             </span>
             <span className="min-w-0 truncate text-right text-fg-2">
-              {c.faculty ? <Teachers names={personName(c.faculty)} photos={photos} /> : '—'}
+              {c.faculty ? <Teachers names={personName(c.faculty)} /> : '—'}
             </span>
           </li>
         ))}

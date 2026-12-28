@@ -8,10 +8,10 @@ import { useStoreData } from './store';
 
 /**
  * Faculty per course and class type for the shown account's synced term, and each course's
- * section, credits and teachers' photos, from the ERP's Courses tab. Borrows that screen's copy on this device
+ * section and credits, from the ERP's Courses tab. Borrows that screen's copy on this device
  * (good for six hours) and only reads the ERP when there is none; until then faculty is empty.
  */
-export function useCourseInfo(): { faculty: FacultyMap; factsOf: (code: string) => CourseFacts; photos?: Record<string, string> } {
+export function useCourseInfo(): { faculty: FacultyMap; factsOf: (code: string) => CourseFacts } {
   const { snapshot } = useStoreData();
   const rec = useRecord('courses', {}, Boolean(snapshot), { cacheFirst: true });
   const term = useMemo(() => {
@@ -25,7 +25,7 @@ export function useCourseInfo(): { faculty: FacultyMap; factsOf: (code: string) 
       courseFacts(code, { classes: rec.data?.classes, credits: rec.data?.credits, term, timetable: snapshot?.timetable, results: snapshot?.cgpaRows }),
     [rec.data, term, snapshot],
   );
-  return { faculty, factsOf, photos: rec.data?.photos };
+  return { faculty, factsOf };
 }
 
 export function useFaculty(): FacultyMap {

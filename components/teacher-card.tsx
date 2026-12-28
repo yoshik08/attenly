@@ -1,11 +1,17 @@
 'use client';
 
-import { Fragment, useState } from 'react';
-import { ArrowSquareOut } from '@/components/icons';
+import { Fragment, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { HoverCard } from './hover-card';
 
-/** Google Images for a teacher at KL. Opened by the student, never fetched by Attenly: a name alone can match someone else. */
-const googleImages = (name: string) => `https://www.google.com/search?${new URLSearchParams({ tbm: 'isch', q: `${name} KL University faculty` })}`;
+interface Found {
+  photo: string | null;
+  /** The name beside the photo on KL's page. */
+  listedAs: string | null;
+}
+
+/** Answers for this visit, so a card opened again shows its photo at once. */
+const known = new Map<string, Found>();
 
 const TITLES = /^(dr|mr|mrs|ms|prof|er)\.?$/i;
 
@@ -14,48 +20,60 @@ function initials(name: string): string {
   return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? '?').slice(0, 1)).toUpperCase();
 }
 
-/** KL's own photo of the teacher when it has one, else their initials. */
-function Face({ name, photo }: { name: string; photo?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (photo && !failed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- a small photo on KL's site, loaded only when the card opens
-      <img
-        src={photo}
-        alt={`${name}, from KL’s staff page`}
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="h-24 w-20 shrink-0 rounded-[14px] bg-raised object-cover object-top"
-      />
-    );
-  }
+/** The teacher's face, from KL's staff pages; asked for when the card opens. Initials until then, or when KL has none. */
+function TeacherCard({ name }: { name: string }) {
+  const [found, setFound] = useState<Found | null>(known.get(name) ?? null);
+  const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
+  useEffect(() => {
+    if (known.has(name)) return;
+    let gone = false;
+    fetch(api(`/api/staff-photo?name=${encodeURIComponent(name)}`))
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        const d = (await r.json()) as Found;
+        known.set(name, d);
+        if (!gone) setFound(d);
+      })
+      .catch(() => !gone && setState('failed'));
+    return () => {
+      gone = true;
+    };
+  }, [name]);
+
+  const photo = state !== 'failed' ? found?.photo : null;
+  const note = state === 'failed' ? 'Couldn’t load the photo' : !found ? 'Looking on KL’s staff pages…' : !found.photo ? 'No photo on KL’s staff pages' : `KL staff page: ${found.listedAs}`;
   return (
-    <span aria-hidden className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-raised text-[20px] font-semibold text-fg-2 hair">
-      {initials(name)}
-    </span>
+    <div className="w-[200px]">
+      <div className="relative grid h-[220px] place-items-center overflow-hidden rounded-[14px] bg-raised">
+        <span aria-hidden className="text-[44px] font-semibold text-fg-3">
+          {initials(name)}
+        </span>
+        {photo && (
+          // eslint-disable-next-line @next/next/no-img-element -- a small photo on KL's own site, loaded only when the card opens
+          <img
+            src={photo}
+            alt={`${name}, from KL’s staff page`}
+            referrerPolicy="no-referrer"
+            onLoad={() => setState('shown')}
+            onError={() => setState('failed')}
+            className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-150 ${state === 'shown' ? 'opacity-100' : 'opacity-0'}`}
+          />
+        )}
+      </div>
+      <p className="mt-3 text-[15px] font-semibold leading-snug">{name}</p>
+      <p className="mt-0.5 text-[12px] leading-snug text-fg-3" role="status">
+        {note}
+      </p>
+    </div>
   );
 }
 
-/** Each teacher in a "Ravi Kumar, Sita Lakshmi" list, with a card on hover. */
-export function Teachers({ names, photos }: { names: string; photos?: Record<string, string> }) {
+/** Each teacher in a "Ravi Kumar, Sita Lakshmi" list, with their photo on hover. */
+export function Teachers({ names }: { names: string }) {
   return names.split(', ').map((name, i) => (
     <Fragment key={name}>
       {i > 0 && ', '}
-      <HoverCard
-        label={name}
-        href={googleImages(name)}
-        card={
-          <div className="flex items-center gap-3.5">
-            <Face name={name} photo={photos?.[name]} />
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold leading-snug">{name}</span>
-              <a href={googleImages(name)} target="_blank" rel="noreferrer" className="link mt-1 inline-flex items-center gap-1 text-[13px]">
-                Photos on Google <ArrowSquareOut size={13} aria-hidden />
-              </a>
-            </span>
-          </div>
-        }
-      >
+      <HoverCard label={name} card={<TeacherCard name={name} />}>
         {name}
       </HoverCard>
     </Fragment>

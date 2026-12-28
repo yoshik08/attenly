@@ -104,7 +104,6 @@ export function CourseRow({
   index = 0,
   faculty,
   facts,
-  photos,
 }: {
   subject: SubjectAttendance;
   summary: CourseSummary;
@@ -118,8 +117,6 @@ export function CourseRow({
   faculty?: Partial<Record<ComponentKey, string>>;
   /** Section and credits, shown when the course code is hovered. */
   facts: CourseFacts;
-  /** KL's staff photos, by teacher. */
-  photos?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   // The plan (bubble sheets, steppers) is most of a card's DOM and stays closed on most visits:
@@ -224,7 +221,7 @@ export function CourseRow({
                 {faculty?.[c.k] && (
                   <span className="block truncate text-[12px] leading-snug text-fg-3">
                     <span className="sr-only">with </span>
-                    <Teachers names={faculty[c.k]!} photos={photos} />
+                    <Teachers names={faculty[c.k]!} />
                   </span>
                 )}
               </span>

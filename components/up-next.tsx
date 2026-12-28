@@ -114,7 +114,6 @@ export function UpNext({
   settings,
   now,
   faculty,
-  photos,
   off,
   todayHoliday,
   roomChanges,
@@ -129,8 +128,6 @@ export function UpNext({
   now: number;
   /** Who teaches each course and class type, when known. */
   faculty?: FacultyMap;
-  /** KL's staff photos, by teacher. */
-  photos?: Record<string, string>;
   /** Saved holidays: those days are skipped. */
   off?: DayOff;
   /** Today's holiday, said in a line of its own. */
@@ -220,7 +217,7 @@ export function UpNext({
                 <ChalkboardTeacher size={14} aria-hidden className="shrink-0" />
                 <span className="sr-only">with </span>
                 <span className="min-w-0">
-                  <Teachers names={first.who} photos={photos} />
+                  <Teachers names={first.who} />
                 </span>
               </span>
             )}
@@ -258,7 +255,7 @@ export function UpNext({
                     {r.who ? (
                       <>
                         {' · '}
-                        <Teachers names={r.who} photos={photos} />
+                        <Teachers names={r.who} />
                       </>
                     ) : null}
                   </span>
