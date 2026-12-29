@@ -62,6 +62,7 @@ before(async () => {
   process.env.ERP_BASE = MOCK;
   process.env.SESSION_SECRET = 'b'.repeat(64);
   process.env.CRON_SECRET = 'cron-test-secret';
+  process.env.HOURLY_SYNC = 'on';
   // KL's programme-structure sites (lib/klef.ts), served by the mock: Y25's, cut down.
   process.env.PROGRAM_SITE_URL = `${MOCK}/__program/y{batch}btech/`;
   mock = spawn(process.execPath, [join(root, 'tests/mock-erp/server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -463,6 +464,24 @@ test('backend sync: unauthorized callers are refused; results mask account ids',
   assert.equal(body.synced, 1);
   assert.deepEqual(body.results, [{ account: '…001', code: 'synced' }]);
   assert.ok(!JSON.stringify(body).includes(A));
+});
+
+test('backend sync: with the hourly sync off, a call with CRON_SECRET syncs nothing', async () => {
+  const stale = new Date(Date.now() - 3_600_000);
+  await db.collection('snapshots').updateMany({}, { $set: { syncedAt: stale } });
+  const post = (auth: string) => cron.POST(new Request('http://x/api/cron/sync', { method: 'POST', headers: { Authorization: auth } }));
+  delete process.env.HOURLY_SYNC;
+  try {
+    const res = await post('Bearer cron-test-secret');
+    assert.equal(res.status, 200, 'the Worker does not count it as a failed run');
+    const body = (await res.json()) as { paused?: boolean; synced: number };
+    assert.equal(body.paused, true);
+    assert.equal(body.synced, 0);
+    assert.equal(await db.collection('snapshots').countDocuments({ syncedAt: { $ne: stale } }), 0);
+    assert.equal((await post('Bearer wrong')).status, 401);
+  } finally {
+    process.env.HOURLY_SYNC = 'on';
+  }
 });
 
 test('backend sync: only people signed in to Attenly are synced', async () => {
