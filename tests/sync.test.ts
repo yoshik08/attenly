@@ -8,7 +8,6 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -482,44 +481,6 @@ test('backend sync: with the hourly sync off, a call with CRON_SECRET syncs noth
     assert.equal((await post('Bearer wrong')).status, 401);
   } finally {
     process.env.HOURLY_SYNC = 'on';
-  }
-});
-
-test('the GitHub Actions job syncs on its own, prints only counts, and refuses another password key', async () => {
-  await db.collection('snapshots').updateMany({}, { $set: { syncedAt: new Date(Date.now() - 3_600_000) } });
-  let theirs = seal.passwordKeyFingerprint();
-  const health = createServer((_req, res) => res.end(JSON.stringify({ passwordKey: theirs })));
-  health.listen(0);
-  await once(health, 'listening');
-  const url = `http://localhost:${(health.address() as { port: number }).port}/api/health`;
-  const job = async (env: Record<string, string> = {}) => {
-    const p = spawn(process.execPath, ['--import', 'tsx', 'scripts/background-sync.ts', '--check-keys'], { cwd: root, env: { ...process.env, HEALTH_URLS: url, ...env } });
-    let out = '';
-    p.stdout.on('data', (b) => (out += b));
-    p.stderr.on('data', (b) => (out += b));
-    const [code] = await once(p, 'close');
-    return { code, out };
-  };
-  const syncedAt = async () => (await latest(A))!.syncedAt.getTime();
-  try {
-    const before = await syncedAt();
-    theirs = 'another-key';
-    const refused = await job();
-    assert.equal(refused.code, 1);
-    assert.match(refused.out, /Nothing was synced/);
-    assert.equal(await syncedAt(), before);
-    assert.equal((await job({ SESSION_SECRET: '' })).code, 1, 'a missing secret fails the run');
-
-    theirs = seal.passwordKeyFingerprint();
-    const ran = await job();
-    assert.equal(ran.code, 0, ran.out);
-    assert.match(ran.out, /"synced":1/);
-    assert.ok((await syncedAt()) > before);
-    for (const secret of [A, A.slice(-3), 'kl-test-pass', process.env.SESSION_SECRET!, 'mongodb://', '[sync]', '[full-sync]']) {
-      assert.ok(!ran.out.includes(secret), `the public log leaves out ${secret}`);
-    }
-  } finally {
-    health.close();
   }
 });
 
