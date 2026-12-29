@@ -35,6 +35,6 @@ export function persistOutcome(done: NonNullable<PersistState['done']>): { text:
   if (done.code === 'rate_limited') return { text: 'The ERP is rate-limiting logins. Give it a few minutes.', tone: 'condonation' };
   if (done.code === 'needs_password' || done.code === 'bad_credentials') return { text: 'The ERP wants your password again.', tone: 'detained' };
   if (done.code === 'offline') return { text: `Stopped after ${took}: you look offline.`, tone: 'condonation' };
-  if (done.code === 'erp_slow') return { text: `Waited ${took}, the ERP still hadn’t finished. The background sync will keep trying.`, tone: 'detained' };
+  if (done.code === 'erp_slow') return { text: `Waited ${took}, the ERP still hadn’t finished. Try again in a while.`, tone: 'detained' };
   return { text: `Stopped after ${took} without new data.`, tone: 'detained' };
 }

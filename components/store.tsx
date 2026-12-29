@@ -39,7 +39,7 @@ import { IDLE_SYNC, useSyncEngine } from './store-sync';
 import type { Linked, Prefs, Settings, StoreData, StoreState, StoreValue, SyncState, SyncStatus } from './store-types';
 
 export type { Linked, Settings, SyncMode, SyncState, PersistState, Prefs, StoreData, StoreValue, SyncStatus } from './store-types';
-export { LOCAL_AUTO_MS, PATIENT_WAIT_MS } from './store-sync';
+export { PATIENT_WAIT_MS } from './store-sync';
 
 /** Everything, for the screens that show the sync status as well as the data. */
 const StoreContext = createContext<StoreValue | null>(null);

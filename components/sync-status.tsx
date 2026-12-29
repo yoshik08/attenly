@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { ArrowsClockwise, Lightning, Stop, WarningCircle } from '@/components/icons';
-import { LOCAL_AUTO_MS, PATIENT_WAIT_MS, useStore } from './store';
+import { PATIENT_WAIT_MS, useStore } from './store';
 import { Popover } from './overlay';
 import { cn } from './cn';
 import { persistOutcome, syncMeaning } from './sync-words';
@@ -88,7 +88,6 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
     needsPassword,
     meaning,
     now,
-    freshMs,
     activeAccount,
     forceSync,
     persistSync,
@@ -100,7 +99,6 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
     local,
   } = v;
   const busy = sync.running || persisting;
-  const minutes = Math.round((freshMs / 60000) * 2) / 2;
   const patience = Math.round((PATIENT_WAIT_MS / 60000) * 2) / 2;
   return (
     <div className="p-4">
@@ -122,11 +120,11 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
       </div>
       {local ? (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Syncs to this browser every {Math.round(LOCAL_AUTO_MS / 60000)} minutes while a tab is open. Nothing is kept on the server.
+          Syncs to this browser once when you open Attenly, or when you tap Sync now. Nothing is kept on the server.
         </p>
       ) : (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Syncs every {minutes} minutes while the app is open, and about every 6 hours in the background.
+          Syncs once when you open Attenly, when you tap Sync now, and about every hour in the background during the day.
         </p>
       )}
       {failed && !needsPassword && (

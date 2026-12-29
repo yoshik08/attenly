@@ -67,7 +67,7 @@ export interface StoreState {
   phase: Phase;
   /**
    * Signed in without Google: the account and its data live in this browser only
-   * (components/local.ts), and it re-syncs quietly every three minutes while a tab is open.
+   * (components/local.ts), and it syncs quietly once when the app is opened.
    */
   local: boolean;
   googleConfigured: boolean;

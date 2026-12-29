@@ -108,7 +108,7 @@ function termHint(previous: SnapshotDoc | null): Term | undefined {
 /** How a sync that hit its deadline is explained, by the kind of sync it was. */
 function slowMessage(opts: { manual?: boolean; patient?: boolean }): string {
   if (opts.patient) {
-    return `The ERP didn’t finish within ${Math.round(PATIENT_BUDGET_MS / 60_000 * 2) / 2} minutes. Attenly kept the numbers it has, and the background sync keeps trying.`;
+    return `The ERP didn’t finish within ${Math.round(PATIENT_BUDGET_MS / 60_000 * 2) / 2} minutes. Attenly kept the numbers it has. Try again in a while.`;
   }
   if (opts.manual) return MANUAL_SLOW_MESSAGE;
   return MESSAGES.erp_slow;

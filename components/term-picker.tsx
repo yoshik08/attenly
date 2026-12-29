@@ -164,7 +164,7 @@ function TermPanel({ id, shown, onClose }: { id: string; shown: string; onClose:
         {busy
           ? 'Getting it from the ERP. Can take a minute when the ERP is slow.'
           : late
-            ? `Saved, but the ERP hasn’t sent ${label || 'it'} yet. The background sync will keep trying.`
+            ? `Saved, but the ERP hasn’t sent ${label || 'it'} yet. Tap Sync now to try again.`
             : local
               ? 'Saved in this browser.'
               : 'Saved to your account.'}{' '}

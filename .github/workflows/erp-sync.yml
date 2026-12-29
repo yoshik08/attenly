@@ -1,49 +1,41 @@
 name: ERP backend sync
 
-# Pulls every signed-in user's ERP data (attendance, timetable, internals,
-# results, CGPA) every 6 hours, as a fallback: the Cloudflare Worker in
-# workers/cron is what syncs every hour in the daytime. This also covers the
-# night, and checks that both deployments share the password key (below).
+# Pulls every signed-in user's ERP data (attendance, timetable, internals, results, CGPA)
+# every hour in the daytime. The sync runs here, not on Vercel, so it uses none of Vercel's
+# CPU allowance (scripts/background-sync.ts). It needs two repository secrets, with the
+# values Vercel has: MONGODB_URI and SESSION_SECRET.
 on:
   schedule:
-    # UTC: 05:53, 11:53, 17:53 and 23:53 in India, clear of the Worker's runs.
-    - cron: '23 */6 * * *'
+    # UTC. Every hour from 06:53 to 22:53 in India, and at 23:53 and 05:53, which also check
+    # that both deployments and this job share the password key. GitHub can start a run late.
+    - cron: '23 1-17 * * *'
+    - cron: '23 0,18 * * *'
   workflow_dispatch: {}
 
-# The sync endpoint verifies this job via GitHub OIDC (no shared secret to
-# keep in sync between GitHub and Vercel).
 permissions:
-  id-token: write
   contents: read
+
+concurrency:
+  group: erp-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - name: Trigger backend sync
-        run: |
-          oidc_resp=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=attenly-cron")
-          id_token=$(printf '%s' "$oidc_resp" | python3 -c "import sys,json; print(json.load(sys.stdin)['value'])")
-          code=$(curl -s -o /tmp/sync.json -w "%{http_code}" -X POST \
-            -H "Authorization: Bearer $id_token" \
-            --max-time 280 \
-            https://yoshik.xyz/attenly/api/cron/sync)
-          echo "HTTP $code"
-          cat /tmp/sync.json
-          test "$code" = "200"
-
-      # Both deployments share the database, so they must share SESSION_SECRET: a password
-      # saved on one is only readable on the other with the same key. Fail loudly if not.
-      - name: Check both deployments use the same password key
-        if: always()
-        run: |
-          a=$(curl -s --max-time 30 https://yoshik.xyz/attenly/api/health | python3 -c "import sys,json; print(json.load(sys.stdin).get('passwordKey'))")
-          b=$(curl -s --max-time 30 https://attenly-kl.vercel.app/api/health | python3 -c "import sys,json; print(json.load(sys.stdin).get('passwordKey'))")
-          echo "yoshik.xyz/attenly: $a   attenly-kl: $b"
-          if [ "$a" = "None" ] || [ "$b" = "None" ] || [ "$a" != "$b" ]; then
-            echo "::error::SESSION_SECRET differs between the Vercel projects (or is missing). Copy one value to both and redeploy; put the other in SESSION_SECRET_PREVIOUS."
-            exit 1
-          fi
-# Schedule re-registration 202610041458
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # No install scripts, and no secrets in this step: only the sync itself gets them.
+      - run: npm ci --ignore-scripts
+      - name: Sync
+        run: npx tsx scripts/background-sync.ts ${{ github.event.schedule != '23 1-17 * * *' && '--check-keys' || '' }}
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          SESSION_SECRET_PREVIOUS: ${{ secrets.SESSION_SECRET_PREVIOUS }}

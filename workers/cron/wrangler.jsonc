@@ -7,9 +7,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "triggers": {
-    // UTC. Every hour from 06:30 to 22:30 in India. Slowed from every 15 minutes on 27 Dec 2026,
-    // when Vercel warned that 75% of Hobby's CPU allowance was used (README, Background sync).
-    "crons": ["0 1-17 * * *"],
+    // None since 29 Dec 2026: GitHub Actions runs the hourly sync instead (README). It was "0 1-17 * * *", every
+    // hour from 06:30 to 22:30 in India. An empty list removes the schedule when deployed.
+    "crons": [],
   },
   "vars": {
     // Straight to this deployment: yoshik.xyz/attenly is a rewrite, which gives up after 120

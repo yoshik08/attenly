@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * Sync orchestration for the store: one sync of the shown account at a time, the quiet
- * re-syncs while the app is open, Sync now, and Force sync's long wait.
+ * Sync orchestration for the store: one sync of the shown account at a time, the one sync
+ * when the app is opened, Sync now, and Force sync's long wait.
  *
  * The rules this keeps (each is relied on elsewhere):
- * - At most one sync runs per tab. Sync now while a background sync runs shows that one and
+ * - At most one sync runs per tab. Sync now while the opening sync runs shows that one and
  *   pulls again afterwards only if it was for a different term; it never asks twice.
- * - The cloud re-sync asks the server only when the data is older than `freshMs` and the last
- *   try was AUTO_RETRY_MS ago (the server re-checks freshness); without Google, tabs of one
- *   browser share a claim so only one of them pulls.
+ * - Opening the app syncs once at most, and only when the data is older than `freshMs` (the
+ *   server re-checks freshness); without Google, tabs of one browser share a claim so only one
+ *   of them pulls. Nothing re-syncs on a timer.
  * - A result that arrives after the account was switched is not shown for the new one.
  */
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
@@ -21,10 +21,7 @@ import { isLocalSignIn, LOCAL_KEY, localAccountView, localPost, patchLocalAccoun
 import { cacheSnapshot, freshAt } from './store-persistence';
 import type { StoreState, SyncMode, SyncState } from './store-types';
 
-export const AUTO_RETRY_MS = 3 * 60 * 1000;
-/** Signed in without Google, an open tab (shown or hidden) re-syncs when its data is this old. */
-export const LOCAL_AUTO_MS = 3 * 60 * 1000;
-/** When a tab of this browser last started a quiet sync, so two open tabs don't both pull. */
+/** When a tab of this browser last started a sync on opening, so two tabs opened together don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
 export const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
@@ -46,18 +43,17 @@ interface Deps {
   state: StoreState;
   stateRef: MutableRefObject<StoreState>;
   setState: Dispatch<SetStateAction<StoreState>>;
-  /** Loads the store from the server (or this browser): the local re-sync calls it when another tab signed out. */
+  /** Loads the store from the server (or this browser): called when another tab signed out. */
   load: (account?: string | null) => Promise<void>;
 }
 
 export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
   const syncing = useRef(false);
-  /** The running sync, and whether the person can see it (false for a quiet background one). */
+  /** The running sync, and whether the person can see it (false for a quiet one on opening). */
   const inflight = useRef<{ done: Promise<string | null>; term: string } | null>(null);
   /** The Force sync in progress: `abort` stops waiting for it. */
   const persisting = useRef<{ stop: boolean; abort: AbortController; wake: () => void } | null>(null);
   const shown = useRef(false);
-  const lastAuto = useRef<Record<string, number>>({});
   /** What the last sync said when it ended, readable as soon as it ends (state renders later). */
   const lastSyncMessage = useRef<string | null>(null);
   /** A sync's end, as the state shows it; its message is kept for setTerm's answer too. */
@@ -160,7 +156,7 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
       const id = s.active;
       if (!id) return null;
       if (syncing.current) {
-        // Sync now (or a new term) while a background sync runs: show that one, and pull
+        // Sync now (or a new term) while the opening sync runs: show that one, and pull
         // again after it only if it was for a different term.
         const run = inflight.current;
         if (mode === 'auto' || !run) return null;
@@ -232,7 +228,7 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
           return result;
         }
         result = 'offline';
-        const end = ended(mode, 'offline', 'You look offline. The sync will retry.');
+        const end = ended(mode, 'offline', 'You look offline. Try again when you’re back online.');
         setState((p) => ({ ...p, sync: end }));
         return result;
       } finally {
@@ -247,38 +243,44 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
   /** How old the data is: a sync that couldn't read attendance leaves it as old as the last one that did. */
   const ageOf = useCallback((snap: ClientSnapshot | null) => (snap ? Date.now() + stateRef.current.skew - freshAt(snap) : Infinity), [stateRef]);
 
-  // Auto-sync: whenever this tab is visible and the cloud data is older than
-  // three minutes, quietly ask the server to re-sync (it re-checks freshness).
-  // Signed in without Google there's an effect of its own below.
+  /** This opening of the app has had its one automatic sync, or didn't need it. */
+  const opened = useRef(false);
+
+  // Opening the app syncs the shown account once, when its data is older than three minutes
+  // (the server re-checks freshness for a cloud account). After that nothing syncs on its own,
+  // however long the tab stays open: only Sync now, Force sync, a picked semester or a newly
+  // linked account do. A tab opened in the background, or offline, waits until it is seen.
   useEffect(() => {
-    if (state.phase !== 'ready' || !state.active || state.local) return;
-    const tick = () => {
+    if (state.phase !== 'ready' || !state.active || opened.current) return;
+    const open = () => {
       const s = stateRef.current;
-      const acc = s.accounts.find((a) => a.universityId === s.active);
-      if (!acc || acc.needsPassword || syncing.current || persisting.current || document.visibilityState !== 'visible') return;
-      if (ageOf(s.snapshot) < s.freshMs) return;
-      const last = lastAuto.current[acc.universityId] ?? 0;
-      if (Date.now() - last < AUTO_RETRY_MS) return;
-      lastAuto.current[acc.universityId] = Date.now();
+      if (opened.current || !s.active || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      const loc = s.local ? readLocalAccount() : null;
+      const acc = s.local ? (loc?.universityId === s.active ? loc : null) : s.accounts.find((a) => a.universityId === s.active);
+      if (!acc || acc.needsPassword) return;
+      opened.current = true;
+      if (syncing.current || persisting.current) return;
+      if (ageOf(loc ? loc.snapshot : s.snapshot) < s.freshMs) return;
+      if (s.local) {
+        // Another tab of this browser may have just started the same sync; its copy shows here too.
+        try {
+          if (Date.now() - (Number(localStorage.getItem(LOCAL_AUTO_CLAIM)) || 0) < s.freshMs) return;
+          localStorage.setItem(LOCAL_AUTO_CLAIM, String(Date.now()));
+        } catch {}
+      }
       void runSync('auto');
     };
-    tick();
-    const iv = window.setInterval(tick, 30_000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', onVis);
+    open();
+    document.addEventListener('visibilitychange', open);
+    window.addEventListener('online', open);
     return () => {
-      window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('visibilitychange', open);
+      window.removeEventListener('online', open);
     };
   }, [state.phase, state.active, state.local, state.accounts, ageOf, runSync, stateRef]);
 
-  // Signed in without Google: while any tab is open, shown or hidden, re-sync quietly
-  // once the data in this browser is three minutes old. Hidden tabs have their timers
-  // slowed to about once a minute, which this cadence doesn't mind; a phone that froze
-  // the tab catches up the moment it's shown again. Tabs of one browser share the
-  // stored copy, so only one of them pulls.
+  // Signed in without Google: tabs of one browser share the stored copy, so this one shows what
+  // another tab synced, and follows it when it signs out. Reads this browser only, never the server.
   useEffect(() => {
     if (state.phase !== 'ready' || !state.active || !state.local) return;
     const tick = () => {
@@ -302,24 +304,11 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
         void load(null);
         return;
       }
-      if (syncing.current || persisting.current || !navigator.onLine || loc.needsPassword) return;
-      // Another tab may have synced meanwhile: show its copy instead of pulling again.
+      if (syncing.current || persisting.current || loc.needsPassword) return;
       const stored = loc.snapshot ? new Date(loc.snapshot.syncedAt).getTime() : 0;
       if (stored > (s.snapshot ? new Date(s.snapshot.syncedAt).getTime() : 0)) {
         setState((p) => ({ ...p, snapshot: loc.snapshot, accounts: [localAccountView(loc)] }));
       }
-      if (ageOf(loc.snapshot) < LOCAL_AUTO_MS) return;
-      let claimed = 0;
-      try {
-        claimed = Number(localStorage.getItem(LOCAL_AUTO_CLAIM)) || 0;
-      } catch {}
-      const last = Math.max(lastAuto.current[loc.universityId] ?? 0, claimed);
-      if (Date.now() - last < AUTO_RETRY_MS) return;
-      lastAuto.current[loc.universityId] = Date.now();
-      try {
-        localStorage.setItem(LOCAL_AUTO_CLAIM, String(Date.now()));
-      } catch {}
-      void runSync('auto');
     };
     tick();
     const iv = window.setInterval(tick, 15_000);
@@ -330,17 +319,15 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
       if (e.key === LOCAL_KEY || e.key === null) tick();
     };
     document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('online', tick);
     window.addEventListener('pageshow', tick);
     window.addEventListener('storage', onStorage);
     return () => {
       window.clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('online', tick);
       window.removeEventListener('pageshow', tick);
       window.removeEventListener('storage', onStorage);
     };
-  }, [state.phase, state.active, state.local, ageOf, runSync, load, stateRef, setState]);
+  }, [state.phase, state.active, state.local, load, stateRef, setState]);
 
   const forceSync = useCallback(async () => {
     await runSync('force');

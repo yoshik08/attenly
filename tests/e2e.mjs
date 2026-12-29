@@ -179,7 +179,7 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   // Sync now refreshes through the sealed login.
   await page.getByRole('button', { name: /Synced|Not synced/ }).click();
   const status = page.getByRole('dialog', { name: 'Sync status' });
-  await status.getByText('Syncs to this browser every 3 minutes while a tab is open', { exact: false }).waitFor();
+  await status.getByText('Syncs to this browser once when you open Attenly', { exact: false }).waitFor();
   const synced = page.waitForResponse((r) => r.url().endsWith('/api/local/sync'));
   await status.getByRole('button', { name: 'Sync now' }).click();
   assert.equal((await (await synced).json()).code, 'synced');
@@ -225,26 +225,44 @@ test('without Google: the ERP login alone signs in; nothing reaches the database
   assert.deepEqual(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), []);
   assert.deepEqual(await countAll(), before, 'still nothing in the database');
 
-  // Five minutes on, an open tab re-syncs on its own, quietly, even while hidden.
-  await page.evaluate(() => {
-    const a = JSON.parse(localStorage.getItem('attenly:local:v1'));
-    a.snapshot.syncedAt = new Date(Date.now() - 6 * 60_000).toISOString();
-    localStorage.setItem('attenly:local:v1', JSON.stringify(a));
-    localStorage.removeItem('attenly:local:auto');
-  });
+  // Opened again with old data, it syncs once, quietly: not while hidden, and never again on its own.
+  const age = () =>
+    page.evaluate(() => {
+      const a = JSON.parse(localStorage.getItem('attenly:local:v1'));
+      a.snapshot.syncedAt = new Date(Date.now() - 6 * 60_000).toISOString();
+      localStorage.setItem('attenly:local:v1', JSON.stringify(a));
+      localStorage.removeItem('attenly:local:auto');
+    });
+  await age();
   await page.addInitScript(() => {
-    Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    window.__hidden = true;
+    Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => (window.__hidden ? 'hidden' : 'visible') });
     window.__sawSyncing = false;
     new MutationObserver(() => {
       if (document.body?.textContent?.includes('Syncing with ERP')) window.__sawSyncing = true;
     }).observe(document, { subtree: true, childList: true, characterData: true });
   });
-  const quiet = page.waitForResponse((r) => r.url().endsWith('/api/local/sync'));
+  const syncs = () => calls.filter((c) => c === '/attenly/api/local/sync').length;
+  calls.length = 0;
   await page.goto(`${st.app}/settings`);
-  assert.equal(await page.evaluate(() => document.visibilityState), 'hidden');
+  await page.getByRole('heading', { name: 'Signed in without Google' }).waitFor();
+  await page.waitForTimeout(1500);
+  assert.equal(syncs(), 0, 'a hidden tab waits');
+  const show = (hidden) =>
+    page.evaluate((h) => {
+      window.__hidden = h;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  const quiet = page.waitForResponse((r) => r.url().endsWith('/api/local/sync'));
+  await show(false);
   assert.equal((await (await quiet).json()).code, 'synced');
   await page.getByRole('button', { name: /Synced just now/ }).waitFor();
-  assert.equal(await page.evaluate(() => window.__sawSyncing), false, 'the background sync never showed a spinner');
+  assert.equal(await page.evaluate(() => window.__sawSyncing), false, 'the sync on opening never showed a spinner');
+  await age();
+  await show(true);
+  await show(false);
+  await page.waitForTimeout(17_000); // past the timer that watches the other tabs
+  assert.equal(syncs(), 1, 'an open tab never syncs again on its own');
 
   // Signing out forgets it all on this device.
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -544,13 +562,23 @@ test('force sync from the status pill finishes fast, reusing the ERP session', a
   await ctx.close();
 });
 
-test('auto-sync: data older than 5.5 minutes re-syncs on its own', async () => {
+test('opening the site syncs old data once; an open tab never syncs again on its own', async () => {
   await mongo.db('skipwise').collection('snapshots').updateMany({ googleId: st.users.main.sub }, { $set: { syncedAt: new Date(Date.now() - 10 * 60_000) } });
   const { ctx, page } = await ctxFor('main');
+  await page.clock.install();
+  let syncs = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/erp/hard-sync')) syncs++;
+  });
   const autoSync = page.waitForRequest((r) => r.url().endsWith('/api/erp/hard-sync') && r.postData()?.includes('"auto"'));
   await page.goto(st.app);
   await autoSync;
   await page.getByRole('button', { name: /Synced just now/ }).waitFor({ timeout: 30_000 });
+  await page.clock.runFor(20 * 60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByRole('button', { name: /Synced 2\d min/ }).waitFor();
+  await page.waitForTimeout(1000);
+  assert.equal(syncs, 1);
   await ctx.close();
 });
 

@@ -326,7 +326,7 @@ async function shiftSnapshots(filter, ageMs) {
 
 /**
  * Makes every copy count as just synced (database and this browser's local sign-in), so the
- * three-minute quiet re-sync can't run in the middle of a check.
+ * sync on opening can't run in the middle of a check.
  */
 async function freshen() {
   await shiftSnapshots({}, 0);
