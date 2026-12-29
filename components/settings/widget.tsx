@@ -6,6 +6,7 @@ import { useStoreData } from '@/components/store';
 import { summarize } from '@/lib/insights';
 import { scriptableWidget } from '@/lib/scriptable';
 import { BASE_PATH } from '@/lib/api';
+import { WIDGET_PAUSED } from '@/lib/paused';
 import { Section } from './controls';
 
 export function WidgetSection() {
@@ -49,6 +50,15 @@ export function WidgetSection() {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
   };
+  if (WIDGET_PAUSED) {
+    return (
+      <Section title="iPhone widget" note="Widgets you already added keep showing their last figures.">
+        <div className="card p-4 sm:p-5">
+          <p className="text-[15px] font-semibold">Temporarily unavailable</p>
+        </div>
+      </Section>
+    );
+  }
   return (
     <Section
       title="iPhone widget"

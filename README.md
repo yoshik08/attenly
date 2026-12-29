@@ -40,7 +40,7 @@ It's a student project and has nothing to do with KL University officially.
 - Estimate CGPA: takes the internals already on the ERP and each course's handout (Courses › Handouts) for its credits and evaluation plan, then gives you a bar for every mark that isn't in yet (end exam, project, …) and shows the SGPA and CGPA they'd come to. Only courses without a declared result are estimated, earlier terms' undeclared ones included.
 - Exact percentages (Settings): the ERP's whole number, or one or two decimals, cut and never rounded.
 - Feedback: fills every pending feedback form with the answer you pick.
-- Dark, light and OLED themes (a light/dark switch at the top right), and an iOS widget through Scriptable.
+- Dark, light and OLED themes (a light/dark switch at the top right), and an iOS widget through Scriptable (temporarily unavailable).
 
 <p align="center">
   <img src="docs/readme/captcha.svg" width="100%" alt="You never type the captcha: a small model on the server reads it, letter by letter">
@@ -50,7 +50,7 @@ The login captcha is read by a small model that runs on the server, so you never
 
 ## Sync
 
-Attenly syncs an account when you add it, and once each time you open the site if your data is more than 3 minutes old. An open tab doesn't sync again on its own. While you're signed in with Google, a background job also syncs your accounts about every hour from about 06:00 to midnight (India); it stops when you sign out, or when your Google sign-in ends 30 days after you signed in. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
+Attenly syncs an account when you add it, and once each time you open the site if your data is more than 3 minutes old. An open tab doesn't sync again on its own. There is no background sync for now. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
 
 If a page fails, the last good copy stays. If the ERP rejects your password, syncing pauses until you enter the new one.
 
@@ -89,7 +89,8 @@ npm run test:e2e
 ## Notes for maintainers
 
 - **Deploys.** attenly-kl.vercel.app and yoshik.xyz/attenly are two Vercel projects built from `main`. They share the database, Google client and secrets; only `NEXTAUTH_URL` differs, and it decides the base path (`lib/site.ts`).
-- **Background sync.** GitHub Actions (`.github/workflows/erp-sync.yml`) runs it every hour from 05:53 to 23:53 in India. The sync itself runs there (`scripts/background-sync.ts`), so it uses almost none of Vercel's CPU allowance: three accounts at a time, logging in again once a login is half an hour old, which is how a changed password gets noticed. Its log is public, so it prints only counts. GitHub can start a run late or skip one, and turns the schedule off after 60 days without activity in the repository.
+- **Background sync: off for now** (since 29 Dec 2026, while Vercel's CPU allowance is short). The plan is to bring it back on Vercel, every 3 hours. The iPhone widget is paused for the same reason (`lib/paused.ts`).
+  - **On GitHub Actions: off.** `.github/workflows/erp-sync.yml` is disabled in the repository's Actions tab. Enabled, it runs the sync every hour from 05:53 to 23:53 in India. The sync itself runs there (`scripts/background-sync.ts`), so it uses almost none of Vercel's CPU allowance: three accounts at a time, logging in again once a login is half an hour old, which is how a changed password gets noticed. Its log is public, so it prints only counts. GitHub can start a run late or skip one, and turns the schedule off after 60 days without activity in the repository.
   - **Secrets.** The workflow needs `MONGODB_URI` and `SESSION_SECRET` as Actions secrets, with the values Vercel has (and `SESSION_SECRET_PREVIOUS`, if Vercel has it). Together they open every saved ERP password: anyone who can push to this repository could use them. Twice a day, and on manual runs, it checks that both deployments have the same key, and syncs nothing if not.
   - **Signed-in people only.** `signedInUntil` on the user (`lib/db/sign-ins.ts`) is when their newest sign-in ends, saved when the app is opened and cleared on sign-out. Users from before it existed get 30 days from the first run. The widget and the calendar feed work without a sign-in, but show the last sync once it ends.
   - **On Vercel: off** (since 29 Dec 2026). The Cloudflare Worker in `workers/cron` used to call `/api/cron/sync` on attenly-kl every hour. Calls made with `CRON_SECRET` are now answered without syncing unless `HOURLY_SYNC` is `on`, and the Worker's schedule is empty, which takes effect when it is deployed from its folder (`npx wrangler@4 login`, then `npx wrangler@4 deploy`). Vercel Hobby includes 4 CPU-hours a month and can pause a team that goes over: measured on the mock ERP (0.21 s of CPU per account with a login, 0.07 s without), 30 accounts synced every hour in the daytime come to roughly 1 of them.

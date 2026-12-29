@@ -247,6 +247,16 @@ test('holidays: two entries never keep the same id (deleting one would delete bo
   assert.equal(list[0].id, 'same');
 });
 
+test('widget: while it is paused, installed ones are answered without courses, so they keep their last copy', async () => {
+  const { WIDGET_PAUSED } = await import('../lib/paused');
+  if (!WIDGET_PAUSED) return;
+  const { GET } = await import('../app/api/widget/route');
+  const res = await GET(new Request('http://x/api/widget?t=anything'));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { paused: true });
+  assert.match(res.headers.get('cache-control') ?? '', /s-maxage=86400/);
+});
+
 test('widget: settings missing or malformed become usable ones, never a crash', async () => {
   const { cleanWidgetSettings } = await import('../lib/widget-token');
   const { summarize } = await import('../lib/insights');

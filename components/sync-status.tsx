@@ -124,7 +124,7 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
         </p>
       ) : (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          Syncs once when you open Attenly, when you tap Sync now, and about every hour in the background during the day.
+          Syncs once when you open Attenly, or when you tap Sync now.
         </p>
       )}
       {failed && !needsPassword && (
