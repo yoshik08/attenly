@@ -135,7 +135,7 @@ export const UNREADABLE_HERE =
 /** The account's password as it is written to the database: sealed whenever a key is configured. */
 function storedPassword(universityId: string, password: string): Pick<ErpAccount, 'creds' | 'erpPass'> {
   if (canSealPasswords()) return { creds: sealPassword(universityId, password) };
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL || process.env.RENDER_EXTERNAL_URL) {
     // Never store a readable password on a real deployment because its secret went missing.
     throw new Error('SESSION_SECRET is not set on this deployment, so the ERP password can’t be saved safely.');
   }

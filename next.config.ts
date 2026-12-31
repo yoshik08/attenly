@@ -57,6 +57,9 @@ const nextConfig: NextConfig = {
   env: {
     ATTENLY_BASE_PATH: SITE.basePath,
     ATTENLY_AUTH_ORIGIN: SITE.authOrigin,
+    // What syncs on its own here (lib/schedule.ts).
+    ATTENLY_OPEN_TAB_SYNC: process.env.OPEN_TAB_SYNC ?? '',
+    ATTENLY_HOURLY_SYNC: process.env.HOURLY_SYNC ?? '',
   },
   // Loaded with Node's own import at run time (it finds its WASM next to itself).
   serverExternalPackages: ['onnxruntime-web'],

@@ -1,0 +1,33 @@
+# Attenly on Render's free plan: https://render.com/docs/blueprint-spec
+# With no payment method on the Render account, going over a free limit suspends the site until
+# next month instead of charging. README, "Render", has the steps.
+services:
+  - type: web
+    name: attenly-kl
+    runtime: node
+    plan: free
+    region: singapore
+    # NEXTAUTH_URL decides the address and base path (lib/site.ts). Unset, it is this service's own onrender.com address.
+    buildCommand: export NEXTAUTH_URL="${NEXTAUTH_URL:-$RENDER_EXTERNAL_URL/api/auth}" && npm ci --include=dev && npm run build
+    startCommand: export NEXTAUTH_URL="${NEXTAUTH_URL:-$RENDER_EXTERNAL_URL/api/auth}" && npm start
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: OPEN_TAB_SYNC
+        value: 'on'
+      - key: HOURLY_SYNC
+        value: 'on'
+      # Asked for once, when the service is created. The same values Vercel has.
+      - key: MONGODB_URI
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: NEXTAUTH_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # The same value as the Worker's (workers/cron).
+      - key: CRON_SECRET
+        sync: false

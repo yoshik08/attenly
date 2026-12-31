@@ -1,6 +1,6 @@
 /**
  * Where this deployment is served, read from NEXTAUTH_URL when next.config.ts loads (build time).
- * One codebase, one branch, two Vercel projects:
+ * One codebase, one branch, two Vercel projects (and one Render service, at the root like attenly-kl):
  *
  *   attenly      NEXTAUTH_URL=https://yoshik.xyz/attenly/api/auth     → app under /attenly
  *                (yoshik.xyz/attenly/* is rewritten to it by the main site)

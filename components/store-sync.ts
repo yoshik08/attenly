@@ -9,7 +9,7 @@
  *   pulls again afterwards only if it was for a different term; it never asks twice.
  * - Opening the app syncs once at most, and only when the data is older than `freshMs` (the
  *   server re-checks freshness); without Google, tabs of one browser share a claim so only one
- *   of them pulls. Nothing re-syncs on a timer.
+ *   of them pulls. An open tab syncs again on a timer only where OPEN_TAB_SYNC is on (lib/schedule.ts).
  * - A result that arrives after the account was switched is not shown for the new one.
  */
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
@@ -17,11 +17,12 @@ import { api } from '@/lib/api';
 import type { ClientSnapshot } from '@/lib/db/snapshots';
 import { keepFailed, olderSnapshot } from '@/lib/local-snapshot';
 import { hintIsRunning } from '@/lib/program';
+import { OPEN_TAB_SYNC, resyncDue } from '@/lib/schedule';
 import { isLocalSignIn, LOCAL_KEY, localAccountView, localPost, patchLocalAccountOf, readLocalAccount } from './local';
 import { cacheSnapshot, freshAt } from './store-persistence';
 import type { StoreState, SyncMode, SyncState } from './store-types';
 
-/** When a tab of this browser last started a sync on opening, so two tabs opened together don't both pull. */
+/** When a tab of this browser last started a sync of its own, so two open tabs don't both pull. */
 const LOCAL_AUTO_CLAIM = 'attenly:local:auto';
 
 export const IDLE_SYNC: SyncState = { running: false, mode: null, code: null, message: null, at: null };
@@ -245,22 +246,30 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
 
   /** This opening of the app has had its one automatic sync, or didn't need it. */
   const opened = useRef(false);
+  /** When this tab last started a sync of its own, per account. */
+  const lastAuto = useRef<Record<string, number>>({});
 
   // Opening the app syncs the shown account once, when its data is older than three minutes
-  // (the server re-checks freshness for a cloud account). After that nothing syncs on its own,
-  // however long the tab stays open: only Sync now, Force sync, a picked semester or a newly
-  // linked account do. A tab opened in the background, or offline, waits until it is seen.
+  // (the server re-checks freshness for a cloud account). A tab opened in the background, or
+  // offline, waits until it is seen. After that nothing syncs on its own, however long the tab
+  // stays open: only Sync now, Force sync, a picked semester or a newly linked account do.
+  // Where OPEN_TAB_SYNC is on, the tab also syncs again whenever its data is three minutes old:
+  // while it is visible, or, signed in without Google, hidden too.
   useEffect(() => {
-    if (state.phase !== 'ready' || !state.active || opened.current) return;
+    if (state.phase !== 'ready' || !state.active || (opened.current && !OPEN_TAB_SYNC)) return;
     const open = () => {
       const s = stateRef.current;
-      if (opened.current || !s.active || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      const again = opened.current;
+      if ((again && !OPEN_TAB_SYNC) || !s.active || !navigator.onLine) return;
+      if (document.visibilityState !== 'visible' && !(again && s.local)) return;
       const loc = s.local ? readLocalAccount() : null;
       const acc = s.local ? (loc?.universityId === s.active ? loc : null) : s.accounts.find((a) => a.universityId === s.active);
       if (!acc || acc.needsPassword) return;
       opened.current = true;
       if (syncing.current || persisting.current) return;
-      if (ageOf(loc ? loc.snapshot : s.snapshot) < s.freshMs) return;
+      const ageMs = ageOf(loc ? loc.snapshot : s.snapshot);
+      const sinceTryMs = again ? Date.now() - (lastAuto.current[s.active] ?? 0) : Infinity;
+      if (!resyncDue({ ageMs, sinceTryMs, freshMs: s.freshMs })) return;
       if (s.local) {
         // Another tab of this browser may have just started the same sync; its copy shows here too.
         try {
@@ -268,12 +277,15 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
           localStorage.setItem(LOCAL_AUTO_CLAIM, String(Date.now()));
         } catch {}
       }
+      lastAuto.current[s.active] = Date.now();
       void runSync('auto');
     };
     open();
+    const iv = OPEN_TAB_SYNC ? window.setInterval(open, 30_000) : undefined;
     document.addEventListener('visibilitychange', open);
     window.addEventListener('online', open);
     return () => {
+      window.clearInterval(iv);
       document.removeEventListener('visibilitychange', open);
       window.removeEventListener('online', open);
     };

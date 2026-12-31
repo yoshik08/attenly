@@ -14,7 +14,7 @@ const mask = (id: string) => `…${id.slice(-3)}`;
  * half an hour old is reused (an older one is renewed, which is what notices a password changed
  * on the ERP). Throws only when the database can't be reached.
  *
- * Run by GitHub Actions (scripts/background-sync.ts), or on Vercel by /api/cron/sync.
+ * Run every hour on Render by /api/cron/sync, or by hand with scripts/background-sync.ts.
  */
 export async function backgroundSync(opts: {
   /** Stop starting new syncs this long after the job started. */

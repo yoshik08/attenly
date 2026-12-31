@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OPEN_TAB_SYNC } from '@/lib/schedule';
 
 export const metadata = {
   title: 'Privacy · Attenly',
@@ -49,7 +50,8 @@ export default function PrivacyPage() {
         <li>Beyond that log entry, Attenly’s database stores nothing else about you: no account, no synced data.</li>
         <li>
           Your University ID and ERP password are kept in your browser, sealed by Attenly’s server so the browser can’t
-          read them back. The server opens them only to sign into the ERP, when you open Attenly or tap Sync, and forgets them after.
+          read them back. The server opens them only to sign into the ERP, {OPEN_TAB_SYNC ? 'every three minutes while Attenly is open in a tab or when you tap Sync' : 'when you open Attenly or tap Sync'}, and forgets
+          them after.
         </li>
         <li>
           Everything Attenly reads from the ERP is kept in your browser too, with your holidays, room changes and class timings. Nothing
