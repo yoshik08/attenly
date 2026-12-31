@@ -1,6 +1,6 @@
 /**
  * A Cloudflare Worker that starts Attenly's background sync on a schedule (wrangler.jsonc).
- * It only makes the call: the sync itself runs on Render (app/api/cron/sync/route.ts).
+ * It only makes the call: the sync itself runs on Vercel (app/api/cron/sync/route.ts).
  */
 interface Env {
   SYNC_URL: string;
@@ -8,16 +8,16 @@ interface Env {
   CRON_SECRET: string;
 }
 
-/** The route answers within 285 seconds; a sleeping free Render service takes about a minute to wake first. */
-const WAIT_MS = 400_000;
-/** How long a service that was still waking gets before the second and last try. */
+/** The route answers within 285 seconds, and Vercel ends it at 300. */
+const WAIT_MS = 300_000;
+/** How long a deployment that was unavailable (502 to 504) gets before the second and last try. */
 const RETRY_MS = 75_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 type Counts = Record<string, unknown>;
 
-/** One call: the run's counts, or why there are none and whether the service may only have been waking. */
+/** One call: the run's counts, or why there are none and whether to try again: it may only have been unavailable for a moment. */
 async function callSync(env: Env): Promise<{ counts: Counts } | { error: string; waking: boolean }> {
   const res = await fetch(env.SYNC_URL, {
     method: 'POST',
@@ -28,7 +28,7 @@ async function callSync(env: Env): Promise<{ counts: Counts } | { error: string;
   });
   if (res.status !== 200) return { error: `The sync answered HTTP ${res.status}.`, waking: res.status >= 502 && res.status <= 504 };
   const counts = (await res.json().catch(() => null)) as Counts | null;
-  // A page instead of the counts: Render's own "waking up" screen.
+  // A page instead of the counts: the host answered, not the app.
   if (counts?.ok !== true) return { error: 'The sync did not answer with its counts.', waking: true };
   return { counts };
 }

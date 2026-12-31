@@ -7,8 +7,7 @@ export const maxDuration = 300;
 
 /**
  * POST /api/cron/sync — the background sync (lib/background-sync.ts). The Cloudflare Worker
- * in workers/cron calls it every hour on Render. It is off on Vercel, to stay inside its free
- * CPU allowance.
+ * in workers/cron calls it every hour in the daytime, where HOURLY_SYNC is "on".
  *
  * Auth: a GitHub Actions OIDC token (audience "attenly-cron", repository
  * yoshik08/attenly), or CRON_SECRET (the Worker, and manual runs). Calls with
@@ -49,7 +48,7 @@ export async function POST(req: Request) {
   if (!from) {
     return Response.json({ error: 'Unauthorized.' }, { status: 401 });
   }
-  // The hourly sync is off unless HOURLY_SYNC is "on" (Render, not Vercel). Answered as a run with nothing to do, before
+  // The hourly sync is off unless HOURLY_SYNC is "on". Answered as a run with nothing to do, before
   // the database is touched, so the Worker's calls cost next to nothing and don't count as failed.
   if (from === 'secret' && process.env.HOURLY_SYNC !== 'on') {
     return Response.json({ ok: true, paused: true, synced: 0, fresh: 0, waiting: 0, failed: 0, signedOut: 0, results: [] });

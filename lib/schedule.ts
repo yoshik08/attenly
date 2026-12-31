@@ -1,7 +1,7 @@
 /**
  * Which syncs run on their own on this deployment, fixed when it is built (next.config.ts reads
- * OPEN_TAB_SYNC and HOURLY_SYNC). On for Render (render.yaml), off on Vercel, whose free CPU
- * allowance they used up.
+ * OPEN_TAB_SYNC and HOURLY_SYNC). Off unless they are "on", so they can be turned off again if they
+ * use too much of Vercel's free CPU allowance.
  */
 
 /** An open tab syncs again whenever its data is three minutes old. Off: only once, on opening the site. */

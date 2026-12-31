@@ -11,9 +11,9 @@
     "crons": ["0 1-17 * * *"],
   },
   "vars": {
-    // The Render service (render.yaml), never a Vercel address: the sync used up Vercel's free CPU.
-    // If Render gave the service another address, put it here.
-    "SYNC_URL": "https://attenly-kl.onrender.com/api/cron/sync",
+    // Straight to this deployment: yoshik.xyz/attenly is a rewrite, which gives up after 120
+    // seconds, and a sync behind a slow ERP takes up to 285.
+    "SYNC_URL": "https://attenly-kl.vercel.app/api/cron/sync",
   },
   // CRON_SECRET is a secret, never written here: npx wrangler@4 secret put CRON_SECRET
   "observability": { "enabled": true },
