@@ -126,7 +126,7 @@ function apiAnswer(path, signedIn) {
       lastInstructionDay: null,
       holidays: [],
       roomChanges: [],
-      freshMs: 180_000,
+      freshMs: 300_000,
       serverNow: NOW,
       owner: 'visual',
     };

@@ -50,7 +50,7 @@ The login captcha is read by a small model that runs on the server, so you never
 
 ## Sync
 
-Attenly syncs an account when you add it, and once each time you open the site if your data is more than 3 minutes old. An open tab also syncs every 3 minutes, and everyone signed in is synced every hour during the day. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
+Attenly syncs an account when you add it, and when you open the site or come back to its tab if your data is more than 5 minutes old. Everyone signed in is also synced once a day. Nothing runs in a background tab. **Sync now** answers within 5 seconds. When the ERP is slow (30 to 45 seconds a page isn't unusual), **Force sync** waits for it for up to 4.5 minutes instead of giving up.
 
 If a page fails, the last good copy stays. If the ERP rejects your password, syncing pauses until you enter the new one.
 
@@ -89,8 +89,8 @@ npm run test:e2e
 ## Notes for maintainers
 
 - **Deploys.** attenly-kl.vercel.app and yoshik.xyz/attenly are two Vercel projects built from `main`. They share the database, Google client and secrets; only `NEXTAUTH_URL` differs, and it decides the base path (`lib/site.ts`).
-- **Timed syncs.** `HOURLY_SYNC` and `OPEN_TAB_SYNC`, set to `on` in both Vercel projects, turn on the hourly sync and the 3-minute sync in open tabs (`lib/schedule.ts`). Both are read at build time, so a change needs a redeploy. Vercel Hobby includes 4 CPU-hours a month for the whole account and can pause it when they run out: turn these off first if usage climbs.
-- **Background sync.** The Cloudflare Worker in `workers/cron` calls `/api/cron/sync` on attenly-kl every hour from 06:30 to 22:30 in India, and tries once more if the site was unavailable. To deploy it, from its folder: `npx wrangler@4 login`, then `npx wrangler@4 deploy`. Its `CRON_SECRET` has to match attenly-kl's. The iPhone widget is still paused (`lib/paused.ts`).
+- **Timed syncs.** `HOURLY_SYNC` and `OPEN_TAB_SYNC`, set to `on` in both Vercel projects, turn on the daily background sync (it was hourly at first) and the sync on coming back to an open tab (`lib/schedule.ts`). Both are read at build time, so a change needs a redeploy. Vercel Hobby includes 4 CPU-hours a month for the whole account and can pause it when they run out: turn these off first if usage climbs.
+- **Background sync.** The Cloudflare Worker in `workers/cron` calls `/api/cron/sync` on attenly-kl once a day at 20:30 in India, and tries once more if the site was unavailable. To deploy it, from its folder: `npx wrangler@4 login`, then `npx wrangler@4 deploy`. Its `CRON_SECRET` has to match attenly-kl's. The iPhone widget is still paused (`lib/paused.ts`).
   - **On GitHub Actions: off.** `.github/workflows/erp-sync.yml` is disabled in the repository's Actions tab: GitHub started its runs late or not at all. It would need `MONGODB_URI` and `SESSION_SECRET` as Actions secrets, which together open every saved ERP password.
   - **Signed-in people only.** `signedInUntil` on the user (`lib/db/sign-ins.ts`) is when their newest sign-in ends, saved when the app is opened and cleared on sign-out. Users from before it existed get 30 days from the first run. The widget and the calendar feed work without a sign-in, but show the last sync once it ends.
 - **Sync code.** `lib/sync.ts` is the one routine behind every kind of sync. ERP requests wait until the sync's own deadline (`withErpDeadline` in `lib/erp/client.ts`) instead of a fixed timeout.

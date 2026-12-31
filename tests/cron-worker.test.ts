@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { HOURLY_SYNC, OPEN_TAB_SYNC, resyncDue } from '../lib/schedule';
+import { DAILY_SYNC, OPEN_TAB_SYNC, resyncDue } from '../lib/schedule';
 import worker, { startSync } from '../workers/cron/src/index';
 
 const env = { SYNC_URL: 'https://sync.example/api/cron/sync', CRON_SECRET: 'worker-test-secret' };
@@ -58,11 +58,11 @@ test('a service that was still waking is asked once more', async () => {
   assert.equal(lines.length, 2);
 });
 
-test('an open tab syncs again only when its data and its last try are both three minutes old', () => {
-  const freshMs = 180_000;
+test('coming back to a tab syncs again only when its data and its last try are both old', () => {
+  const freshMs = 300_000;
   assert.equal(resyncDue({ ageMs: freshMs, sinceTryMs: freshMs, freshMs }), true);
   assert.equal(resyncDue({ ageMs: freshMs - 1, sinceTryMs: Infinity, freshMs }), false);
   assert.equal(resyncDue({ ageMs: Infinity, sinceTryMs: freshMs - 1, freshMs }), false, 'a failed try waits too');
   assert.equal(OPEN_TAB_SYNC, false, 'off unless the build turns it on');
-  assert.equal(HOURLY_SYNC, false);
+  assert.equal(DAILY_SYNC, false);
 });

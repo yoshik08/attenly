@@ -9,7 +9,8 @@
  *   pulls again afterwards only if it was for a different term; it never asks twice.
  * - Opening the app syncs once at most, and only when the data is older than `freshMs` (the
  *   server re-checks freshness); without Google, tabs of one browser share a claim so only one
- *   of them pulls. An open tab syncs again on a timer only where OPEN_TAB_SYNC is on (lib/schedule.ts).
+ *   of them pulls. Coming back to the tab does the same where OPEN_TAB_SYNC is on
+ *   (lib/schedule.ts). Nothing syncs on a timer or in a hidden tab.
  * - A result that arrives after the account was switched is not shown for the new one.
  */
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
@@ -249,19 +250,18 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
   /** When this tab last started a sync of its own, per account. */
   const lastAuto = useRef<Record<string, number>>({});
 
-  // Opening the app syncs the shown account once, when its data is older than three minutes
+  // Opening the app syncs the shown account once, when its data is older than five minutes
   // (the server re-checks freshness for a cloud account). A tab opened in the background, or
   // offline, waits until it is seen. After that nothing syncs on its own, however long the tab
   // stays open: only Sync now, Force sync, a picked semester or a newly linked account do.
-  // Where OPEN_TAB_SYNC is on, the tab also syncs again whenever its data is three minutes old:
-  // while it is visible, or, signed in without Google, hidden too.
+  // Where OPEN_TAB_SYNC is on, coming back to the tab with data that old syncs again. A hidden tab never does.
   useEffect(() => {
     if (state.phase !== 'ready' || !state.active || (opened.current && !OPEN_TAB_SYNC)) return;
     const open = () => {
       const s = stateRef.current;
       const again = opened.current;
       if ((again && !OPEN_TAB_SYNC) || !s.active || !navigator.onLine) return;
-      if (document.visibilityState !== 'visible' && !(again && s.local)) return;
+      if (document.visibilityState !== 'visible') return;
       const loc = s.local ? readLocalAccount() : null;
       const acc = s.local ? (loc?.universityId === s.active ? loc : null) : s.accounts.find((a) => a.universityId === s.active);
       if (!acc || acc.needsPassword) return;
@@ -281,11 +281,9 @@ export function useSyncEngine({ state, stateRef, setState, load }: Deps) {
       void runSync('auto');
     };
     open();
-    const iv = OPEN_TAB_SYNC ? window.setInterval(open, 30_000) : undefined;
     document.addEventListener('visibilitychange', open);
     window.addEventListener('online', open);
     return () => {
-      window.clearInterval(iv);
       document.removeEventListener('visibilitychange', open);
       window.removeEventListener('online', open);
     };

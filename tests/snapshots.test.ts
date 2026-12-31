@@ -437,7 +437,7 @@ test('two terms are the same term by their ids, whatever their labels say', () =
 });
 
 test('fresh: a snapshot counts from its sync, or from the older read of attendance it kept', () => {
-  assert.equal(FRESH_MS, 180_000);
+  assert.equal(FRESH_MS, 300_000);
   const synced = Date.parse(T2);
   // As the server stores it (Dates) and as the browser gets it (strings), alike.
   assert.equal(freshAt({ syncedAt: new Date(T2) }), synced, 'stored before attendanceSyncedAt existed');

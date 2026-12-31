@@ -7,7 +7,7 @@ import { ArrowsClockwise, Lightning, Stop, WarningCircle } from '@/components/ic
 import { PATIENT_WAIT_MS, useStore } from './store';
 import { Popover } from './overlay';
 import { cn } from './cn';
-import { HOURLY_SYNC, OPEN_TAB_SYNC } from '@/lib/schedule';
+import { DAILY_SYNC, OPEN_TAB_SYNC } from '@/lib/schedule';
 import { persistOutcome, syncMeaning } from './sync-words';
 import { ago, clock, stopwatch, useNow, useSeconds } from '@/lib/time';
 import { termText } from '@/lib/terms';
@@ -122,14 +122,14 @@ function SyncPanel({ v, onDone }: { v: ReturnType<typeof useSyncView>; onDone: (
       {local ? (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
           {OPEN_TAB_SYNC
-            ? 'Syncs to this browser every 3 minutes while a tab is open.'
+            ? 'Syncs to this browser when you open Attenly or come back to it after 5 minutes, or when you tap Sync now.'
             : 'Syncs to this browser once when you open Attenly, or when you tap Sync now.'}{' '}
           Nothing is kept on the server.
         </p>
       ) : (
         <p className="mt-3 text-[13px] leading-relaxed text-fg-2 pretty">
-          {OPEN_TAB_SYNC ? 'Syncs every 3 minutes while Attenly is open' : 'Syncs once when you open Attenly, or when you tap Sync now'}
-          {HOURLY_SYNC ? ', and about every hour in the background during the day.' : '.'}
+          {OPEN_TAB_SYNC ? 'Syncs when you open Attenly or come back to it after 5 minutes, when you tap Sync now' : 'Syncs once when you open Attenly, or when you tap Sync now'}
+          {DAILY_SYNC ? ', and once a day on its own.' : '.'}
         </p>
       )}
       {failed && !needsPassword && (

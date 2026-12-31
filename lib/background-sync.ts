@@ -9,12 +9,12 @@ const mask = (id: string) => `…${id.slice(-3)}`;
 
 /**
  * The background sync: the linked ERP accounts of everyone signed in whose data is older than
- * three minutes, skipping accounts that are waiting for a new password. A few accounts sync at
+ * five minutes, skipping accounts that are waiting for a new password. A few accounts sync at
  * once, so one stuck behind a slow ERP doesn't hold back everyone after it, and a login under
  * half an hour old is reused (an older one is renewed, which is what notices a password changed
  * on the ERP). Throws only when the database can't be reached.
  *
- * Run every hour by /api/cron/sync, or by hand with scripts/background-sync.ts.
+ * Run once a day by /api/cron/sync, or by hand with scripts/background-sync.ts.
  */
 export async function backgroundSync(opts: {
   /** Stop starting new syncs this long after the job started. */

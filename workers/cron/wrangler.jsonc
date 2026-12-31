@@ -7,8 +7,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "triggers": {
-    // UTC: every hour from 06:30 to 22:30 in India.
-    "crons": ["0 1-17 * * *"],
+    // UTC: once a day, at 20:30 in India, after the day's classes.
+    "crons": ["0 15 * * *"],
   },
   "vars": {
     // Straight to this deployment: yoshik.xyz/attenly is a rewrite, which gives up after 120

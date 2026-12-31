@@ -467,7 +467,7 @@ test('backend sync: unauthorized callers are refused; results mask account ids',
   assert.ok(!JSON.stringify(body).includes(A));
 });
 
-test('backend sync: with the hourly sync off, a call with CRON_SECRET syncs nothing', async () => {
+test('backend sync: with the daily sync off, a call with CRON_SECRET syncs nothing', async () => {
   const stale = new Date(Date.now() - 3_600_000);
   await db.collection('snapshots').updateMany({}, { $set: { syncedAt: stale } });
   const post = (auth: string) => cron.POST(new Request('http://x/api/cron/sync', { method: 'POST', headers: { Authorization: auth } }));

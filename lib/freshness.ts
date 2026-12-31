@@ -4,8 +4,8 @@
  * Pure: no database, no React.
  */
 
-/** Cloud data younger than this is served as-is; older data triggers a sync (3 min). */
-export const FRESH_MS = 180_000;
+/** Cloud data younger than this is served as-is; older data triggers a sync (5 min). */
+export const FRESH_MS = 300_000;
 
 /**
  * When a snapshot's data was last all read: its sync, or for a sync that couldn't read the

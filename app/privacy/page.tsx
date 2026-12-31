@@ -50,7 +50,7 @@ export default function PrivacyPage() {
         <li>Beyond that log entry, Attenly’s database stores nothing else about you: no account, no synced data.</li>
         <li>
           Your University ID and ERP password are kept in your browser, sealed by Attenly’s server so the browser can’t
-          read them back. The server opens them only to sign into the ERP, {OPEN_TAB_SYNC ? 'every three minutes while Attenly is open in a tab or when you tap Sync' : 'when you open Attenly or tap Sync'}, and forgets
+          read them back. The server opens them only to sign into the ERP, {OPEN_TAB_SYNC ? 'when you open Attenly, come back to it or tap Sync' : 'when you open Attenly or tap Sync'}, and forgets
           them after.
         </li>
         <li>

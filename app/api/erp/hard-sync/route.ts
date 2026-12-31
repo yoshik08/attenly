@@ -14,7 +14,7 @@ export const maxDuration = 300;
  * saved ERP session is reused when there is one, the term probe is skipped when the term
  * has not changed, and whatever the ERP has not answered by then is reported as 'erp_slow'
  * instead of left spinning. 'auto' (the app's background refresh) only does so when the
- * latest cloud snapshot is older than three minutes, otherwise it returns that snapshot.
+ * latest cloud snapshot is older than five minutes, otherwise it returns that snapshot.
  *
  * 'patient' is Force sync: one sync that waits for a slow ERP (30–45 seconds a page when it
  * is busy) for up to PATIENT_BUDGET_MS, without asking it for anything twice. Another sync
